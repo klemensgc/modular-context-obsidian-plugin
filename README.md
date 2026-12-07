@@ -208,7 +208,7 @@ Requires Obsidian ≥ 0.15 and macOS (Linux + Windows may work; untested).
 
 ### MCP server
 
-**Auto-installed** on first `Google Workspace: Connect`. Plugin copies bundled binary to `~/.modular-context/mcp-google/dist/index.js` (~100 MB one-time).
+**Auto-installed** on first `Google Workspace: Connect`. Plugin copies bundled binary to `~/.modular-context/mcp-google/dist/index.js` (~13 MB one-time).
 
 ---
 
