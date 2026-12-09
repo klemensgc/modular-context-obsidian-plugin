@@ -1,0 +1,2 @@
+{"v":1,"ev":"start","cmd":"consent","engine":"1.1.0","dry":false,"ts":"2026-11-15T12:00:00Z"}
+{"v":1,"ev":"end","cmd":"consent","exit":2,"counts":{"ok":0,"warn":0,"fail":0,"info":0},"ts":"2026-11-15T12:00:00Z"}

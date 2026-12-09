@@ -1,0 +1,9 @@
+{"type":"thread.started","thread_id":"<THREAD_ID>"}
+this line is not JSON
+[1,2,3]
+{"type":"turn.started"}
+{"type":"something.new","x":1}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"working on it"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Red \u001b[31mtext\u001b[0m, \u202eright, zero\u200bwidth, key gh\u0070_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8 end."}}
+{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":1,"reasoning_output_tokens":0}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"after the end"}}

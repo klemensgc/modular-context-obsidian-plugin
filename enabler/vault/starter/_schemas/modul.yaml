@@ -1,0 +1,15 @@
+# _schemas/modul.yaml — MC 2.0 starter (default type of project folders)
+modul:
+  version: 1
+  extends: core
+  kontrakt: living-state
+  fields:
+    status: { required: true, type: enum, values: [stable, draft, needs-update, archive] }
+  edges:
+    podmiot: { type: link, target-type: modul, required: false }
+  sections:
+    required: ["## Stan"]            # current truth; enforced from `converted: true`
+    dated-entries-allowed-in: ["## Log"]
+  miner:
+    write-mode: merge-into-state
+    forbid: ["inline notes like '(2026-06-12: ...)'", "## Change History", "blocks like '# 2026 update'"]

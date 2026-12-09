@@ -1,0 +1,2911 @@
+{
+  "schema": 1,
+  "pages": [
+    {
+      "id": "notch",
+      "path": [
+        "Settings…",
+        "Notch"
+      ]
+    },
+    {
+      "id": "session",
+      "path": [
+        "Notch"
+      ]
+    },
+    {
+      "id": "plus",
+      "path": [
+        "Notch",
+        "+"
+      ]
+    },
+    {
+      "id": "agents",
+      "path": [
+        "Settings…",
+        "Agents"
+      ]
+    },
+    {
+      "id": "this-mac",
+      "path": [
+        "Repair modularOS",
+        "This Mac"
+      ]
+    },
+    {
+      "id": "plugins",
+      "path": [
+        "Settings…",
+        "Plugins"
+      ]
+    },
+    {
+      "id": "glauka",
+      "path": [
+        "Settings…",
+        "Plugins",
+        "Glauka"
+      ],
+      "shownWhen": [
+        "plugin:glauka"
+      ]
+    },
+    {
+      "id": "voice",
+      "path": [
+        "Settings…",
+        "Plugins",
+        "Voice"
+      ],
+      "shownWhen": [
+        "plugin:voice"
+      ]
+    },
+    {
+      "id": "phone",
+      "path": [
+        "Settings…",
+        "Plugins",
+        "Phone"
+      ],
+      "shownWhen": [
+        "plugin:phone"
+      ]
+    },
+    {
+      "id": "multiplayer",
+      "path": [
+        "Settings…",
+        "Plugins",
+        "Multiplayer"
+      ],
+      "shownWhen": [
+        "plugin:multiplayer"
+      ]
+    },
+    {
+      "id": "general",
+      "path": [
+        "Settings…",
+        "General"
+      ]
+    },
+    {
+      "id": "superagent",
+      "path": [
+        "Superagent"
+      ],
+      "opens": "superagent"
+    },
+    {
+      "id": "about",
+      "path": [
+        "Settings…",
+        "About"
+      ]
+    },
+    {
+      "id": "sources",
+      "path": [
+        "Repair modularOS"
+      ]
+    }
+  ],
+  "screens": [
+    {
+      "id": "notch",
+      "what": "Opens Settings… > Notch."
+    },
+    {
+      "id": "agents",
+      "what": "Opens Settings… > Agents."
+    },
+    {
+      "id": "plugins",
+      "what": "Opens Settings… > Plugins."
+    },
+    {
+      "id": "glauka",
+      "what": "Opens Settings… > Plugins > Glauka. When Glauka is off, it opens Settings… > Plugins instead."
+    },
+    {
+      "id": "voice",
+      "what": "Opens Settings… > Plugins > Voice. When Voice is off, it opens Settings… > Plugins instead."
+    },
+    {
+      "id": "phone",
+      "what": "Opens Settings… > Plugins > Phone. When Phone is off, it opens Settings… > Plugins instead."
+    },
+    {
+      "id": "multiplayer",
+      "what": "Opens Settings… > Plugins > Multiplayer. When Multiplayer is off, it opens Settings… > Plugins instead."
+    },
+    {
+      "id": "general",
+      "what": "Opens Settings… > General."
+    },
+    {
+      "id": "superagent",
+      "what": "Opens the superagent settings: chronicle and its folder. They are not in the Settings sidebar."
+    },
+    {
+      "id": "about",
+      "what": "Opens Settings… > About."
+    },
+    {
+      "id": "sources",
+      "what": "Opens Repair modularOS on the page with the data source switches."
+    },
+    {
+      "id": "past-prompts",
+      "what": "Opens the window where the person may allow reading past prompts."
+    },
+    {
+      "id": "connect",
+      "what": "Opens Connect, where the person installs or removes hooks."
+    },
+    {
+      "id": "installed",
+      "what": "Opens Installed by modularOS, where the person removes what modularOS added."
+    },
+    {
+      "id": "this-mac",
+      "what": "Opens This Mac in Repair modularOS: permissions and what needs fixing."
+    },
+    {
+      "id": "tailscale",
+      "what": "Opens the Tailscale step in Get started, with its Install button. The person installs Tailscale and signs in."
+    },
+    {
+      "id": "add-folder",
+      "what": "Opens the macOS folder picker. The folder the person picks becomes a project in the list; the agent never gets its path."
+    },
+    {
+      "id": "report",
+      "what": "Opens the problem report form. Only the person sends it."
+    },
+    {
+      "id": "tour",
+      "what": "Opens How modularOS works: a short show of the dots, Allow cards, +, pins, people and the superagent. Nothing to change."
+    }
+  ],
+  "operations": [
+    {
+      "key": "notch.widget",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "notch",
+      "label": "widget in the notch",
+      "what": "The dots next to the camera. Questions from modularOS and Allow cards show there.",
+      "class": "exposes",
+      "exposesWhen": [
+        "off"
+      ],
+      "card": "The notch widget turns off. Questions from modularOS and Allow cards stop showing at the top of the screen.",
+      "button": "Turn off",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.widget/widget"
+      ]
+    },
+    {
+      "key": "notch.dots",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "auto",
+        "obsidian-tabs",
+        "projects",
+        "agents"
+      ],
+      "page": "notch",
+      "label": "dots show",
+      "what": "What each dot next to the camera stands for.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.customize/dots",
+        "SettingsRows.notch/dots",
+        "CustomizeActions.setDots"
+      ]
+    },
+    {
+      "key": "notch.layout",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "dots-following",
+        "following-dots"
+      ],
+      "page": "notch",
+      "label": "layout",
+      "what": "Which side of the camera the dots and the pinned agents sit on.",
+      "noRow": "Only an agent changes it, with modularos set notch.layout.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.customize/layout",
+        "CustomizeActions.setSides"
+      ]
+    },
+    {
+      "key": "notch.unpin-all",
+      "kind": "do",
+      "page": "notch",
+      "label": "Pinned agents",
+      "what": "Unpins every pinned agent.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.customize/following",
+        "SettingsRows.notch/following",
+        "SettingsRows.notifications/following",
+        "CustomizeActions.unfollowAll",
+        "NotificationsActions.clearFocus"
+      ]
+    },
+    {
+      "key": "notch.sound",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "notch",
+      "label": "sound when an agent needs you",
+      "what": "A short sound when a pinned agent asks or finishes.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.notch/sounds",
+        "SettingsRows.notifications/sounds",
+        "NotificationsActions.setSounds"
+      ]
+    },
+    {
+      "key": "notch.interrupt-after",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "0",
+        "30",
+        "60",
+        "120",
+        "300"
+      ],
+      "page": "notch",
+      "label": "interrupt after",
+      "what": "Seconds a turn must run before its end may interrupt you. 0 means any turn.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.notch/minTurn",
+        "SettingsRows.notifications/minTurn",
+        "NotificationsActions.setMinTurn"
+      ]
+    },
+    {
+      "key": "notch.banners",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "notch",
+      "label": "banners",
+      "what": "macOS banners when an agent needs you. Off on a new install; an update keeps what you had.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.notch/banners",
+        "SettingsRows.notificationRules/banners",
+        "SettingsRows.notifications/banners",
+        "NotificationsActions.setBanners"
+      ]
+    },
+    {
+      "key": "notch.welcome-back",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "0",
+        "300",
+        "900"
+      ],
+      "page": "notch",
+      "label": "welcome-back summary",
+      "what": "Seconds away before a summary waits for you. 0 means off.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.notch/away",
+        "SettingsRows.notificationRules/away",
+        "SettingsRows.notifications/away",
+        "NotificationsActions.setAway"
+      ]
+    },
+    {
+      "key": "session.pinned",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "session",
+      "label": "Pinned",
+      "what": "Whether the session that runs the command is pinned, so it stays on the list at the top of the screen. Acts only on that session. At most five sessions are pinned.",
+      "class": "local",
+      "value": "plain"
+    },
+    {
+      "key": "session.hidden",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "session",
+      "label": "Hide",
+      "what": "Whether the person hid the session that runs the command. Only the person hides a session; off shows it again.",
+      "class": "local",
+      "agentValues": [
+        "off"
+      ],
+      "value": "plain"
+    },
+    {
+      "key": "session.place",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "on-list",
+        "under-others/list-full",
+        "under-others/list-open",
+        "under-others/hidden",
+        "under-others/quiet",
+        "under-others/not-a-card",
+        "under-others/other-project",
+        "closed-by-person",
+        "not-listed"
+      ],
+      "page": "session",
+      "label": "Place in the list",
+      "what": "Where the session that runs the command is in the list at the top of the screen. Under Others, the reason says why: list-full (more sessions than rows), list-open (the open list keeps its rows until it closes), hidden (the person hid it), quiet (no activity for a while), not-a-card (not an Obsidian card or tab the list shows), other-project (the list shows one project).",
+      "class": "local",
+      "value": "plain"
+    },
+    {
+      "key": "list.clear-finished",
+      "kind": "do",
+      "page": "session",
+      "label": "clear finished",
+      "what": "Clears finished and idle sessions from the list, like clear finished in the list. Pinned, working and waiting sessions stay.",
+      "class": "local",
+      "value": "plain"
+    },
+    {
+      "key": "list.show-hidden",
+      "kind": "do",
+      "page": "session",
+      "label": "Show",
+      "what": "Shows again every session the person hid with Hide.",
+      "class": "local",
+      "value": "plain"
+    },
+    {
+      "key": "plus.add-context",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plus",
+      "label": "Add context from my other agents",
+      "what": "The superagent: the tick box next to + that adds what your other agents work on, and the file What your superagent knows, to a new agent's prompt. Nothing is sent to the model until the person clicks Prepare, and no agent starts until they click Start.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "plus.add-folder",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "none",
+        "waiting",
+        "added",
+        "cancelled",
+        "failed"
+      ],
+      "page": "plus",
+      "label": "Choose folder…",
+      "what": "The result of the last folder picker opened with modularos show add-folder: waiting while it is open, added when the person picked a folder, cancelled when they closed it.",
+      "class": "person-only",
+      "show": "add-folder",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "agents.may-change",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "agents",
+      "label": "Let agents change modularOS",
+      "what": "Whether agents may change modularOS with this command.",
+      "class": "local",
+      "agentValues": [
+        "off"
+      ],
+      "value": "plain",
+      "rows": [
+        "SettingsRows.agentRows/agentsSwitch"
+      ]
+    },
+    {
+      "key": "agents.setup",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "agents",
+      "label": "Set up…",
+      "what": "Whether the modularos command and its note for Claude are installed. Only the person installs them.",
+      "shownWhen": [
+        "not-set-up"
+      ],
+      "class": "person-only",
+      "show": "agents",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.agentRows/agentsSetUp"
+      ]
+    },
+    {
+      "key": "agents.past-prompts",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "allowed",
+        "not allowed"
+      ],
+      "page": "agents",
+      "label": "Your prompts",
+      "what": "Whether modularOS may read past prompts. Only the person allows it, in the modularOS window.",
+      "class": "person-only",
+      "show": "past-prompts",
+      "value": "plain",
+      "rows": [
+        "SettingsPanes/yourPrompts"
+      ]
+    },
+    {
+      "key": "agents.superagent-file",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "missing",
+        "empty",
+        "has notes",
+        "skipped"
+      ],
+      "page": "agents",
+      "label": "What your superagent knows",
+      "what": "The file of notes about the person that the superagent sends to the model with the prompt it prepares (only with Add context from my other agents ticked). Only its state: missing, empty (the template), has notes, or skipped (a link, too large or not plain text). Never its text. The person opens the file from its row on the Agents page; in the guide's folder, read superagent.md directly.",
+      "class": "person-only",
+      "show": "agents",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.superagentFileRow/superagentFile"
+      ]
+    },
+    {
+      "key": "agents.superagent-file-kb",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "agents",
+      "label": "What your superagent knows",
+      "what": "The size of the file What your superagent knows in KB, rounded up; 0 when it is missing.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "agents.superagent-file-days",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "agents",
+      "label": "What your superagent knows",
+      "what": "How many days ago the file What your superagent knows last changed; 0 is today. No value when it is missing.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "agents.hooks",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "connected",
+        "outdated",
+        "not installed"
+      ],
+      "page": "agents",
+      "label": "Hooks",
+      "what": "Whether the hooks that report sessions to the widget are installed.",
+      "class": "person-only",
+      "show": "connect",
+      "value": "plain",
+      "rows": [
+        "SettingsPanes/hooks"
+      ]
+    },
+    {
+      "key": "agents.terminal-app",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "agents",
+      "label": "Type into Terminal.app windows",
+      "what": "modularOS can add prompts to sessions that already run in Terminal.app windows, for example from the superagent or from your other Mac.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "modularOS can add prompts to sessions that already run in Terminal.app windows, for example from the superagent or from your other Mac.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.agentRows/agentsTerminalApp"
+      ]
+    },
+    {
+      "key": "models.conversation-model",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "page": "agents",
+      "label": "conversation model",
+      "what": "The Claude model Glauka uses for conversation. All three run on your Claude account, so nothing goes to anyone new.",
+      "shownWhen": [
+        "plugin:glauka"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.models/models:*",
+        "ModelsSettingsActions.pick"
+      ]
+    },
+    {
+      "key": "models.conversation-effort",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "page": "agents",
+      "label": "conversation effort",
+      "what": "How hard the conversation model thinks.",
+      "shownWhen": [
+        "plugin:glauka"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.models/models:*",
+        "ModelsSettingsActions.pick"
+      ]
+    },
+    {
+      "key": "models.reading-model",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "page": "agents",
+      "label": "reading model",
+      "what": "The Claude model Glauka uses for reading. All three run on your Claude account, so nothing goes to anyone new.",
+      "shownWhen": [
+        "plugin:glauka"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.models/models:*",
+        "ModelsSettingsActions.pick"
+      ]
+    },
+    {
+      "key": "models.reading-effort",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "page": "agents",
+      "label": "reading effort",
+      "what": "How hard the reading model thinks.",
+      "shownWhen": [
+        "plugin:glauka"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.models/models:*",
+        "ModelsSettingsActions.pick"
+      ]
+    },
+    {
+      "key": "models.calls-today",
+      "kind": "status",
+      "type": "int",
+      "page": "agents",
+      "label": "calls today",
+      "what": "Model calls the superagent made since 05:00, of the daily budget.",
+      "shownWhen": [
+        "plugin:glauka"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.models/models:calls",
+        "SettingsRows.models/calls:*",
+        "SettingsRows.models/calls:hour",
+        "SettingsRows.models/calls:day"
+      ]
+    },
+    {
+      "key": "mac.claude-code",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Claude Code",
+      "what": "Whether Claude Code is installed on this Mac. modularOS looks in the usual install places and never runs it.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.codex",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Codex",
+      "what": "Whether Codex is set up on this Mac.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.obsidian",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Obsidian",
+      "what": "Whether the Obsidian app is installed on this Mac.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.obsidian-plugin",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "connected",
+        "not connected"
+      ],
+      "page": "this-mac",
+      "label": "Obsidian plugin",
+      "what": "Whether the modularOS plugin in Obsidian is connected right now.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.terminal-control",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "allowed",
+        "not allowed",
+        "not asked"
+      ],
+      "page": "this-mac",
+      "label": "Jump to terminal",
+      "what": "Whether macOS lets modularOS bring an agent's Terminal tab forward when the person clicks the agent. macOS asks the person the first time. Reading it never asks; while Terminal is not running the value is unknown.",
+      "class": "person-only",
+      "show": "this-mac",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.terminal",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Terminal",
+      "what": "Whether the Terminal app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.iterm",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "iTerm",
+      "what": "Whether the iTerm app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.warp",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Warp",
+      "what": "Whether the Warp app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.ghostty",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Ghostty",
+      "what": "Whether the Ghostty app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.vscode",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "VS Code",
+      "what": "Whether the VS Code app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.cursor",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Cursor",
+      "what": "Whether the Cursor app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.claude-app",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Claude app",
+      "what": "Whether the Claude app app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.codex-app",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "this-mac",
+      "label": "Codex app",
+      "what": "Whether the Codex app app is installed on this Mac. Only this fixed list of apps is checked.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.sessions.terminal",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "this-mac",
+      "label": "Sessions in a terminal",
+      "what": "How many agent sessions modularOS sees right now in a terminal window, also inside a code editor. Only the number, never names or titles.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.sessions.obsidian",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "this-mac",
+      "label": "Sessions in Obsidian",
+      "what": "How many agent sessions modularOS sees right now in Obsidian. Only the number, never names or titles.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.sessions.claude-app",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "this-mac",
+      "label": "Sessions in the Claude app",
+      "what": "How many agent sessions modularOS sees right now in the Claude app. Only the number, never names or titles.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.sessions.codex-app",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "this-mac",
+      "label": "Sessions in the Codex app",
+      "what": "How many agent sessions modularOS sees right now in the Codex app. Only the number, never names or titles.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "mac.sessions.other",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "this-mac",
+      "label": "Other sessions",
+      "what": "How many agent sessions modularOS sees right now anywhere else, for example in the background. Only the number, never names or titles.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "plugins.codex",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Codex",
+      "what": "Shows Codex agents next to Claude Code. Codex hooks are set up in Connect.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.multiplayer",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Multiplayer",
+      "what": "Ask people you trust, right from a session. Turning it on brings back saved pairs.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Multiplayer turns on. People you paired with before can reach this Mac again.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.phone",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Phone",
+      "what": "Reach this Mac from your phone over a private VPN. Turning it on brings back saved remote access.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Phone turns on. Remote access you set up before comes back, so a signed-in phone can prompt your agents.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.other-macs",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Other Macs",
+      "what": "Show your other Macs next to the dots; click one to see its agents. Works between your own Macs paired in Multiplayer. Off hides them and stops reading them.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.voice",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Voice",
+      "what": "Hear what your agents need. With the cloud voice chosen, the text goes to ElevenLabs.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.dictation",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Dictation",
+      "what": "Speak your answers instead of typing.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.gallery",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Agent Gallery",
+      "what": "Shows Agent Gallery in the menu. Turning it on changes nothing else.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.obsidian",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Obsidian",
+      "what": "Shows the Obsidian step in Repair modularOS. Turning it on installs nothing.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.secrets",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Secrets",
+      "what": "Starts the helper that lets agents use your keys without seeing them. The keys stay in the keychain.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Secrets turns on. Agents can ask to use keys saved in Secrets, and access you allowed before works again until its time runs out. Each new request waits for your click.",
+      "button": "Turn on Secrets",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*"
+      ]
+    },
+    {
+      "key": "plugins.glauka",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "plugins",
+      "label": "Glauka",
+      "what": "An owl that speaks for the superagent. Once past prompts are allowed, she sends the last 50 to her model.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Glauka turns on. Once you allow past prompts, she sends your last 50 prompts to her Claude model.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.plugins/plugin:*",
+        "SettingsRows.glauka/glauka"
+      ]
+    },
+    {
+      "key": "glauka.look-shortcut",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "default",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "Look shortcut",
+      "what": "The look shortcut: the default keys or off.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/look"
+      ]
+    },
+    {
+      "key": "glauka.show-shortcut",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "default",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "Show and hide shortcut",
+      "what": "The show and hide shortcut: the default keys or off.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/toggle"
+      ]
+    },
+    {
+      "key": "glauka.write-shortcut",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "default",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "Write shortcut",
+      "what": "The write shortcut: the default keys or off.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/write"
+      ]
+    },
+    {
+      "key": "glauka.never-send-images",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "never send images",
+      "what": "Look sends only the text read on this Mac. Off sends a picture of the screen to the model.",
+      "class": "exposes",
+      "exposesWhen": [
+        "off"
+      ],
+      "card": "Look will send pictures of your screen to Glauka's model.",
+      "button": "Send pictures",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/images"
+      ]
+    },
+    {
+      "key": "glauka.drum",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "turn the drum with Tab",
+      "what": "In Glauka's field, Tab picks the next advisor.",
+      "noRow": "Tab turns the drum without a setting; only an agent changes it, with modularos set glauka.drum.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/drum"
+      ]
+    },
+    {
+      "key": "glauka.hide-from-sharing",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "hide from screen sharing",
+      "what": "Glauka stays out of screen sharing and recordings.",
+      "class": "exposes",
+      "exposesWhen": [
+        "off"
+      ],
+      "card": "Glauka will show in screen sharing and recordings.",
+      "button": "Show",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/capture"
+      ]
+    },
+    {
+      "key": "glauka.comments",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "glauka",
+      "label": "comments after events",
+      "what": "A few words when your watched agent finishes, fails or needs you.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.glauka/comments"
+      ]
+    },
+    {
+      "key": "voice.read-aloud",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "voice",
+      "label": "read replies aloud",
+      "what": "Glauka reads her replies aloud. With the cloud voice chosen, the text goes to ElevenLabs.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/readAloud"
+      ]
+    },
+    {
+      "key": "voice.remarks",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "voice",
+      "label": "read the superagent's remarks aloud",
+      "what": "Glauka also reads her short remarks aloud. With the cloud voice chosen, the text goes to ElevenLabs.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/remarks"
+      ]
+    },
+    {
+      "key": "voice.voice",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "cloud",
+        "mac",
+        "off"
+      ],
+      "page": "voice",
+      "label": "Superagent's voice",
+      "what": "Who speaks Glauka's replies: ElevenLabs, this Mac or no one.",
+      "class": "exposes",
+      "exposesWhen": [
+        "cloud"
+      ],
+      "card": "Glauka's replies will be spoken by ElevenLabs. The text of each reply goes to ElevenLabs.",
+      "button": "Use ElevenLabs",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/voice",
+        "SettingsRows.glauka/voice"
+      ]
+    },
+    {
+      "key": "voice.key",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "set",
+        "not set"
+      ],
+      "page": "voice",
+      "label": "ElevenLabs key",
+      "what": "Whether an ElevenLabs key is saved. Only the person pastes or removes it.",
+      "class": "secret",
+      "value": "secret",
+      "rows": [
+        "SettingsRows.voice/key",
+        "SettingsRows.glauka/elevenlabs",
+        "VoiceKeyActions.save",
+        "VoiceKeyActions.remove"
+      ]
+    },
+    {
+      "key": "voice.key-superagent",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "voice",
+      "label": "let superagent use this key",
+      "what": "The superagent may speak with your ElevenLabs key without seeing it.",
+      "shownWhen": [
+        "elevenlabs-key"
+      ],
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "The superagent may use your ElevenLabs key. What it says goes to ElevenLabs.",
+      "button": "Allow",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/keySuperagent",
+        "VoiceKeyActions.setSuperagent"
+      ]
+    },
+    {
+      "key": "voice.keep-listening",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "voice",
+      "label": "keep listening after a reply",
+      "what": "The microphone stays on for your answer after a reply.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/listen",
+        "SettingsRows.glauka/listen"
+      ]
+    },
+    {
+      "key": "voice.journal",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "voice",
+      "label": "keep a work journal",
+      "what": "Local text files about your work. When you ask Glauka about it, the entries she needs go to your model.",
+      "class": "exposes",
+      "exposesWhen": [
+        "off"
+      ],
+      "card": "Glauka stops keeping a work journal on this Mac.",
+      "button": "Turn off",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/journal"
+      ]
+    },
+    {
+      "key": "voice.speech-model",
+      "kind": "do",
+      "page": "voice",
+      "label": "speech model",
+      "what": "Downloads the speech model for voice input, one time. Recordings stay on this Mac.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/speechModel"
+      ]
+    },
+    {
+      "key": "voice.test",
+      "kind": "do",
+      "page": "voice",
+      "label": "test voice",
+      "what": "Says one short sentence in Glauka's voice.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.voice/test",
+        "VoiceKeyActions.test"
+      ]
+    },
+    {
+      "key": "remote.access",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "phone",
+      "label": "remote access",
+      "what": "A second door to modularOS for your phone over your private network.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "This opens a second door to modularOS. It still listens only on this Mac; your private network carries it to your phone. Anyone who signs in can answer and prompt your agents, which means running commands on this Mac. Nothing goes through our servers.",
+      "button": "Turn On",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/remote",
+        "RemotePane/remote"
+      ]
+    },
+    {
+      "key": "remote.push",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "phone",
+      "label": "phone notifications",
+      "what": "Your phone gets a notification when an agent needs you.",
+      "shownWhen": [
+        "remote-on"
+      ],
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Your phone will get notifications from this Mac.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/push",
+        "RemotePane/push"
+      ]
+    },
+    {
+      "key": "remote.private-network-only",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "phone",
+      "label": "private network only",
+      "what": "Only your private network may open the sign-in page.",
+      "shownWhen": [
+        "remote-on"
+      ],
+      "class": "exposes",
+      "exposesWhen": [
+        "off"
+      ],
+      "card": "Turning it off lets any network that reaches this Mac's address open the sign-in page.",
+      "button": "Turn off",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/tailnet",
+        "RemotePane/tailnet"
+      ]
+    },
+    {
+      "key": "remote.password",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "set",
+        "not set"
+      ],
+      "page": "phone",
+      "label": "password",
+      "what": "Whether the sign-in password is set. Only the person sets it.",
+      "shownWhen": [
+        "remote-on"
+      ],
+      "class": "person-only",
+      "show": "phone",
+      "value": "secret",
+      "rows": [
+        "SettingsRows.remote/password",
+        "RemotePane/password"
+      ]
+    },
+    {
+      "key": "remote.address",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "set",
+        "not set"
+      ],
+      "page": "phone",
+      "label": "address",
+      "what": "Whether this Mac's private address is saved. Only the person types or detects it.",
+      "shownWhen": [
+        "remote-on"
+      ],
+      "class": "person-only",
+      "show": "phone",
+      "value": "secret",
+      "rows": [
+        "SettingsRows.remote/address",
+        "SettingsRows.remote/detect",
+        "RemotePane/address"
+      ]
+    },
+    {
+      "key": "remote.unlock",
+      "kind": "do",
+      "page": "phone",
+      "label": "sign-in locked",
+      "what": "Lifts the lock after too many wrong passwords.",
+      "shownWhen": [
+        "remote-on",
+        "sign-in-locked"
+      ],
+      "class": "exposes",
+      "card": "Unlocking lets anyone who reaches the sign-in page try passwords again.",
+      "button": "Unlock",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/lock",
+        "RemotePane/lock"
+      ]
+    },
+    {
+      "key": "remote.approve-device",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "waiting",
+        "none"
+      ],
+      "page": "phone",
+      "label": "allow",
+      "what": "Whether a phone waits to be allowed. Only the person compares the words and allows it.",
+      "class": "person-only",
+      "show": "phone",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/pending:*",
+        "RemotePane/pending:*"
+      ]
+    },
+    {
+      "key": "remote.reset",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "available",
+        "none"
+      ],
+      "page": "phone",
+      "label": "reset remote access…",
+      "what": "Whether remote access can be reset. Only the person resets it.",
+      "class": "person-only",
+      "show": "phone",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.remote/reset"
+      ]
+    },
+    {
+      "key": "remote.status",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "phone",
+      "label": "Status",
+      "what": "Whether remote access listens for your phone.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "RemotePane/status"
+      ]
+    },
+    {
+      "key": "multiplayer.on",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Turn on Multiplayer",
+      "what": "This Mac listens for people you trust over Tailscale.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Multiplayer turns on. This Mac listens for people you trust over Tailscale.",
+      "button": "Turn on Multiplayer",
+      "value": "plain",
+      "rows": [
+        "MPAction.turnOn",
+        "MPAction.turnOff"
+      ]
+    },
+    {
+      "key": "multiplayer.invite",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Create invite link",
+      "what": "Makes an invite link for one person and puts it on the clipboard. Turns on Multiplayer and Let people reach this Mac if they are off. The command never shows the link.",
+      "class": "exposes",
+      "card": "Make an invite link? Turns on Multiplayer and lets one person reach this Mac. The link goes to your clipboard.",
+      "button": "Allow",
+      "value": "plain",
+      "rows": [
+        "MultiplayerClassicView/invite.create",
+        "MultiplayerClassicView/invite.newLink"
+      ]
+    },
+    {
+      "key": "multiplayer.invite-link",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "set",
+        "not set"
+      ],
+      "page": "multiplayer",
+      "label": "Copy link",
+      "what": "Whether an invite link waits to be sent. Only the person copies it.",
+      "class": "secret",
+      "value": "secret",
+      "rows": [
+        "MultiplayerClassicView/invite.copyLink"
+      ]
+    },
+    {
+      "key": "multiplayer.own-control",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Prompts from your Macs",
+      "what": "Prompts from your Macs that have a role are typed straight into your agents here.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Prompts from your Macs that have a role will be typed straight into your agents' terminals here. No one is asked.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "MPAction.ownControl",
+        "MPAction.armOwnControl"
+      ]
+    },
+    {
+      "key": "multiplayer.accept-requests",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Questions from people",
+      "what": "People you paired with may send questions and requests to this Mac.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "People you paired with will be able to send questions and requests to this Mac.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "MPAction.acceptRequests"
+      ]
+    },
+    {
+      "key": "multiplayer.reach",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Let people reach this Mac",
+      "what": "Lets paired Macs reach this one over Tailscale.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "People you paired with will be able to reach this Mac over Tailscale.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "MultiplayerClassicView/serve.turnOn",
+        "MultiplayerClassicView/serve.turnOff"
+      ]
+    },
+    {
+      "key": "multiplayer.tailscale",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "not installed",
+        "installed",
+        "needs sign-in",
+        "connected"
+      ],
+      "page": "multiplayer",
+      "label": "Tailscale",
+      "what": "Whether Tailscale, the private network Multiplayer works over, is on this Mac and signed in. installed means it waits to be opened or for the VPN to be allowed. The person installs it and signs in: modularos show tailscale.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.listening",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "listening",
+        "no address",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Listening",
+      "what": "Whether Multiplayer on this Mac listens for people. no address means Tailscale is off or signed out.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.macs.paired",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Your other Macs",
+      "what": "How many of the person's other Macs paired with this Mac. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.macs.waiting-for-you",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Your other Macs",
+      "what": "How many of the person's other Macs that ask to pair and wait for the person here. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.macs.compare-code",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Your other Macs",
+      "what": "How many of the person's other Macs that wait for the person here to compare their code. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.macs.waiting-for-them",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Your other Macs",
+      "what": "How many of the person's other Macs this Mac invited that have not accepted yet. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.macs.paused",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Your other Macs",
+      "what": "How many of the person's other Macs paused here. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.people.paired",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "People",
+      "what": "How many people paired with this Mac. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.people.waiting-for-you",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "People",
+      "what": "How many people that ask to pair and wait for the person here. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.people.compare-code",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "People",
+      "what": "How many people that wait for the person here to compare their code. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.people.waiting-for-them",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "People",
+      "what": "How many people this Mac invited that have not accepted yet. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.people.paused",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "People",
+      "what": "How many people paused here. Only a number: never names, logins, addresses or codes.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.join",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Have a link? Paste it here",
+      "what": "Joins with an invite link the person copied. modularOS reads the clipboard only after the person clicks Paste link, shows the name and Mac from the link, and connects after the person clicks Connect; it also turns on Multiplayer and Let people reach this Mac if they are off. The command never shows the name, the Mac or the link.",
+      "class": "exposes",
+      "card": "Paste the invite link? modularOS reads your clipboard only when you click Paste link, then shows who it is from.",
+      "button": "Paste link",
+      "value": "plain",
+      "rows": [
+        "MultiplayerClassicView/invite.paste",
+        "MultiplayerClassicView/invite.connect",
+        "MultiplayerClassicView/invite.setField",
+        "MultiplayerClassicView/invite.cancelCard"
+      ]
+    },
+    {
+      "key": "multiplayer.pair",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "waiting",
+        "none"
+      ],
+      "page": "multiplayer",
+      "label": "Invite someone",
+      "what": "Whether an invite this Mac sent waits for the other Mac or person to accept. Only the person types an address or sends a link.",
+      "class": "person-only",
+      "show": "multiplayer",
+      "value": "plain",
+      "rows": [
+        "MPAction.invite",
+        "MPAction.invitePerson",
+        "MPAction.editName",
+        "MPAction.editAddress"
+      ]
+    },
+    {
+      "key": "multiplayer.confirm",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "waiting",
+        "none"
+      ],
+      "page": "multiplayer",
+      "label": "code",
+      "what": "Whether a request to pair or a code waits for the person to compare the code and decide. Only the person compares it.",
+      "class": "person-only",
+      "show": "multiplayer",
+      "value": "plain",
+      "rows": [
+        "MPAction.accept",
+        "MPAction.confirmKey",
+        "MPAction.confirmPair"
+      ]
+    },
+    {
+      "key": "multiplayer.reset",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "none"
+      ],
+      "page": "multiplayer",
+      "label": "reset key",
+      "what": "A new key for this Mac. Only the person resets it.",
+      "class": "person-only",
+      "show": "multiplayer",
+      "value": "plain",
+      "rows": [
+        "MPAction.armReset",
+        "MPAction.confirmReset"
+      ]
+    },
+    {
+      "key": "general.open-at-login",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "general",
+      "label": "open at login",
+      "what": "Start modularOS when you log in.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.general/login"
+      ]
+    },
+    {
+      "key": "general.language",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "en",
+        "pl"
+      ],
+      "page": "general",
+      "label": "language",
+      "what": "The language Glauka and the board speak.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.general/language"
+      ]
+    },
+    {
+      "key": "owner.name",
+      "kind": "set",
+      "type": "text",
+      "page": "general",
+      "label": "your name",
+      "what": "The name Glauka uses when she talks to you.",
+      "class": "local",
+      "max": 30,
+      "pattern": "^[\\p{L}][\\p{L} '’-]{0,29}$",
+      "value": "personal",
+      "rows": [
+        "SettingsRows.general/name"
+      ]
+    },
+    {
+      "key": "general.keyboard-hints",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "general",
+      "label": "show keyboard hints",
+      "what": "Show which keys do what. Shortcuts work either way.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.general/keyHints"
+      ]
+    },
+    {
+      "key": "general.mode",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "notch",
+        "device",
+        "board"
+      ],
+      "page": "general",
+      "label": "mode",
+      "what": "Notch only, the moduleONE device or the test board. Switching to or from the device needs a restart.",
+      "shownWhen": [
+        "device"
+      ],
+      "class": "exposes",
+      "card": "modularOS switches the mode. Switching to or from the device needs a restart.",
+      "button": "Switch",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.module/mode"
+      ]
+    },
+    {
+      "key": "general.restart",
+      "kind": "do",
+      "page": "general",
+      "label": "restart to apply",
+      "what": "Restarts modularOS so a new mode starts.",
+      "shownWhen": [
+        "device",
+        "restart-needed"
+      ],
+      "class": "exposes",
+      "card": "modularOS restarts so the new mode starts. It asks first if agents are working.",
+      "button": "Restart",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.module/restart"
+      ]
+    },
+    {
+      "key": "device.connected",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "connected",
+        "not connected"
+      ],
+      "page": "general",
+      "label": "moduleONE",
+      "what": "Whether the moduleONE device is plugged in.",
+      "shownWhen": [
+        "device"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsPanes/module"
+      ]
+    },
+    {
+      "key": "device.driver",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "not installed"
+      ],
+      "page": "general",
+      "label": "Display driver",
+      "what": "Whether the display driver is installed. It needs the Mac password.",
+      "shownWhen": [
+        "device"
+      ],
+      "class": "person-only",
+      "show": "general",
+      "value": "plain",
+      "rows": [
+        "SettingsPanes/driver"
+      ]
+    },
+    {
+      "key": "device.input-monitoring",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "allowed",
+        "not allowed"
+      ],
+      "page": "general",
+      "label": "Input Monitoring",
+      "what": "Whether macOS allows Input Monitoring. Only the person allows it.",
+      "shownWhen": [
+        "device"
+      ],
+      "class": "person-only",
+      "show": "general",
+      "value": "plain",
+      "rows": [
+        "SettingsPanes/inputMonitoring"
+      ]
+    },
+    {
+      "key": "device.disconnect",
+      "kind": "do",
+      "page": "general",
+      "label": "disconnect moduleONE",
+      "what": "Stops using the moduleONE device.",
+      "shownWhen": [
+        "device",
+        "device-connected"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.module/disconnect"
+      ]
+    },
+    {
+      "key": "superagent.mode",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "prepare",
+        "countdown",
+        "autopilot"
+      ],
+      "page": "superagent",
+      "label": "mode",
+      "what": "How the superagent sends prompts. Only the person picks autopilot.",
+      "class": "person-only",
+      "show": "superagent",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.superagent/mode",
+        "SuperagentSettingsActions.setMode"
+      ]
+    },
+    {
+      "key": "superagent.chronicle",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "superagent",
+      "label": "chronicle",
+      "what": "Glauka keeps your prompts, turn summaries and results as text files on this Mac.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.superagent/chronicle",
+        "SuperagentSettingsActions.setKronika"
+      ]
+    },
+    {
+      "key": "superagent.chronicle-folder",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "default",
+        "chosen"
+      ],
+      "page": "superagent",
+      "label": "folder",
+      "what": "Whether the chronicle uses its own folder. Only the person picks it.",
+      "class": "person-only",
+      "show": "superagent",
+      "value": "plain",
+      "rows": [
+        "SettingsRows.superagent/folder",
+        "SuperagentSettingsActions.chooseDir",
+        "SuperagentSettingsActions.defaultDir"
+      ]
+    },
+    {
+      "key": "update.check",
+      "kind": "do",
+      "page": "about",
+      "label": "updates",
+      "what": "Checks for a new modularOS. The downloaded app checks with Check for Updates… in the modularOS menu.",
+      "shownWhen": [
+        "source-build"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "AboutRow.updates",
+        "AboutAction.update"
+      ]
+    },
+    {
+      "key": "update.install",
+      "kind": "do",
+      "page": "about",
+      "label": "updates",
+      "what": "Installs the update that is ready. modularOS asks before it restarts.",
+      "shownWhen": [
+        "source-build"
+      ],
+      "class": "exposes",
+      "card": "modularOS shows the ready update. It asks again before it restarts.",
+      "button": "Show update",
+      "value": "plain",
+      "rows": [
+        "AboutRow.updates",
+        "AboutAction.update"
+      ]
+    },
+    {
+      "key": "update.background",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "about",
+      "label": "Prepare updates in the background",
+      "what": "Downloads updates while you work.",
+      "shownWhen": [
+        "source-build"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "AboutRow.background",
+        "AboutAction.setBackground"
+      ]
+    },
+    {
+      "key": "update.previous",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "available",
+        "none"
+      ],
+      "page": "about",
+      "label": "previous version",
+      "what": "Whether an earlier version can come back. Only the person goes back.",
+      "shownWhen": [
+        "source-build"
+      ],
+      "class": "person-only",
+      "show": "about",
+      "value": "plain",
+      "rows": [
+        "AboutRow.previous",
+        "AboutAction.goBack"
+      ]
+    },
+    {
+      "key": "reports",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "about",
+      "label": "send usage and error reports",
+      "what": "Usage and error reports to the authors of modularOS, tied to a random installation ID.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "modularOS will send usage and error reports to its authors. It never sends your prompts, your code, file names, paths, or the names of your machines and networks.",
+      "button": "Turn on",
+      "value": "plain",
+      "rows": [
+        "AboutRow.reports",
+        "AboutAction.reports"
+      ]
+    },
+    {
+      "key": "reports.install-id",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "set",
+        "not set"
+      ],
+      "page": "about",
+      "label": "installation ID",
+      "what": "Whether an installation ID exists. Its value never leaves the window.",
+      "class": "secret",
+      "value": "secret",
+      "rows": [
+        "AboutRow.installId",
+        "AboutAction.copyId"
+      ]
+    },
+    {
+      "key": "reports.reset-id",
+      "kind": "do",
+      "page": "about",
+      "label": "installation ID",
+      "what": "Replaces the installation ID with a new random one.",
+      "shownWhen": [
+        "install-id"
+      ],
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "AboutRow.installId",
+        "AboutAction.armReset",
+        "AboutAction.confirmReset",
+        "AboutAction.cancelReset"
+      ]
+    },
+    {
+      "key": "about.report",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "none"
+      ],
+      "page": "about",
+      "label": "report a problem…",
+      "what": "The form for a problem report the person writes and sends. An agent sends its own report with modularos report, only after the person said yes.",
+      "class": "person-only",
+      "show": "report",
+      "value": "plain",
+      "rows": [
+        "AboutRow.report",
+        "AboutAction.openReport"
+      ]
+    },
+    {
+      "key": "sources.files",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "allowed",
+        "not allowed"
+      ],
+      "page": "sources",
+      "label": "Folders I choose",
+      "what": "Whether modularOS may read the folders the person picks on this Mac.",
+      "class": "person-only",
+      "show": "sources",
+      "value": "plain",
+      "rows": [
+        "SetupConsentID.files"
+      ]
+    },
+    {
+      "key": "sources.gmail",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "sources",
+      "label": "Gmail",
+      "what": "Whether modularOS may read Gmail on this Mac.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "modularOS will read Gmail on this Mac. Turn it off any time in Repair modularOS.",
+      "button": "Allow",
+      "value": "plain",
+      "rows": [
+        "SetupConsentID.gmail"
+      ]
+    },
+    {
+      "key": "sources.calendar",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "sources",
+      "label": "Google Calendar",
+      "what": "Whether modularOS may read Google Calendar on this Mac.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "modularOS will read Google Calendar on this Mac. Turn it off any time in Repair modularOS.",
+      "button": "Allow",
+      "value": "plain",
+      "rows": [
+        "SetupConsentID.calendar"
+      ]
+    },
+    {
+      "key": "sources.whatsapp",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "sources",
+      "label": "WhatsApp",
+      "what": "Whether modularOS may read WhatsApp on this Mac.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "modularOS will read WhatsApp on this Mac. Turn it off any time in Repair modularOS.",
+      "button": "Allow",
+      "value": "plain",
+      "rows": [
+        "SetupConsentID.whatsapp"
+      ]
+    }
+  ],
+  "notOperations": [
+    {
+      "row": "AutoApproveReadsRow/autoApproveReads",
+      "why": "Automatic approval of file reads stays with the person; the service does not take it yet."
+    },
+    {
+      "row": "SettingsRows.setUp/setup",
+      "why": "Opens Repair modularOS; use show this-mac."
+    },
+    {
+      "row": "SettingsRows.notch/service",
+      "why": "Restarts the agents service; the command needs the service, so it cannot help when the service is down."
+    },
+    {
+      "row": "SettingsRows.notifications/service",
+      "why": "Restarts the agents service; the command needs the service, so it cannot help when the service is down."
+    },
+    {
+      "row": "SettingsRows.notificationRules/service",
+      "why": "Restarts the agents service; the command needs the service, so it cannot help when the service is down."
+    },
+    {
+      "row": "NotificationsActions.restartService",
+      "why": "Restarts the agents service; the command needs the service, so it cannot help when the service is down."
+    },
+    {
+      "row": "SettingsRows.notifications/guide",
+      "why": "Opens a guide window; nothing to change."
+    },
+    {
+      "row": "NotificationsActions.showGuide",
+      "why": "Opens a guide window; nothing to change."
+    },
+    {
+      "row": "SettingsRows.customize/newProject",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "SettingsRows.notch/newProject",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "SettingsRows.customize/project:*",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "SettingsRows.notch/project:*",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.newProject",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.editProject",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.setDraftName",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.addFolders",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.removeFolder",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.saveDraft",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.cancelDraft",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "CustomizeActions.deleteDraft",
+      "why": "Projects hold folder names and paths, which never leave modularOS. The person edits them in the window."
+    },
+    {
+      "row": "SettingsPanes/learned",
+      "why": "Opens notes about the person in a window; nothing to change."
+    },
+    {
+      "row": "SettingsPanes/touchTest",
+      "why": "Needs a finger on the moduleONE screen."
+    },
+    {
+      "row": "SettingsRows.remote/command",
+      "why": "Copies a Terminal command for the person to run."
+    },
+    {
+      "row": "RemotePane/command",
+      "why": "Copies a Terminal command for the person to run."
+    },
+    {
+      "row": "SettingsRows.remote/device:*",
+      "why": "Dynamic row for one paired phone; device names never leave modularOS."
+    },
+    {
+      "row": "RemotePane/device:*",
+      "why": "Dynamic row for one paired phone; device names never leave modularOS."
+    },
+    {
+      "row": "RemotePane/devices",
+      "why": "Heading over the paired phones."
+    },
+    {
+      "row": "SettingsRows.voice/mac",
+      "why": "Shows which Mac voice speaks; nothing to change."
+    },
+    {
+      "row": "SettingsRows.superagent/service",
+      "why": "Status line when the service is too old."
+    },
+    {
+      "row": "SettingsRows.superagent/reading",
+      "why": "Status line while settings load."
+    },
+    {
+      "row": "ModelsSettingsActions.key",
+      "why": "Keyboard input of the Models rows."
+    },
+    {
+      "row": "ModelsSettingsActions.tapRow",
+      "why": "Focus of the Models rows."
+    },
+    {
+      "row": "AboutSettingsActions.perform",
+      "why": "Routes the About actions listed under AboutAction."
+    },
+    {
+      "row": "AboutSettingsActions.focus",
+      "why": "Focus of the About rows."
+    },
+    {
+      "row": "AboutClassicRow/version",
+      "why": "Shows the version; status prints it."
+    },
+    {
+      "row": "AboutClassicRow/firstLaunch",
+      "why": "Opens the first-launch window again; nothing to change."
+    },
+    {
+      "row": "AboutAction.none",
+      "why": "Moves focus or closes the page."
+    },
+    {
+      "row": "AboutAction.moveUp",
+      "why": "Moves focus or closes the page."
+    },
+    {
+      "row": "AboutAction.moveDown",
+      "why": "Moves focus or closes the page."
+    },
+    {
+      "row": "AboutAction.close",
+      "why": "Moves focus or closes the page."
+    },
+    {
+      "row": "AboutAction.acknowledgeNotice",
+      "why": "The person confirms they read the reports notice; an agent cannot read it for them."
+    },
+    {
+      "row": "AboutAction.whatWeCollect",
+      "why": "Opens the page about what reports collect."
+    },
+    {
+      "row": "AboutAction.showFirstLaunch",
+      "why": "Opens the first-launch window again; nothing to change."
+    },
+    {
+      "row": "MultiplayerSettingsActions.press",
+      "why": "Routes clicks and keys of the Multiplayer page to the actions listed under MPAction."
+    },
+    {
+      "row": "MultiplayerSettingsActions.perform",
+      "why": "Routes clicks and keys of the Multiplayer page to the actions listed under MPAction."
+    },
+    {
+      "row": "MultiplayerSettingsActions.focus",
+      "why": "Routes clicks and keys of the Multiplayer page to the actions listed under MPAction."
+    },
+    {
+      "row": "MultiplayerSettingsActions.key",
+      "why": "Routes clicks and keys of the Multiplayer page to the actions listed under MPAction."
+    },
+    {
+      "row": "MultiplayerSettingsActions.escape",
+      "why": "Routes clicks and keys of the Multiplayer page to the actions listed under MPAction."
+    },
+    {
+      "row": "MultiplayerClassicView/invite.forget",
+      "why": "Clears the link when the window closes."
+    },
+    {
+      "row": "MultiplayerClassicView/invite.listening",
+      "why": "Follows the listening state."
+    },
+    {
+      "row": "MPAction.copyCommand",
+      "why": "Copies text for the person; addresses never leave modularOS."
+    },
+    {
+      "row": "MPAction.copyAddress",
+      "why": "Copies text for the person; addresses never leave modularOS."
+    },
+    {
+      "row": "MPAction.checkAgain",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.tryAgain",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.retry",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.cancel",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.move",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.back",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.later",
+      "why": "Repeats, cancels or moves the person's own step."
+    },
+    {
+      "row": "MPAction.cancelInvite",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.decline",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.armRole",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.grantRole",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.dropRole",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.giveUp",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.remove",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.pause",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.resume",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.openQuestion",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.sendAnswer",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.sendAsShown",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.armDecline",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.sendDecline",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.copyAnswer",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.copyText",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.ask",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.leavePerson",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.previewQuestion",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.sendQuestion",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.sendQuestionAsShown",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.editQuestion",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.cancelQuestion",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.askAgain",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.allowAgent",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.openProject",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.openAccess",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.chooseProject",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.keepReadOnly",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.allowChanges",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.stopWork",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.askAgent",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "MPAction.cycleReturn",
+      "why": "Part of a conversation with another person; only the person writes, answers and decides."
+    },
+    {
+      "row": "SetupConsentID.tools",
+      "why": "A setup step the person ticks in Repair modularOS before it runs."
+    },
+    {
+      "row": "SetupConsentID.admin",
+      "why": "A setup step the person ticks in Repair modularOS before it runs."
+    },
+    {
+      "row": "SetupConsentID.claude",
+      "why": "A setup step the person ticks in Repair modularOS before it runs."
+    },
+    {
+      "row": "SetupConsentID.app",
+      "why": "A setup step the person ticks in Repair modularOS before it runs."
+    },
+    {
+      "row": "SetupConsentID.obsidian",
+      "why": "A setup step the person ticks in Repair modularOS before it runs."
+    },
+    {
+      "row": "SetupConsentID.imessage",
+      "why": "Not available yet."
+    },
+    {
+      "row": "SetupConsentID.notes",
+      "why": "Not available yet."
+    },
+    {
+      "row": "SetupConsentID.slack",
+      "why": "Not available yet."
+    },
+    {
+      "row": "SetupConsentID.telegram",
+      "why": "Not available yet."
+    },
+    {
+      "row": "GalleryPromptsView/recent",
+      "why": "Glauka's window of recent prompts has no Settings row; it lives in the Agent Gallery window."
+    },
+    {
+      "row": "AgentCopy/changesRow",
+      "why": "Changes by agents: read them with modularos log."
+    },
+    {
+      "row": "SettingsRows.agentRows/agentsChanges",
+      "why": "The list of changes by agents is read with modularos log."
+    },
+    {
+      "row": "AboutRow.autoInstall",
+      "why": "Only the person decides whether the downloaded app installs its own updates."
+    },
+    {
+      "row": "AboutAction.setAutoInstall",
+      "why": "Only the person decides whether the downloaded app installs its own updates."
+    }
+  ]
+}

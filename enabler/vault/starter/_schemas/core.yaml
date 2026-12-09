@@ -1,0 +1,17 @@
+# _schemas/core.yaml — MC 2.0 starter (fields shared by every type)
+core:
+  version: 1
+  fields:
+    title:   { required: true,  type: string }
+    type:    { required: true,  type: enum, values: [modul, osoba, deal, event, spotkanie, log, sesja],
+               default-from: map.yaml/default-type }
+    updated: { required: true,  type: date, stamped-by: pre-commit }
+    projekt: { required: false, type: string, stamped-by: pre-commit }   # slug from map.yaml/project-by-glob
+    status:  { required: false, type: enum, note: "values per type, see modul.yaml and osoba.yaml" }
+    zrodlo:  { required: false, type: string,
+               note: "where a draft came from: interview | files | gmail | calendar | whatsapp | manual" }
+  removed-fields: [cadence, audience, depends-on, sources]   # sources lives only in transcript -summary.md
+  validation:
+    scope: edited-or-new
+    lines: [PostToolUse, pre-commit]
+    note: "hooks installed in a session do not run in that same session — run schema_lint.py by hand after a batch"

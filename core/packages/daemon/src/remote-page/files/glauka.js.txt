@@ -1,0 +1,205 @@
+/* modularOS remote — Glauka na telefonie (W11, paczka II-6 w części „brief i rozmowa”). Osobny klasyczny skrypt obok app.js,
+   te same zasady CSP: bez eval i bez wstawiania HTML; treść z usługi WYŁĄCZNIE przez textContent.
+   app.js woła window.moGlauka(host) raz przed startem i dostaje wąskie wejścia: brief nad listą agentów, wątek z Glauką,
+   karta szkicu z Send i Discard, adresat „Glauka” w pigułce i w arkuszu „Talk to”, karta agenta w widoku sesji.
+   Send odsyła identyfikator szkicu, numer wersji i odcisk z karty na ekranie, nigdy treść promptu. */
+(function () {
+  "use strict";
+  var ARM_MS = 600;            // jak zgoda zwykłym przyciskiem: Send i Discard budzą się 600 ms po pokazaniu tej wersji
+  var THREAD_MS = 20 * 60000;  // wątek rozmowy żyje tyle, co wątek Glauki w usłudze
+  var BRIEF_AWAY_MS = 10 * 60000;
+
+  window.moGlauka = function (h) {
+    if (window.moGlauka.done) return null;
+    window.moGlauka.done = true;
+    var S = h.S, el = h.el, add = h.add, button = h.button;
+    var TEXTS = {
+      "glauka-off": "Glauka needs Claude Code or Codex on your Mac.",
+      "glauka-busy": "Glauka is still answering. Try again in a moment.",
+      "glauka-error": "Glauka couldn’t answer. Try again.",
+      "model-timeout": "Glauka took too long to answer. Try again.",
+      "calls-limit": "Glauka has used her model calls for now. Try again later.",
+      "draft-gone": "This draft isn’t there anymore.",
+      "draft-changed": "The draft changed. Check it and send again.",
+      "reach": "The agent can’t take this draft now. Nothing was sent."
+    };
+    for (var k in TEXTS) h.errors[k] = TEXTS[k];
+    var G = { cid: null, at: 0, ex: [], thinking: false, draft: null, mark: "", note: null, busy: false, brief: null, away: 0 };
+
+    function on() { return !!(S.state && S.state.glauka && S.state.glauka.talk); }
+    function who() { return { id: "glauka", name: "Glauka", group: "idle", glauka: true }; }
+    function petMark() { return S.pet ? h.glauka("sm") : null; }
+    function cid() {
+      var b = crypto.getRandomValues(new Uint8Array(6)), s = "c_";
+      for (var i = 0; i < b.length; i++) s += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+      return s;
+    }
+    function markOf(d) { return d ? d.id + "|" + d.rev + "|" + d.sig : ""; }
+    /** Nowy szkic albo nowa wersja: zdanie „draft changed” zostaje tylko, gdy przyszło z odmowy. */
+    function setDraft(d, keepNote) {
+      if (markOf(d) !== markOf(G.draft) && !keepNote) G.note = null;
+      G.draft = d || null;
+      G.mark = markOf(G.draft);
+    }
+
+    /* ── brief: po zimnym starcie i po powrocie po co najmniej 10 min w tle ── */
+    /** „Od ostatniego otwarcia” = ostatnia udana odpowiedź Maca przed tym otwarciem (`lastOkAt`; odpytywanie nadpisze je dopiero
+     *  po pierwszej odpowiedzi). Żadnego nowego klucza w pamięci przeglądarki. */
+    function loadBrief() {
+      if (!S.token) return;
+      var last = S.lastOkAt;
+      h.call("brief.get", typeof last === "number" && last > 0 ? { since: last } : {}).then(function (b) { G.brief = b && b.brief && typeof b.brief.text === "string" ? b.brief : null; h.refreshNow(); }, function () { /* zdanie startowe zostaje */ });
+    }
+    function brief(hero) {
+      if (!G.brief) return;
+      var p = el("p", "brief", G.brief.text); p.id = "brief";
+      var sig = el("span", "m", "as of " + h.hhmm(G.brief.at) + " · Glauka"); sig.id = "brief-asof";
+      hero.appendChild(add(el("div", "briefw"), p, sig));
+    }
+
+    /* ── rozmowa ── */
+    function ask(input, send) {
+      var text = input.value.trim();
+      if (!text || G.thinking || !h.online()) return;
+      if (!G.cid || Date.now() - G.at > THREAD_MS) G.cid = cid();
+      G.at = Date.now();
+      var x = { you: text, state: "thinking" }, forId = input.__for;
+      G.ex.push(x); if (G.ex.length > 12) G.ex.shift();
+      G.thinking = true; S.toBottom = true;
+      input.value = ""; h.grow(input); send.disabled = true;
+      h.refreshNow();
+      h.call("glauka.ask", { text: text, conversationId: G.cid }).then(function (b) {
+        G.thinking = false;
+        var r = b.reply || {};
+        if (typeof r.conversationId === "string") G.cid = r.conversationId;
+        x.state = "ok"; x.say = r.say || ""; x.points = r.points || [];
+        setDraft(b.draft);
+        S.toBottom = true; h.refreshNow();
+      }, function (e) {
+        G.thinking = false;
+        var code = e && e.code;
+        // Pytanie wraca do pola tylko, gdy pole jest puste i nadal należy do Glauki; inaczej zostaje w rozmowie jako nieudane.
+        if ((code === "network" || code === "offline" || code === "aborted" || code === "no-session") && !input.value.trim() && input.__for === forId) {
+          G.ex.splice(G.ex.indexOf(x), 1); input.value = text; h.grow(input); h.toast(h.errorText(code)); h.refreshNow(); return;
+        }
+        x.state = "failed"; x.err = h.errorText(code, e && e.extra);
+        h.refreshNow();
+      });
+    }
+
+    function thread(th) { var t = build(); if (t) th.appendChild(t); }
+    function partial() {
+      var host = document.getElementById("thread"); if (!host) return;
+      var old = document.getElementById("gthread"), fresh = build();
+      if (old && fresh) host.replaceChild(fresh, old); else if (old) host.removeChild(old); else if (fresh) host.appendChild(fresh);
+    }
+    function build() {
+      if (!G.ex.length && !G.draft) return null;
+      var box = el("div", "gth"); box.id = "gthread";
+      G.ex.forEach(function (x) {
+        if (x.state === "note") {
+          var n = el("div", "did" + (x.ok ? "" : " no")); n.setAttribute("data-gnote", "1");
+          add(n, h.icon(x.ok ? "check" : "x"), el("b", null, "Glauka"), el("span", null, x.text));
+          box.appendChild(n); return;
+        }
+        box.appendChild(add(el("div", "me"), el("span", "to", "to Glauka"), el("p", null, x.you)));
+        var g = el("div", "gl" + (x.state === "failed" ? " bad" : "")); g.setAttribute("data-g", x.state);
+        if (x.state === "thinking") g.appendChild(el("p", "gst", "Thinking…"));
+        else if (x.state === "failed") g.appendChild(el("p", null, x.err));
+        else {
+          g.appendChild(el("p", null, x.say));
+          if (x.points.length) { var ul = el("ul"); x.points.forEach(function (p) { ul.appendChild(el("li", null, p)); }); g.appendChild(ul); }
+        }
+        box.appendChild(g);
+      });
+      if (G.draft) box.appendChild(draftCard(G.draft));
+      return box;
+    }
+
+    /* ── karta szkicu: cała treść, adresat, Send i Discard dla tej jednej wersji ── */
+    function draftCard(d) {
+      var key = "gd|" + markOf(d);
+      var c = el("section", "card gd"); c.id = "gdraft"; c.setAttribute("data-draft", d.id);
+      var head = el("header");
+      add(head, petMark(), el("b", null, d.to ? "Draft for " + d.to.name : "Draft"), el("span", "m", (d.rev > 1 ? "v" + d.rev + " · " : "") + (d.waiting ? "+" + d.waiting + " waiting" : "from Glauka")));
+      c.appendChild(head);
+      var p = el("p", "gp", d.prompt); p.id = "gdraft-prompt"; c.appendChild(p);
+      var shown = { draftId: d.id, rev: d.rev, sig: d.sig };
+      var send = button("btn pri", "Send", function () { act("glauka.send", shown, key); });
+      var drop = button("btn", "Discard", function () { act("glauka.discard", shown, key); });
+      send.id = "gdraft-send"; drop.id = "gdraft-discard";
+      send.setAttribute("data-arm", key); drop.setAttribute("data-arm", key);
+      if (!d.canSend) send.setAttribute("data-blocked", d.masked ? "masked" : "reach");
+      send.disabled = !d.canSend || G.busy || !h.online() || !h.armed(key);
+      drop.disabled = G.busy || !h.online() || !h.armed(key);
+      if (G.busy) send.textContent = "Sending…";
+      c.appendChild(add(el("div", "acts"), send, drop));
+      if (G.note) { var n = el("p", "note warn", G.note); n.id = "gdraft-changed"; n.setAttribute("role", "status"); c.appendChild(n); }
+      if (d.note) { var w = el("p", "note", d.note); w.id = "gdraft-note"; c.appendChild(w); }
+      h.arm(c, key);
+      return c;
+    }
+    function act(kind, shown, key) {
+      if (G.busy || S.busy || !h.online() || !h.armed(key)) return;
+      G.busy = S.busy = true; h.refreshNow();
+      h.call(kind, shown).then(function (b) {
+        G.busy = S.busy = false;
+        var name = G.draft && G.draft.to ? G.draft.to.name : "the agent";
+        if (kind === "glauka.send") G.ex.push({ state: "note", ok: b.outcome === "sent", text: b.text || (b.outcome === "sent" ? "Sent to " + name + "." : "Not sent.") });
+        else G.ex.push({ state: "note", ok: false, text: "Discarded the draft for " + name + "." });
+        setDraft(b.draft);
+        S.toBottom = true; h.pollNow(); h.refreshNow();
+      }, function (e) {
+        G.busy = S.busy = false;
+        var code = e && e.code, j = e && e.extra;
+        if (code === "draft-changed" || code === "draft-gone" || code === "masked" || code === "reach") {
+          // Odmowa: karta pokazuje wersję, którą usługa trzyma teraz, i zdanie dlaczego. Nic nie wyszło.
+          setDraft(j && "draft" in j ? j.draft : G.draft, true);
+          G.note = h.errorText(code);
+        } else h.toast(h.errorText(code, j));
+        h.refreshNow();
+      });
+    }
+
+    /* ── stan: odcisk widocznego szkicu z `state.get` → dociągnięcie szkicu, gdy zmienił się gdzie indziej ── */
+    function state(st) {
+      var m = st && st.glauka ? st.glauka.draft : null;
+      var mk = m ? m.id + "|" + m.rev + "|" + m.sig : "";
+      if (mk === G.mark || G.busy) return;
+      if (!m) { setDraft(null); return; }
+      G.mark = mk;
+      h.call("glauka.draft", {}).then(function (b) { if (!G.busy) { setDraft(b.draft); h.refreshNow(); } }, function () { G.mark = ""; });
+    }
+
+    /* ── adresat „Glauka” w arkuszu „Talk to” ── */
+    function sheetRow(sc) {
+      if (!on()) return;
+      var r = button("sr" + (S.to === "glauka" || !S.to ? " sel" : ""), null, function () { h.setAddressee("glauka", "prompt", true); });
+      r.id = "to-glauka"; r.setAttribute("data-to", "glauka");
+      add(r, petMark() || el("i"), add(el("span"), el("b", null, "Glauka"), el("span", null, "Ask about your agents")));
+      sc.appendChild(r);
+    }
+
+    /* ── karta agenta Glauki w widoku sesji: pola karty z podpisem „as of … · Glauka” ── */
+    function card(app, a) {
+      var c = a.card;
+      if (!c || !(c.topic || c.goal || c.asks || (c.done && c.done.length))) return;
+      var box = el("section", "gcard"); box.id = "gcard";
+      if (c.topic) box.appendChild(el("p", "gct", c.topic));
+      if (c.goal) box.appendChild(el("p", null, c.goal));
+      if (c.done && c.done.length) box.appendChild(el("p", "gcd", "Done: " + c.done.join(" · ")));
+      if (c.asks) box.appendChild(el("p", "gca", "Asks: " + c.asks));
+      var state = c.state === "reading" ? " · reading…" : c.state === "stale" ? " · " + c.behind + (c.behind === 1 ? " turn" : " turns") + " behind" : "";
+      var sig = el("span", "m", (c.at ? "as of " + h.hhmm(c.at) : "not read yet") + state + " · Glauka"); sig.id = "gcard-asof";
+      box.appendChild(sig);
+      app.appendChild(box);
+    }
+
+    return {
+      on: on, who: who, mark: petMark, ask: ask, thread: thread, partial: partial, state: state, sheetRow: sheetRow, card: card, brief: brief,
+      open: loadBrief,
+      hidden: function () { G.away = Date.now(); },
+      visible: function () { if (G.away && Date.now() - G.away >= BRIEF_AWAY_MS) loadBrief(); G.away = 0; }
+    };
+  };
+})();

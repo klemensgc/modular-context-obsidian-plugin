@@ -1,0 +1,14 @@
+#!/bin/bash
+# Atrapa syspolicy_check dla test-dmg.sh: wypisuje plik ATRAPA_SP_ZGLOSZENIE (notary-submission) albo
+# ATRAPA_SP_DYSTRYBUCJA (distribution) i kończy się kodem ATRAPA_SP_ZGLOSZENIE_KOD / ATRAPA_SP_DYSTRYBUCJA_KOD.
+# ATRAPA_SP_SPI=<s>: po wypisaniu czeka (przekroczenie limitu). Każde wywołanie dopisuje rodzaj do ATRAPA_SP_DZIENNIK.
+set -u
+case "${1-}" in
+  notary-submission) f=${ATRAPA_SP_ZGLOSZENIE-}; k=${ATRAPA_SP_ZGLOSZENIE_KOD:-0} ;;
+  distribution) f=${ATRAPA_SP_DYSTRYBUCJA-}; k=${ATRAPA_SP_DYSTRYBUCJA_KOD:-0} ;;
+  *) echo "unknown check: ${1-}" >&2; exit 64 ;;
+esac
+[ -z "${ATRAPA_SP_DZIENNIK-}" ] || echo "$1" >> "$ATRAPA_SP_DZIENNIK"
+[ -z "$f" ] || cat "$f"
+[ -z "${ATRAPA_SP_SPI-}" ] || sleep "$ATRAPA_SP_SPI"
+exit "$k"

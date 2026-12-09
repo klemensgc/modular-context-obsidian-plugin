@@ -1,0 +1,18 @@
+# _schemas/osoba.yaml — MC 2.0 starter (people cards)
+osoba:
+  version: 1
+  extends: core
+  kontrakt: living-state
+  location: "osoby/**"
+  fields:
+    relacja: { required: true, type: enum, values: [zespol, kontakt, kandydat, external] }
+    status:  { required: true, type: enum, values: [aktywna, eks, zamknieta, draft] }   # draft = made by the vault builder, not yet approved
+    rola:    { required: false, type: string }
+    email:   { required: false, type: string }   # work address only; no phone numbers, no home addresses
+  edges:
+    podmiot: { type: link-list, target-type: modul, required: false }
+  aneks:
+    path: "_private/people/{slug}.md"            # evaluations, money, health; never linked from the wiki
+  content-denylist: inherit
+  creation:
+    rule: "a card is created only after the owner confirms the person (CLAUDE.md, privacy rule 6)"

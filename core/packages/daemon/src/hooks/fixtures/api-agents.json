@@ -1,0 +1,170 @@
+{
+  "now": 1767225601000,
+  "build": "<build>",
+  "master": {
+    "judge": false,
+    "nudges": false
+  },
+  "agents": [],
+  "net": {
+    "online": null,
+    "target": "api.anthropic.com",
+    "checkedAt": 1767225600000,
+    "outages": [],
+    "stalled": [],
+    "reason": "offline-flag"
+  },
+  "owner": {
+    "idleMs": null
+  },
+  "judge": {
+    "queued": 0,
+    "running": 0,
+    "callsLastHour": 0,
+    "capPerHour": 60,
+    "lastAt": null
+  },
+  "hidden": 0,
+  "settings": {
+    "ambientAfterMs": 1800000,
+    "fluxAmbient": true,
+    "theme": "dark",
+    "accent": "#eb670f",
+    "tone": "warm",
+    "watermark": true,
+    "companion": "supervisor",
+    "pet": null,
+    "list": {
+      "sort": "recent",
+      "layout": "scroll",
+      "showClosed": true,
+      "showTerminals": true
+    },
+    "laneWindow": "3h",
+    "clock": "minimal",
+    "notify": true,
+    "terminalAppSend": false,
+    "alarmSound": false,
+    "attentionMinTurnMs": 60000,
+    "glauka": true,
+    "mineHideAfterMs": 14400000,
+    "awayAfterMs": 300000,
+    "tidy": {},
+    "dotsSource": "auto"
+  },
+  "commander": {
+    "name": "Glauka",
+    "plannerAvailable": true,
+    "engine": "claude",
+    "directAvailable": true,
+    "transcription": false,
+    "transcriptionWav": true,
+    "maxMessageChars": 4000,
+    "maxTargets": 8,
+    "voice": {
+      "backend": "auto",
+      "language": "pl"
+    },
+    "glauka": {
+      "v": 1,
+      "journal": "on",
+      "thread": true,
+      "suggestions": true,
+      "did": true,
+      "prompt": 1,
+      "draft": 1,
+      "look": "image",
+      "gallery": 1,
+      "advisors": 1,
+      "prompts": 1,
+      "recent": 1,
+      "vault": 1
+    }
+  },
+  "settled": [],
+  "asks": [],
+  "routines": {
+    "rev": 3,
+    "enabled": true,
+    "open": 1,
+    "due": [
+      "rt_a5a5a5a5a503:2026-01-01"
+    ],
+    "running": []
+  },
+  "watched": [],
+  "alarms": [],
+  "closing": [],
+  "projects": [],
+  "spawn": {
+    "available": true,
+    "providers": [
+      "claude"
+    ],
+    "targets": [
+      "terminal"
+    ],
+    "hosts": [],
+    "maxPromptChars": 2000,
+    "rate": {
+      "perMinute": 3,
+      "perHour": 20,
+      "remaining": 3
+    }
+  },
+  "mine": {
+    "visible": [],
+    "others": [],
+    "pinned": [],
+    "pins": {},
+    "hideAfterMs": 1800000,
+    "othersWaiting": [],
+    "autoBell": [],
+    "rules": {
+      "seenDoneMs": 300000,
+      "unseenDoneMs": 7200000,
+      "idleMs": 1800000,
+      "recentWindowMs": 43200000,
+      "recentMax": 8,
+      "staleQuestionMs": 43200000,
+      "staleQuestionDropMs": 86400000,
+      "workflowSeenKeepMs": 600000
+    },
+    "tidyable": 0,
+    "stale": [],
+    "unseen": [],
+    "followed": []
+  },
+  "focusMode": {
+    "max": 3,
+    "tabs": []
+  },
+  "workflowEnds": [],
+  "away": {
+    "id": "aw_98a4397fc505",
+    "state": "present",
+    "since": null,
+    "returnedAt": null,
+    "finished": [],
+    "waiting": [],
+    "failed": [],
+    "workflows": []
+  },
+  "follow": {
+    "max": 5,
+    "items": []
+  },
+  "groups": {
+    "source": "agents",
+    "setting": "auto",
+    "available": [
+      "projects",
+      "agents"
+    ],
+    "max": 6,
+    "items": []
+  },
+  "glaukaDraft": null,
+  "monitorOnly": true,
+  "serverInstanceId": "<serverInstanceId>"
+}

@@ -1,0 +1,182 @@
+{
+  "note": "Test vector for the canonical JSON and the K-row seal. Checked by the service (telemetry-seal-vector.test.ts) and by the app (TelemetrySealVectorTests.swift). The HMAC key is not stored here: both tests build it as the bytes 0, 1, ..., 31.",
+  "canonical": [
+    {
+      "input": {
+        "2": "m",
+        "10": "n",
+        "b": 1,
+        "a": [
+          true,
+          false,
+          null
+        ],
+        "A": "x",
+        "\u00e9": "\u017c",
+        "_": {},
+        "B": []
+      },
+      "canonical": "{\"10\":\"n\",\"2\":\"m\",\"A\":\"x\",\"B\":[],\"_\":{},\"a\":[true,false,null],\"b\":1,\"\u00e9\":\"\u017c\"}"
+    },
+    {
+      "input": "quote \" backslash \\ slash / tab \t newline \n cr \r bs \b ff \f ctl \u0001 \u001f del \u007f nbsp \u00a0",
+      "canonical": "\"quote \\\" backslash \\\\ slash / tab \\t newline \\n cr \\r bs \\b ff \\f ctl \\u0001 \\u001f del \u007f nbsp \u00a0\""
+    },
+    {
+      "input": [
+        0,
+        1,
+        -1,
+        7,
+        42,
+        123456789,
+        9007199254740991,
+        -9007199254740991,
+        0.5,
+        -2.25,
+        0.1,
+        0.2,
+        1e-7,
+        0.000001,
+        0.0000015,
+        1.5e-10,
+        123.456,
+        100000000000000000000,
+        1e+21,
+        1.5e+21,
+        123000000000000000000,
+        0.000025,
+        1.7976931348623157e+308,
+        5e-324,
+        100,
+        1000000,
+        1000000,
+        3
+      ],
+      "canonical": "[0,1,-1,7,42,123456789,9007199254740991,-9007199254740991,0.5,-2.25,0.1,0.2,1e-7,0.000001,0.0000015,1.5e-10,123.456,100000000000000000000,1e+21,1.5e+21,123000000000000000000,0.000025,1.7976931348623157e+308,5e-324,100,1000000,1000000,3]"
+    },
+    {
+      "input": "Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144 \ud83e\udd89 \u2028 \u2029 \ud83d\ude00 \ufeff",
+      "canonical": "\"Za\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144 \ud83e\udd89 \u2028 \u2029 \ud83d\ude00 \ufeff\""
+    },
+    {
+      "input": {
+        "\ud83d\ude00": 1,
+        "\uff5a": 2,
+        "a": 3,
+        "Z": 4,
+        "\u00e4": 5,
+        "aa": 6,
+        "a0": 7,
+        "": 8,
+        " ": 9
+      },
+      "canonical": "{\"\":8,\" \":9,\"Z\":4,\"a\":3,\"a0\":7,\"aa\":6,\"\u00e4\":5,\"\ud83d\ude00\":1,\"\uff5a\":2}"
+    },
+    {
+      "input": [
+        {
+          "y": [
+            {
+              "b": null,
+              "a": [
+                [],
+                {}
+              ]
+            }
+          ],
+          "x": "v"
+        },
+        [],
+        {},
+        "",
+        true
+      ],
+      "canonical": "[{\"x\":\"v\",\"y\":[{\"a\":[[],{}],\"b\":null}]},[],{},\"\",true]"
+    },
+    {
+      "input": {
+        "feedback_code": "MO-ABCDEF",
+        "kind": "problem",
+        "message": "line one\nline \"two\" / ok",
+        "has_diagnostics": true,
+        "linked_install": false,
+        "linked_fingerprints": [
+          "0123456789abcdef",
+          "fedcba9876543210"
+        ],
+        "diagnostics": {
+          "versions": {
+            "app_version": "1.0.0-beta.5",
+            "build": 42,
+            "arch": "arm64"
+          },
+          "log": [
+            {
+              "at": "2026-11-20T10:00:00.000Z",
+              "name": "tel.frame.state",
+              "fields": {
+                "enabled": true,
+                "n": 3,
+                "reason": "<hidden>"
+              }
+            }
+          ]
+        }
+      },
+      "canonical": "{\"diagnostics\":{\"log\":[{\"at\":\"2026-11-20T10:00:00.000Z\",\"fields\":{\"enabled\":true,\"n\":3,\"reason\":\"<hidden>\"},\"name\":\"tel.frame.state\"}],\"versions\":{\"app_version\":\"1.0.0-beta.5\",\"arch\":\"arm64\",\"build\":42}},\"feedback_code\":\"MO-ABCDEF\",\"has_diagnostics\":true,\"kind\":\"problem\",\"linked_fingerprints\":[\"0123456789abcdef\",\"fedcba9876543210\"],\"linked_install\":false,\"message\":\"line one\\nline \\\"two\\\" / ok\"}"
+    }
+  ],
+  "seals": [
+    {
+      "event": "feedback_submitted",
+      "id": "MO-ABCDEF",
+      "props": {
+        "feedback_code": "MO-ABCDEF",
+        "kind": "problem",
+        "message": "Za\u017c\u00f3\u0142\u0107 \"x\" / \\ \n \ud83e\udd89",
+        "has_diagnostics": true,
+        "linked_install": false,
+        "linked_fingerprints": [
+          "0123456789abcdef"
+        ],
+        "entry": "settings",
+        "diagnostics": {
+          "versions": {
+            "app_version": "1.0.0-beta.5",
+            "build": 42
+          },
+          "features": [
+            "remote",
+            "voice"
+          ]
+        }
+      },
+      "propsDigest": "bfcf7d9f55d60b8c022298bdc87095888cbcbd09098fc53c4f38078d61f4a77f",
+      "message": "{\"d\":\"tel.k-row.v1\",\"event\":\"feedback_submitted\",\"id\":\"MO-ABCDEF\",\"props\":\"bfcf7d9f55d60b8c022298bdc87095888cbcbd09098fc53c4f38078d61f4a77f\"}",
+      "seal": "k5NmIm-DXfLAzJKmu9XxpgsNECUcNe-Vo2iJmTGd8LI"
+    },
+    {
+      "event": "survey sent",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "props": {
+        "$survey_id": "00000000-0000-4000-8000-000000000002",
+        "$survey_submission_id": "00000000-0000-4000-8000-000000000001",
+        "$survey_completed": true,
+        "app_version": "1.0.0-beta.6",
+        "$survey_response_00000000000040008000000000000002": "good"
+      },
+      "propsDigest": "82a7e4565103028f36012be3b9c816e71bcd8fde81d16dc4e1924a4883fdde96",
+      "message": "{\"d\":\"tel.k-row.v1\",\"event\":\"survey sent\",\"id\":\"00000000-0000-4000-8000-000000000001\",\"props\":\"82a7e4565103028f36012be3b9c816e71bcd8fde81d16dc4e1924a4883fdde96\"}",
+      "seal": "eJ36bfRk9JYLNRuTi1tEt_Y7K90B7zECihYg00d2hjg"
+    },
+    {
+      "event": "feedback_submitted",
+      "id": "MO-2345ZZ",
+      "props": {},
+      "propsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "message": "{\"d\":\"tel.k-row.v1\",\"event\":\"feedback_submitted\",\"id\":\"MO-2345ZZ\",\"props\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}",
+      "seal": "AezSloGCIVyJmG25utFMW3dIGx3lyFJ1vgwnkYocHXU"
+    }
+  ]
+}

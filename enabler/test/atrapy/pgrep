@@ -1,0 +1,4 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+case "$*" in *moduleONE.app*) _st app_running && { echo 4343; exit 0; }; exit 1;; esac
+_st obsidian_running && { echo 4242; exit 0; }; exit 1

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Szablon Info.plist aplikacji moduleONE (D4 v2 §6 + K0-05a + K1 §2.3 pkt 1 i 3). Plik należy do WP3 (K0-06).
+
+  Pola oznaczone „*” ustawia scripts/make-app.sh na kopii w bundlu funkcją ustaw_pola_plist (scripts/lib-app.sh):
+    CFBundleShortVersionString z pliku VERSION, CFBundleVersion = X.Y.Z.N z VERSION i BUILDNUMBER (D4 §10.6,
+    K0-08, K0-08b) oraz cztery pola tożsamości (D4-01): CFBundleIdentifier com.receptionos.moduleone i
+    CFBundleExecutable moduleONE (MO_NAZWA) zostają, CFBundleName = modularOS (MO_NAZWA_WYSW, K0-87, DT-15),
+    a CFBundleDisplayName = moduleONE, czyli nazwa pliku pakietu bez „.app”. Nazwę „modularOS” w Finderze, Launchpadzie,
+    Spotlight i Docku daje LSHasLocalizedDisplayName z Resources/{pl,en}.lproj/InfoPlist.strings: system pokazuje
+    nazwę zlokalizowaną tylko wtedy, gdy niezlokalizowana jest równa nazwie pliku (inaczej uznaje, że człowiek
+    zmienił nazwę sam, i pokazuje nazwę pliku). Plik, identyfikator, wykonywalny i podpis zostają bez zmian.
+    SUBundleName = modularOS: nazwa aplikacji w oknach Sparkle niezależnie od lokalizacji.
+    Opisy zgód po angielsku jak reszta interfejsu desktop (K0-87).
+  Okres przejściowy: dopóki scripts/build.sh składa Ekranik.app, pola tożsamości mają tu wartości Ekranika.
+    build.sh kopiuje ten plik bez zmian poza LSMinimumSystemVersion, CFBundleVersion i EkranikCommit, a binarkę
+    kładzie w Contents/MacOS/Ekranik: CFBundleExecutable moduleONE psuje codesign verify, a inny
+    CFBundleIdentifier zmienia tożsamość w TCC i UserDefaults. Po wycofaniu build.sh wpisać tu wartości moduleONE
+    (ustaw_pola_plist niczego wtedy nie zmienia).
+  Nie dodawać: klucza EkranikCommit (build.sh robi Add), kluczy metadanych budowy (wyłącznie BUILDINFO.json, K0-08).
+  Adres wsparcia: klucz dochodzi dopiero, gdy projekt ma adres wsparcia; brak klucza ukrywa
+  przycisk „Napisz do wsparcia” (AppConfig.swift).
+  SUPublicEDKey: napis zastępczy do generate_keys właściciela (G1); make-app.sh odmawia budowy, dopóki tu jest.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>com.modular-context.ekranik</string>        <!-- * com.receptionos.moduleone (bez zmian) -->
+  <key>CFBundleName</key><string>Ekranik</string>                                   <!-- * modularOS -->
+  <key>CFBundleDisplayName</key><string>Ekranik</string>                            <!-- * moduleONE = nazwa pliku moduleONE.app -->
+  <key>LSHasLocalizedDisplayName</key><true/>                                       <!-- nazwa z {pl,en}.lproj/InfoPlist.strings -->
+  <key>CFBundleExecutable</key><string>Ekranik</string>                             <!-- * moduleONE -->
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>0.0.0</string>                      <!-- * VERSION, np. 1.0.0-beta.1 -->
+  <key>CFBundleVersion</key><string>0.0.0.0</string>                               <!-- * X.Y.Z.N (D4 §10.6) -->
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleDevelopmentRegion</key><string>pl</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>LSUIElement</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHighResolutionCapable</key><true/>
+
+  <key>NSMicrophoneUsageDescription</key>
+  <string>modularOS records your voice only when you click the mic (in the notch widget, in the board window or on moduleONE) and turns what you say into text for your agents.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>modularOS turns a recorded command into text with Apple speech recognition. If your language is not available on this Mac, the recording goes to Apple.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>modularOS takes a screenshot only when you ask for one and attaches it to the task for your agent.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>modularOS switches to and opens the terminal windows (Terminal, iTerm) your agents work in.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>An agent started from modularOS works on a project in this folder.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>An agent started from modularOS works on a project in this folder.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>An agent started from modularOS works on a project in this folder.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+
+  <key>SUBundleName</key><string>modularOS</string>
+  <key>SUFeedURL</key><string>https://github.com/klemensgc/modular-os/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>SET-KEY-FROM-generate_keys</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAutomaticallyUpdate</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>86400</integer>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
+  <key>SURequireSignedFeed</key><true/>
+</dict>
+</plist>

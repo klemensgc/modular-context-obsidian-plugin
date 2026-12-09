@@ -1,0 +1,28 @@
+{
+  "route": "GET /api/multiplayer/status",
+  "sample": {
+    "ok": true,
+    "enabled": true,
+    "listening": true,
+    "gate": "listening",
+    "selfAddress": "https://mini.example.ts.net:8443",
+    "keyId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "words": "leaf · clay · 12",
+    "acceptRequests": true,
+    "reviewAnswers": false,
+    "ownControl": false,
+    "selfLogin": "owner@example.test",
+    "counts": {
+      "peers": 1,
+      "inbox": 0,
+      "outbox": 0
+    }
+  },
+  "nullable": [
+    "selfAddress",
+    "keyId",
+    "words",
+    "selfLogin"
+  ],
+  "optional": []
+}

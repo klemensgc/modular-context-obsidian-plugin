@@ -1,0 +1,11 @@
+#!/bin/bash
+# Atrapa silnika: obsługuje wyłącznie `consent list --json`, drukując NDJSON z pliku FAKE_ZGODY.
+printf 'modularos-setup %s\n' "$*" >> "${ATRAPY_LOG:-/dev/null}"
+if [ "$1 $2 $3" = "consent list --json" ]; then
+    printf '{"v":1,"ev":"start","cmd":"consent","engine":"1.0.0","dry":false,"ts":"2026-11-15T12:00:00Z"}\n'
+    [ -n "${FAKE_ZGODY:-}" ] && cat "$FAKE_ZGODY"
+    printf '{"v":1,"ev":"end","cmd":"consent","exit":0,"counts":{"ok":0,"warn":0,"fail":0,"info":0},"ts":"2026-11-15T12:00:00Z"}\n'
+    exit 0
+fi
+echo "atrapa: unsupported: $*" >&2
+exit 2

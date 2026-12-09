@@ -1,0 +1,8 @@
+# Kanały gotowej aplikacji (.dmg): scripts/zbuduj-dmg.sh --kanal i scripts/wpis-appcastu.sh --kanal.
+# Kanał = kanał telemetrii usługi (MO_RELEASE_CHANNEL) i kanał aktualizacji Sparkle (SUFeedURL w Info.plist).
+# Pola rozdzielone tabulatorem: kanał, repo wydań na GitHubie (DMG i appcast jako załączniki wydania v<wersja>),
+# adres appcastu (tylko https; „releases/latest/download” wskazuje załącznik najnowszego wydania, które nie jest
+# oznaczone jako pre-release). Zmiana adresu dotyczy tylko aplikacji zbudowanych po niej: wydane kopie pytają
+# o adres, z którym je zbudowano.
+stable	klemensgc/modular-os	https://github.com/klemensgc/modular-os/releases/latest/download/appcast.xml
+candidate	klemensgc/modular-os-beta	https://github.com/klemensgc/modular-os-beta/releases/latest/download/appcast.xml

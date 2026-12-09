@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "command": "install",
+  "dryRun": false,
+  "result": "unchanged",
+  "exitCode": 0,
+  "expect": "ececabea6fb52a5db044a1fed67274aca10a7a73e3afad96e06d9e2b0f7bc98c",
+  "files": [
+    {
+      "target": "codex",
+      "path": "/HOME/.codex/hooks.json",
+      "status": "unchanged",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "cd4ba7b37d1cbc86f31722732946449099e280b66a54b9d2c665cd52e4f99c79",
+        "ours": 6,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "cd4ba7b37d1cbc86f31722732946449099e280b66a54b9d2c665cd52e4f99c79",
+        "ours": 6
+      },
+      "changes": {
+        "added": [],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 0
+      },
+      "reformat": false
+    },
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "unchanged",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "4d3735c4b3db82df9871686bb0be67ec7915bbc7bd96efb504b08045f07cec8c",
+        "ours": 13,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "4d3735c4b3db82df9871686bb0be67ec7915bbc7bd96efb504b08045f07cec8c",
+        "ours": 13
+      },
+      "changes": {
+        "added": [],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "unchanged",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "The hooks are already installed. Nothing changed.",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false
+}

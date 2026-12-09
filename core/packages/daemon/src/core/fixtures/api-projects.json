@@ -1,0 +1,27 @@
+{
+  "_comment": "Wzorzec GET /api/projects (WP-NOC K.4, tor A) dla torów B (tablica) i C (plugin). Te same wiersze co `projects` w GET /api/agents. Ścieżki: /HOME = $HOME. Kolejność: ranga stanu (needs < stuck < working < done < idle < empty), potem lastActive malejąco, potem etykieta; najwyżej 40.",
+  "ok": true,
+  "rev": 300002,
+  "projects": [
+    {
+      "id": "g_9e8d7c6b", "label": "Quarterly", "name": "Quarterly", "kind": "group", "cwd": "/HOME/Desktop/vault", "branch": "master",
+      "pinned": true, "state": "needs", "counts": { "needs": 1, "stuck": 0, "working": 0, "done": 0, "idle": 0, "open": 1 },
+      "lastActive": 1763100000000, "canSpawn": true, "lastUsedAt": 1763100000000, "mode": "default", "trusted": null
+    },
+    {
+      "id": "p_1a2b3c4d", "label": "repo", "name": null, "kind": "repo", "cwd": "/HOME/Desktop/workspace/repo", "branch": "main",
+      "pinned": false, "state": "working", "counts": { "needs": 0, "stuck": 0, "working": 2, "done": 1, "idle": 0, "open": 3 },
+      "lastActive": 1763100100000, "canSpawn": true, "lastUsedAt": 1763100100000, "mode": "default", "trusted": null
+    },
+    {
+      "id": "p_5e6f7a8b", "label": "Writing", "name": null, "kind": "folder", "cwd": "/HOME/Desktop/Writing", "branch": null,
+      "pinned": true, "state": "idle", "counts": { "needs": 0, "stuck": 0, "working": 0, "done": 0, "idle": 2, "open": 2 },
+      "lastActive": 1763099000000, "canSpawn": true, "lastUsedAt": 1763000000000, "mode": "acceptEdits", "trusted": true
+    },
+    {
+      "id": "p_0c0d0e0f", "label": "pierwsze-zadanie", "name": null, "kind": "folder", "cwd": "/HOME/moduleONE/pierwsze-zadanie", "branch": null,
+      "pinned": true, "state": "empty", "counts": { "needs": 0, "stuck": 0, "working": 0, "done": 0, "idle": 0, "open": 0 },
+      "lastActive": null, "canSpawn": true, "lastUsedAt": 1762900000000, "mode": "default", "trusted": false
+    }
+  ]
+}

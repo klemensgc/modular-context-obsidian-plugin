@@ -1,0 +1,9 @@
+{
+  "_comment": "Wzorzec kontraktu tabów widgetu (14.11) dla aplikacji: pole najwyższego poziomu `tabs[]` w GET /api/agents?monitor=1. Każdy tab: id (tabId pluginu `main` | `t_` + 8 [0-9a-z]; ten sam tabId w kilku widokach dostaje sufiks `@<view.index>`), name (≤ 15 punktów kodowych z „…”), order (0..n-1: widok, potem pozycja w rzędzie pluginu), state ∈ needs | stuck | working | done | idle (najpilniejszy wśród agentów taba: needs > stuck > working > done > idle; stuck = needs z utknięciem albo błędem), open (liczba OTWARTYCH terminali agentów w tabie; zwykła powłoka 0). Liczone wyłącznie z żywych terminali hostów: sesje poza terminalami (`c:` — tło, Terminal.app, zamknięty terminal) i wiersze zamknięte nie liczą się nigdzie. Wiersze `p:` mają wtedy `tabId`. Brak pola `tabs` = stary plugin (fakty bez tabId) albo brak hostów — widget wraca do dzisiejszych kropek. Plik pilnuje test `dock-tabs.test.ts` (porównanie z dockTabs).",
+  "tabs": [
+    { "id": "main", "name": "Main", "order": 0, "state": "working", "open": 2 },
+    { "id": "t_aaaaaaa1", "name": "Backlog", "order": 1, "state": "needs", "open": 2 },
+    { "id": "t_aaaaaaa2", "name": "Widget", "order": 2, "state": "stuck", "open": 1 },
+    { "id": "t_aaaaaaa3", "name": "Shell", "order": 3, "state": "idle", "open": 0 }
+  ]
+}

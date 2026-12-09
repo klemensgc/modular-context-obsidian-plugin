@@ -1,0 +1,5 @@
+{"v":1,"ev":"start","cmd":"fix","engine":"1.1.0","dry":true,"ts":"2026-11-15T12:00:00Z"}
+{"v":1,"ev":"step","id":"brew-path","phase":"bootstrap","order":40,"title":"Homebrew in Terminal","state":"missing","level":"warn","detail":"Terminal does not know where Homebrew is yet.","fixer":"engine","run":"direct","needs":[],"consent":["t.tools"],"deps":["brew"],"minutes":[0,0],"undo":"Remove the two lines marked '# modularOS setup' from ~/.zprofile","items":[]}
+{"v":1,"ev":"cmd","id":"brew-path","n":1,"sh":"printf '%s\\n' '# modularOS setup' 'eval \"$(/opt/homebrew/bin/brew shellenv)\"' >> ~/.zprofile","sudo":false,"why":"Tell Terminal where Homebrew is.","dry":true}
+{"v":1,"ev":"done","id":"brew-path","ok":true,"state":"missing","code":0,"ms":0,"ledger":false,"dry":true}
+{"v":1,"ev":"end","cmd":"fix","exit":0,"counts":{"ok":0,"warn":1,"fail":0,"info":0},"ts":"2026-11-15T12:00:00Z"}

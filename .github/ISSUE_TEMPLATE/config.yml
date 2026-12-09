@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Testing guide
+    url: https://github.com/klemensgc/modular-os/blob/main/TESTING.md
+    about: 15 checks to walk through, and how to collect diagnostics without private data.
+  - name: Security issue
+    url: https://github.com/klemensgc/modular-os/security/advisories/new
+    about: Report security problems privately, not as a public issue.

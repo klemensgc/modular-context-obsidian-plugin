@@ -1,0 +1,22 @@
+{
+  "route": "GET /api/multiplayer/own",
+  "sample": {
+    "ok": true,
+    "macs": [
+      {
+        "peerId": "peer_0000000000000001",
+        "displayName": "Mini",
+        "address": "https://mini.example.ts.net:8443",
+        "state": "active",
+        "keyId": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "words": "gecko · bundle · 34",
+        "roleHere": "person"
+      }
+    ]
+  },
+  "nullable": [
+    "macs[].keyId",
+    "macs[].words"
+  ],
+  "optional": []
+}

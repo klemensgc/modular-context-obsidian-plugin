@@ -1,0 +1,577 @@
+{
+ "source": "Claude Code 2.1.329, model haiku, --permission-mode manual, haki z tabeli instalatora usługi przez rejestrator; odpowiedzi wysłane trasą karty widgetu (POST /api/permission, POST /api/answer) do usługi w piaskownicy, która oddała je trzymanemu PermissionRequest",
+ "result": {
+  "allowFromCard": "accepted",
+  "answerFromCard": "accepted",
+  "denyFromCard": "accepted",
+  "effortHooks": []
+ },
+ "runs": {
+  "manual-card-answers": {
+   "sessionId": "5a9c2e10-0000-4000-8000-000000000011",
+   "cwd": "/private/tmp/proba/manual",
+   "steps": [
+    {
+     "step": "allow-bash",
+     "route": "/api/permission",
+     "request": {
+      "id": "<wiersz>",
+      "requestId": "<requestId>",
+      "allow": true
+     },
+     "status": 200,
+     "response": {
+      "ok": true,
+      "via": "decision",
+      "allow": true
+     },
+     "sentAt": 65021,
+     "hookReply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "allow"
+       }
+      }
+     },
+     "postToolUse": true,
+     "postToolUseFailure": false,
+     "answers": null,
+     "acceptedWithoutKey": true
+    },
+    {
+     "step": "answer-question",
+     "route": "/api/answer",
+     "request": {
+      "id": "<wiersz>",
+      "requestId": "<requestId>",
+      "option": 1
+     },
+     "status": 200,
+     "response": {
+      "ok": true,
+      "via": "decision"
+     },
+     "sentAt": 67752,
+     "hookReply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "allow",
+        "updatedInput": {
+         "questions": [
+          {
+           "question": "Which label should the file get?",
+           "header": "Label",
+           "options": [
+            {
+             "label": "Red",
+             "description": "Label the file Red"
+            },
+            {
+             "label": "Green",
+             "description": "Label the file Green"
+            },
+            {
+             "label": "Blue",
+             "description": "Label the file Blue"
+            }
+           ],
+           "multiSelect": false
+          }
+         ],
+         "answers": {
+          "Which label should the file get?": "Green"
+         }
+        }
+       }
+      }
+     },
+     "postToolUse": true,
+     "postToolUseFailure": false,
+     "answers": {
+      "Which label should the file get?": "Green"
+     },
+     "acceptedWithoutKey": true
+    },
+    {
+     "step": "stop-after-question",
+     "lastAssistant": "Green",
+     "fileCreated": true
+    },
+    {
+     "step": "deny-bash",
+     "route": "/api/permission",
+     "request": {
+      "id": "<wiersz>",
+      "requestId": "<requestId>",
+      "allow": false
+     },
+     "status": 200,
+     "response": {
+      "ok": true,
+      "via": "decision",
+      "allow": false
+     },
+     "sentAt": 73296,
+     "hookReply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "deny",
+        "message": "Użytkownik odmówił na tablicy agentów."
+       }
+      }
+     },
+     "postToolUse": false,
+     "postToolUseFailure": false,
+     "answers": null,
+     "acceptedWithoutKey": true
+    },
+    {
+     "step": "after-deny",
+     "fileStillThere": true,
+     "lastAssistant": "The `rm sonda.txt` command didn't run because the permission request was declined, so `sonda.txt` is still there."
+    },
+    {
+     "step": "effort",
+     "hooks": [],
+     "group": "done",
+     "shortTurn": true
+    }
+   ],
+   "events": [
+    {
+     "t": 1765,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "hook_event_name": "SessionStart",
+      "cwd": "/private/tmp/proba/manual",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "model": "claude-haiku-5-5",
+      "source": "startup",
+      "mc_agent": "claude",
+      "mc_pid": 85171,
+      "mc_ppid": 85132,
+      "mc_env": {
+       "TERM_SESSION_ID": "w0t0p0:00000000-0000-4000-8000-000000000000",
+       "TERM_PROGRAM": "Apple_Terminal",
+       "CLAUDE_CODE_ENTRYPOINT": "cli"
+      }
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 62200,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Use the Bash tool to run exactly: touch sonda.txt && ls -1 . After that, use the AskUserQuestion tool to ask me exactly one question, \"Which label should the file get?\", with three options: Red, Green, Blue. After I answer, reply with only the chosen label and end your turn."
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 63335,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "touch sonda.txt && ls -1 .",
+       "description": "Create sonda.txt and list the working directory"
+      },
+      "permission_suggestions": [
+       {
+        "type": "addDirectories",
+        "directories": [
+         "/private/tmp/proba/manual"
+        ],
+        "destination": "session"
+       },
+       {
+        "type": "setMode",
+        "mode": "acceptEdits",
+        "destination": "session"
+       }
+      ]
+     },
+     "status": 200,
+     "reply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "allow"
+       }
+      }
+     }
+    },
+    {
+     "t": 65065,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "touch sonda.txt && ls -1 .",
+       "description": "Create sonda.txt and list the working directory"
+      },
+      "tool_response": {
+       "stdout": "sonda.txt",
+       "stderr": "",
+       "interrupted": false,
+       "isImage": false,
+       "noOutputExpected": false
+      },
+      "tool_use_id": "toolu_01JpVhLUn27UpsPXxc3ZReUs",
+      "duration_ms": 35
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 66118,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which label should the file get?",
+         "header": "Label",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Label the file Red"
+          },
+          {
+           "label": "Green",
+           "description": "Label the file Green"
+          },
+          {
+           "label": "Blue",
+           "description": "Label the file Blue"
+          }
+         ],
+         "multiSelect": false
+        }
+       ]
+      }
+     },
+     "status": 200,
+     "reply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "allow",
+        "updatedInput": {
+         "questions": [
+          {
+           "question": "Which label should the file get?",
+           "header": "Label",
+           "options": [
+            {
+             "label": "Red",
+             "description": "Label the file Red"
+            },
+            {
+             "label": "Green",
+             "description": "Label the file Green"
+            },
+            {
+             "label": "Blue",
+             "description": "Label the file Blue"
+            }
+           ],
+           "multiSelect": false
+          }
+         ],
+         "answers": {
+          "Which label should the file get?": "Green"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "t": 67759,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which label should the file get?",
+         "header": "Label",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Label the file Red"
+          },
+          {
+           "label": "Green",
+           "description": "Label the file Green"
+          },
+          {
+           "label": "Blue",
+           "description": "Label the file Blue"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which label should the file get?": "Green"
+       }
+      },
+      "tool_response": {
+       "questions": [
+        {
+         "question": "Which label should the file get?",
+         "header": "Label",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Label the file Red"
+          },
+          {
+           "label": "Green",
+           "description": "Label the file Green"
+          },
+          {
+           "label": "Blue",
+           "description": "Label the file Blue"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which label should the file get?": "Green"
+       }
+      },
+      "tool_use_id": "toolu_01Bfaz6mPMPgFNyLtrSYoDBJ",
+      "duration_ms": 0
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 68319,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "Green",
+      "background_tasks": [],
+      "session_crons": []
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 69476,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "af95a4bc-c0f3-48e9-b3d9-f57d27edd1ac",
+      "permission_mode": "default",
+      "agent_id": "a55d6adef16290f58",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011/subagents/agent.jsonl",
+      "background_tasks": [],
+      "session_crons": []
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 70867,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "017fbc74-a597-42b9-816b-4f455a2e1d88",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Use the Bash tool to run exactly: rm sonda.txt . Then reply with one short sentence saying whether it ran."
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 71721,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "017fbc74-a597-42b9-816b-4f455a2e1d88",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "rm sonda.txt",
+       "description": "Remove sonda.txt"
+      },
+      "permission_suggestions": [
+       {
+        "type": "addDirectories",
+        "directories": [
+         "/private/tmp/proba/manual"
+        ],
+        "destination": "session"
+       },
+       {
+        "type": "setMode",
+        "mode": "acceptEdits",
+        "destination": "session"
+       }
+      ]
+     },
+     "status": 200,
+     "reply": {
+      "hookSpecificOutput": {
+       "hookEventName": "PermissionRequest",
+       "decision": {
+        "behavior": "deny",
+        "message": "Użytkownik odmówił na tablicy agentów."
+       }
+      }
+     }
+    },
+    {
+     "t": 74481,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "017fbc74-a597-42b9-816b-4f455a2e1d88",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "The `rm sonda.txt` command didn't run because the permission request was declined, so `sonda.txt` is still there.",
+      "background_tasks": [],
+      "session_crons": []
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 75593,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "017fbc74-a597-42b9-816b-4f455a2e1d88",
+      "permission_mode": "default",
+      "agent_id": "a2e13b411bd29c1be",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011/subagents/agent.jsonl",
+      "background_tasks": [],
+      "session_crons": []
+     },
+     "status": 200,
+     "reply": {}
+    },
+    {
+     "t": 87491,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000011",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-manual/5a9c2e10-0000-4000-8000-000000000011.jsonl",
+      "cwd": "/private/tmp/proba/manual",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "2d959651-9259-4877-9947-1054613747df",
+      "hook_event_name": "SessionEnd",
+      "reason": "prompt_input_exit"
+     },
+     "status": 200,
+     "reply": {}
+    }
+   ]
+  }
+ }
+}

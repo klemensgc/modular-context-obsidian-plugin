@@ -1,0 +1,6 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+case "$_n" in
+  python3) echo "Python $(_stv python_version 3.13.1)";;   # Python z Homebrew (D-8: od 3.10)
+  *) echo "$_n 1.0.0";;
+esac

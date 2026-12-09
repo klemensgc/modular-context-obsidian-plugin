@@ -1,0 +1,5 @@
+#!/bin/bash
+# Nazwa modelu (mo_notch): stan „model” (domyślnie MacBook Pro); stan „model_fail” = brak odczytu.
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+_st model_fail && exit 1
+printf 'Hardware:\n\n    Hardware Overview:\n\n      Model Name: %s\n      Chip: Apple M4 Pro\n' "$(_stv model "MacBook Pro")"

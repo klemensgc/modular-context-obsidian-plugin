@@ -1,0 +1,53 @@
+# Build output
+build/
+dist/
+*.zip
+
+# Downloaded or built parts of the app (the display driver and the daemon bundle are not in git)
+*.pkg
+dockd.cjs
+node_modules/
+
+# Signing certificates and keys stay in the keychain, never in the repository
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.keychain
+*.keychain-db
+*.p8
+
+# Secrets and local tool settings
+.env
+.env.*
+.claude/settings.local.json
+
+# Local calibration and board data (the default calibration lives only in config/).
+# Patterns without a path apply to the whole tree: add "!path" if such a file should ever be committed.
+ekranik-kalibracja.json
+!/config/ekranik-kalibracja.json
+state.json
+settings.json
+judge.json
+host.token
+host.sock
+install-state.json
+backups/
+audit/
+
+# Logs and working copies
+*.log
+*.bak
+*.bak-*
+
+# macOS and Xcode
+.DS_Store
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+DerivedData/
+
+# Components from scripts/fetch-vendor.sh (Node, Sparkle, driver), pinned by scripts/vendor.lock
+/vendor/

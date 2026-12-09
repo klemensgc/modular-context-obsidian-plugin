@@ -1,0 +1,166 @@
+{
+  "codex": "0.171.0",
+  "about": "Zgoda Codexa przez synchroniczny hak PermissionRequest. Nagrane na codex-cli 0.171.0 (codex app-server po stdio, czysty CODEX_HOME w katalogu tymczasowym, atrapa modelu po HTTP prosząca o polecenie z sandbox_permissions=require_escalated, approval_policy=on-request, sandbox read-only). Hak dostał na stdin payload z `hooks` i odpowiedział kolejno: deny z komunikatem, allow, nic. Ścieżki katalogu tymczasowego zastąpione /tmp/cx3.",
+  "hooks": [
+    {
+      "decision": "deny",
+      "stdin": {
+        "session_id": "01a1fd11-aed1-72e1-b58b-266f59058b4b",
+        "turn_id": "01a1fd11-aedd-71f1-9da5-0beac747e727",
+        "transcript_path": "/tmp/cx3/ch/sessions/2026/11/21/rollout-2026-11-21T08-45-56-01a1fd11-aed1-72e1-b58b-266f59058b4b.jsonl",
+        "cwd": "/tmp/cx3/work",
+        "hook_event_name": "PermissionRequest",
+        "model": "gpt-5.1-codex",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "touch cx3-deny.txt",
+          "description": "Create the probe file."
+        }
+      }
+    },
+    {
+      "decision": "allow",
+      "stdin": {
+        "session_id": "01a1fd11-aed1-72e1-b58b-266f59058b4b",
+        "turn_id": "01a1fd11-af13-7fe3-b944-6f0246bb0a4c",
+        "transcript_path": "/tmp/cx3/ch/sessions/2026/11/21/rollout-2026-11-21T08-45-56-01a1fd11-aed1-72e1-b58b-266f59058b4b.jsonl",
+        "cwd": "/tmp/cx3/work",
+        "hook_event_name": "PermissionRequest",
+        "model": "gpt-5.1-codex",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "touch cx3-allow.txt",
+          "description": "Create the probe file."
+        }
+      }
+    },
+    {
+      "decision": "none",
+      "stdin": {
+        "session_id": "01a1fd11-aed1-72e1-b58b-266f59058b4b",
+        "turn_id": "01a1fd11-af55-7851-9bf3-c435b65bed56",
+        "transcript_path": "/tmp/cx3/ch/sessions/2026/11/21/rollout-2026-11-21T08-45-56-01a1fd11-aed1-72e1-b58b-266f59058b4b.jsonl",
+        "cwd": "/tmp/cx3/work",
+        "hook_event_name": "PermissionRequest",
+        "model": "gpt-5.1-codex",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "touch cx3-none.txt",
+          "description": "Create the probe file."
+        }
+      }
+    }
+  ],
+  "hookOutputs": {
+    "deny": {
+      "hookSpecificOutput": {
+        "hookEventName": "PermissionRequest",
+        "decision": {
+          "behavior": "deny",
+          "message": "Denied from the widget."
+        }
+      }
+    },
+    "allow": {
+      "hookSpecificOutput": {
+        "hookEventName": "PermissionRequest",
+        "decision": {
+          "behavior": "allow"
+        }
+      }
+    },
+    "none": null
+  },
+  "appServerEvents": [
+    {
+      "method": "hook/completed",
+      "turnId": "01a1fd11-aedd-71f1-9da5-0beac747e727",
+      "run": {
+        "eventName": "permissionRequest",
+        "handlerType": "command",
+        "executionMode": "sync",
+        "status": "blocked",
+        "entries": [
+          {
+            "kind": "feedback",
+            "text": "Denied from the widget."
+          }
+        ]
+      }
+    },
+    {
+      "method": "hook/completed",
+      "turnId": "01a1fd11-af13-7fe3-b944-6f0246bb0a4c",
+      "run": {
+        "eventName": "permissionRequest",
+        "handlerType": "command",
+        "executionMode": "sync",
+        "status": "completed",
+        "entries": []
+      }
+    },
+    {
+      "method": "item/completed",
+      "item": {
+        "type": "commandExecution",
+        "command": "/bin/zsh -c 'touch cx3-allow.txt'",
+        "status": "completed",
+        "exitCode": 0
+      }
+    },
+    {
+      "method": "hook/completed",
+      "turnId": "01a1fd11-af55-7851-9bf3-c435b65bed56",
+      "run": {
+        "eventName": "permissionRequest",
+        "handlerType": "command",
+        "executionMode": "sync",
+        "status": "completed",
+        "entries": []
+      }
+    },
+    {
+      "method": "item/commandExecution/requestApproval",
+      "params": {
+        "kind": "command",
+        "command": "/bin/zsh -c 'touch cx3-none.txt'",
+        "reason": "Create the probe file.",
+        "availableDecisions": [
+          "accept",
+          {
+            "acceptWithExecpolicyAmendment": {
+              "execpolicy_amendment": [
+                "touch",
+                "cx3-none.txt"
+              ]
+            }
+          },
+          "cancel"
+        ]
+      }
+    },
+    {
+      "client": "response",
+      "result": {
+        "decision": "decline"
+      }
+    },
+    {
+      "method": "item/completed",
+      "item": {
+        "type": "commandExecution",
+        "command": "/bin/zsh -c 'touch cx3-none.txt'",
+        "status": "declined",
+        "exitCode": null
+      }
+    }
+  ],
+  "toolOutputsSeenByModel": [
+    "exec_command failed: CreateProcess { message: \"Rejected(\\\"Denied from the widget.\\\")\" }",
+    "Chunk ID: 175203\nWall time: 0.0000 seconds\nProcess exited with code 0\nOriginal token count: 0\nOutput:\n",
+    "exec_command failed: CreateProcess { message: \"Rejected(\\\"rejected by user\\\")\" }"
+  ]
+}

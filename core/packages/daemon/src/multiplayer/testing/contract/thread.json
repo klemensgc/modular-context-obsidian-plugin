@@ -1,0 +1,44 @@
+{
+  "route": "GET /api/multiplayer/thread/{peerId}",
+  "sample": {
+    "ok": true,
+    "peerId": "peer_0000000000000001",
+    "displayName": "Sam",
+    "items": [
+      {
+        "id": "mpo_000000000000000000000001",
+        "dir": "out",
+        "kind": "ask-person",
+        "quote": "When is the demo?",
+        "at": 1800000000000,
+        "state": "answered",
+        "ladder": [
+          {
+            "label": "Sent",
+            "at": 1800000000000
+          }
+        ],
+        "declineText": "Busy until Friday.",
+        "remainingMs": 600000,
+        "answer": {
+          "text": "Friday at 10.",
+          "truncated": false,
+          "masked": 0,
+          "at": 1800000000000,
+          "viaAgent": true
+        }
+      }
+    ],
+    "more": false
+  },
+  "nullable": [
+    "displayName",
+    "items[].ladder",
+    "items[].ladder[].at",
+    "items[].declineText",
+    "items[].remainingMs",
+    "items[].answer",
+    "items[].answer.at"
+  ],
+  "optional": []
+}

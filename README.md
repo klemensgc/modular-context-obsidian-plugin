@@ -1,340 +1,200 @@
-# Modular Context | Obsidian LLM Knowledge Base for Strategy, Ops & Comms
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/wordmark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/wordmark-light.svg">
+  <img alt="modularOS" src="assets/readme/wordmark-light.svg" width="280">
+</picture></p>
 
-![banner](banner.png)
+<h1 align="center">All your agents in one place. Multiplayer.</h1>
+<p align="center">A Mac app at the notch for Claude Code and Codex.<br>See who is working and who is waiting for you. Answer with one click.<br>A teammate can ask you, or one of your agents, from their own Mac.</p>
 
-> *Your Obsidian vault as LLM-native knowledge base + multi-account Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, Slides) exposed as 25 MCP tools for Claude Code. Local-first, encrypted, no telemetry.*
-
-![Version](https://img.shields.io/github/v/release/klemensgc/modular-context-obsidian-plugin)
-![License](https://img.shields.io/github/license/klemensgc/modular-context-obsidian-plugin)
-![Platform](https://img.shields.io/badge/platform-macOS-blue)
-![Obsidian](https://img.shields.io/badge/Obsidian-0.15+-purple)
-
----
-
-## What is this?
-
-**Two things in one plugin:**
-
-1. **LLM Knowledge Base** — Your Obsidian vault structured as Sources → Wiki → Schema (Karpathy-aligned framing). Multi-terminal Claude Code + Codex with skills sidebar, agent tracking, session glyphs. Your second brain seen by LLMs as a first-class context.
-
-2. **G-Suite MCP Server** — Multi-account Google Workspace (Gmail, Calendar, Drive, Docs, Sheets, Slides) exposed as 25 native tools for Claude Code (`gmail_search`, `drive_list_files`, `docs_create_doc`, `sheets_append_row`, `slides_read_presentation`, …). OAuth 2.0 + PKCE desktop flow, tokens encrypted via Electron `safeStorage` (OS keychain), no telemetry, no cloud.
-
-One install, one onboarding, two productivity frontiers.
-
----
-
-## 🏢 The AI Company Stack
-
-The plugin isn't just a terminal + an MCP server — paired with the [skills library](https://github.com/klemensgc/modular-context-skills) it's a **whole AI company stack** running on one workflow: your vault is the brain, Claude Code is the operator, and each layer plugs into the next.
-
-| Layer | What it does | Skills |
-|-------|--------------|--------|
-| 🎙️ **Notetaker** | Turn raw transcripts, calls and tweets into structured, tagged knowledge | `process-transcripts`, `xdaily`, `graduate` |
-| 🧠 **Self-healing Knowledge Base** | The vault keeps itself current — reweaves stale modules, fixes links, audits structure, syncs sibling vaults | `reweave`, `vault-audit`, `graph`, `sync`, `pulse` |
-| 📡 **Communication layer** | One read across mail, WhatsApp and Google Workspace — what's happening and what belongs to you | `comms-review`, `whatsapp-digest`, `gsuite-analysis` |
-| 📊 **CRM / ops** | Ready skills that connect to ClickUp — review your sales funnel and pull your weekly plan straight from the workspace | `clickup-review`, `review-core`, `tasklist` |
-
-Each layer is independently useful; together they run a one-person company on autopilot. Skills install from the in-app library (dependencies auto-resolve).
-
----
-
-## Architecture
-
-```
-   ┌──────────────────────────────────────────────────────────────────┐
-   │  YOUR VAULT — your full context, structured so an LLM works on      │
-   │  YOUR reality: projects · people · decisions · history              │
-   │                                                                     │
-   │  Sources  →  Wiki  →  Schema                                        │
-   │  raw input   linked notes   structured & typed (LLM-navigable)      │
-   └──────────────────────▲────────────────────────▲───────────────────┘
-                    reads  │                        │  writes back
-   ╔═══════════════════════╧════════════════════════╧═══════════════════╗
-   ║              🦀  CLAUDE CODE  (the operator)  🦀                    ║
-   ║                                                                     ║
-   ║   ── works on your notes ──        ── works with the world ──       ║
-   ║   🦀 Capture     🦀 Keep current    🦀 Communicate  🦀 Operate       ║
-   ║   calls & files  fix outdated       read & send      review &       ║
-   ║   → notes        notes + links      email·WhatsApp    act (CRM)      ║
-   ╚══════════════════════════════════════════╦═════════════════╦═══════╝
-                                              ▼                 ▼
-   COMMUNICATIONS  (read + send)
-   ├─ Gmail       ← search          → send / draft / labels
-   └─ WhatsApp    ← read messages     (read-only · macOS)
-
-   OPERATIONS  (read + write)
-   └─ ClickUp     ← sales funnel · your tasks · weekly plan  → update · batch actions
-
-   WORKSPACE  (Google · multi-account)
-   ├─ Calendar  ← list           → create / update / delete
-   ├─ Drive     ← list / search  → download / upload
-   ├─ Docs      ← read           → create / update
-   ├─ Sheets    ← read           → write / append
-   └─ Slides    ← read           → create / add slide
-
-   ── set up by ──▶  Modular Context Plugin  (installs skills · handles Google login)
-```
-
-**Architecture decisions** ([full ADRs in `docs/adrs/`](docs/adrs/)):
-- [ADR-001](docs/adrs/ADR-001-oauth-strategy.md) — Hybrid OAuth: Quick Connect (shared client) + BYO (user-provided client)
-- [ADR-002](docs/adrs/ADR-002-token-storage.md) — Electron `safeStorage` token storage (OS keychain)
-- [ADR-003](docs/adrs/ADR-003-mcp-server-lifecycle.md) + [addendum](docs/adrs/ADR-003-addendum-shared-state.md) — MCP server stdio lifecycle + plaintext credentials sidecar
-- [ADR-005](docs/adrs/ADR-005-multi-account-storage.md) — Multi-account storage model (per-account folder + index)
-
----
-
-## Features
-
-### LLM Knowledge Base
-
-- **Multi-terminal split layouts** — single, side-by-side, stacked, 2×2, 2×3, 2×4. Up to 8 sessions.
-- **Claude Code + Codex** — toggle AI provider in settings; auto-launch on new terminal.
-- **Skills sidebar** — 3 primary skills (full-width), rest in secondary grid. One-click launches.
-- **Agent tracker** — Working / To Review / Standby states per session.
-- **Session glyphs** — unique geometric shape per terminal. Skills inherit their icon.
-- **Compact mode** — 48px icon-only sidebar, maximum terminal real estate.
-- **Fullscreen overlay** — terminal fills Obsidian; sidebar docks right. `Esc` to exit.
-- **Real PTY** — zsh in a pseudo-terminal, not a basic runner.
-- **Wiki-link autocomplete** — `[[` inside terminal searches vault notes.
-- **Drag-and-drop** — Finder / Obsidian → terminal as shell-escaped paths.
-- **Session persistence** — tab names, glyphs, layouts survive restarts.
-- **Smart Session Restore** — on reopen, picker modal classifies saved sessions (Needs attention / Idle / Archive) instead of silent auto-resume. You choose what materializes — no accidental skill re-runs.
-- **Auto-onboarding** — first install triggers a setup agent that scaffolds your vault.
-
-### G-Suite MCP Server (v2.1 — 25 tools)
-
-- **Multi-account** — unlimited Google accounts in parallel (Testing mode: up to 100 test users per account)
-- **25 tools** for Claude Code across 6 Workspace products (Gmail ×4, Calendar ×6, Drive ×4, Docs ×3, Sheets ×5, Slides ×3 — see table below)
-- **Zero telemetry** — no metrics, no crash reports, no external calls beyond OAuth + Google API
-- **Local-first** — tokens encrypted via OS keychain (macOS Keychain / Windows DPAPI / Linux libsecret via `libsecret`)
-- **Auto-refresh** — 50-minute timer per account, 5-minute expiry buffer
-- **Error taxonomy** — `TOKEN_EXPIRED`, `ACCOUNT_NOT_FOUND`, `SCOPE_OUTDATED`, `RATE_LIMITED`, `PERMISSION_DENIED`, `QUOTA_EXCEEDED`, `NETWORK_ERROR`
-- **Hot reload** — server re-reads credentials per tool call, zero-downtime refresh
-
----
-
-## 3 primary skills (post-onboarding)
-
-| Skill | Purpose | Uses |
-|-------|---------|------|
-| **Synthesise Files** | Turn raw files (transcripts, notes, backlog) into vault modules — categorize, tag, update, reweave neighbors | Your vault, optional `_transcripts-backlog/` |
-| **WhatsApp Digest** | Analyze WhatsApp groups for action items, blindspots, staleness vs vault | macOS WhatsApp.app |
-| **Gmail + G-Suite** | Inbox sweep, stale follow-ups, calendar gap analysis, meeting prep, doc extraction, sheet logging, deck prep | MCP tools below |
-
-All three write artifacts to `_workspace/{YYYY-MM}/w{N}/`. Secondary skills (Pulse, Brief, Log, Reweave, Graph, Graduate, Ideas, Vault-Audit) available in sidebar grid.
-
----
-
-## 25 MCP tools
-
-### Gmail (4)
-
-| Tool | Purpose |
-|------|---------|
-| `gmail_search` | Query with Gmail syntax (`is:unread`, `from:X`, `after:2026-04-01`). Optional body extraction. |
-| `gmail_draft` | Create draft — not sent. User opens `webUrl` in Gmail UI to send. |
-| `gmail_send` | Send immediately. Skip draft for trusted, scripted sends. |
-| `gmail_modify_labels` | Add/remove labels — system presets (`INBOX`, `UNREAD`, `STARRED`, `IMPORTANT`, `SPAM`, `TRASH`) + custom labels by name. |
-
-### Calendar (6)
-
-| Tool | Purpose |
-|------|---------|
-| `calendar_list_calendars` | Enumerate all calendars user has access to. |
-| `calendar_list_events` | Events in time range. |
-| `calendar_create_event` | Create event (`sendUpdates: "none"` default — no auto-invite spam). |
-| `calendar_update_event` | Patch existing (only provided fields changed). |
-| `calendar_delete_event` | Delete. |
-| `calendar_freebusy` | Query busy windows across multiple calendars — ideal for "find time to meet". |
-
-### Drive (4)
-
-| Tool | Purpose |
-|------|---------|
-| `drive_list_files` | List with Drive query syntax filter, pagination, ordering. |
-| `drive_search` | Full-text search across file content + names. Optional `mimeType` filter. Excludes trashed. |
-| `drive_download_file` | Get file content. Google-native files auto-exported as text; binary returned as base64. |
-| `drive_upload_file` | Create file with content + optional `parentFolderId`. Supports utf-8 / base64. |
-
-### Docs (3)
-
-| Tool | Purpose |
-|------|---------|
-| `docs_read_doc` | Plain-text extraction from doc body (walks paragraphs + tables). |
-| `docs_create_doc` | New doc with title + optional `initialContent`. |
-| `docs_update_doc` | `mode: "append"` (at document end) or `mode: "replace"` (wipe body + insert). |
-
-### Sheets (5)
-
-| Tool | Purpose |
-|------|---------|
-| `sheets_list_sheets` | Spreadsheet metadata + list of sheet tabs. |
-| `sheets_read_range` | Read A1-notation range. Supports `majorDimension` + `valueRenderOption`. |
-| `sheets_write_range` | Overwrite values at range. `USER_ENTERED` parses formulas + dates. |
-| `sheets_append_row` | Append row(s) to data region end. |
-| `sheets_create_spreadsheet` | New spreadsheet with optional initial sheet titles. |
-
-### Slides (3)
-
-| Tool | Purpose |
-|------|---------|
-| `slides_read_presentation` | Metadata + plain-text summary per slide. |
-| `slides_create_presentation` | New presentation with title. |
-| `slides_add_slide` | Insert slide with layout (BLANK / TITLE / TITLE_AND_BODY / SECTION_HEADER / TITLE_AND_TWO_COLUMNS / CAPTION_ONLY). |
-
-**Every tool accepts optional `account` param** (email, case-insensitive). Omit → primary account. Unknown email → `ACCOUNT_NOT_FOUND` error.
-
-**OAuth scopes required** (10 total): `gmail.modify`, `calendar`, `drive.file`, `drive.metadata.readonly`, `documents`, `spreadsheets`, `presentations`, plus OIDC `openid email profile`.
-
-**Google Cloud setup:** Enable 6 APIs in your OAuth project — Gmail, Calendar, Drive, Docs, Sheets, Slides. Missing API returns `PERMISSION_DENIED` with direct enable link.
-
----
+<p align="center">
+  <a href="https://github.com/klemensgc/modular-os/releases/latest"><b>Download</b></a> · <a href="https://moduleone.ai/os"><b>Website</b></a> · <a href="INSTALL.md"><b>Install guide</b></a> ·
+  <a href="METHODOLOGY.md"><b>The method</b></a> · <a href="#what-leaves-your-mac"><b>Privacy</b></a>
+</p>
+<p align="center">
+  <a href="https://github.com/klemensgc/modular-os/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/klemensgc/modular-os?color=222222"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-555555"></a>
+  <img alt="macOS 14 or later, Apple Silicon" src="https://img.shields.io/badge/macOS_14%2B-Apple_Silicon-222222">
+  <a href="https://github.com/klemensgc/modular-os/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/klemensgc/modular-os?color=555555"></a>
+</p>
+<p align="center"><img src="assets/readme/hero.gif" width="640" alt="Under the notch of a MacBook, the agent Deck needs you: Export the slides to PDF? with Allow and Deny. Allow is clicked and the card folds into three agent dots."></p>
+<p align="center"><sub>Formerly <code>modular-context-obsidian-plugin</code>. BRAT keeps working.</sub></p>
 
 ## Install
 
-### Plugin
+You need a Mac with Apple Silicon, macOS 14 or later, and Claude Code or Codex.
 
-Requires Obsidian ≥ 0.15 and macOS (Linux + Windows may work; untested).
+1. Download the signed, notarized `modularOS-X.Y.Z.dmg` from [Releases](https://github.com/klemensgc/modular-os/releases/latest).
+2. Open it, drag modularOS to Applications and open the app.
+3. Follow **Get started**: **Start modularOS**, **Connect your agents**, **Start your first agent**.
 
-**Via BRAT (Beta Reviewer plugin, recommended for now):**
-1. Install BRAT from Community Plugins
-2. `Cmd+P` → "BRAT: Add a beta plugin" → `klemensgc/modular-context-obsidian-plugin`
-3. Enable in Settings → Community plugins
+Nothing runs before you click **Start modularOS**. No hook is written before you click **Connect**: **Show changes**
+shows them first, and **Undo** puts your old files back. After that the app updates itself from the releases here.
 
-**Manual:**
-1. Download `main.js`, `manifest.json`, `styles.css`, `mcp-server.js` from [latest release](https://github.com/klemensgc/modular-context-obsidian-plugin/releases)
-2. Copy to `<vault>/.obsidian/plugins/modular-context/`
-3. Enable plugin in Settings → Community plugins → Modular Context
+**Already in Obsidian?** With [BRAT](https://github.com/TfTHacker/obsidian42-brat), run **BRAT: Add a beta plugin**,
+enter `klemensgc/modular-os` and turn on **Modular Context**. The plugin then installs the app of the same version.
+A short window says so first: **OK** lets it go on, **Don't install** stops it.
 
-### MCP server
+<details><summary><b>Build from source</b></summary>
 
-**Auto-installed** on first `Google Workspace: Connect`. Plugin copies bundled binary to `~/.modular-context/mcp-google/dist/index.js` (~13 MB one-time).
-
----
-
-## Repo structure
-
-Monorepo with three packages:
-
-```
-modular-context-obsidian-plugin/
-├── packages/
-│   ├── plugin/        ← Obsidian plugin (main.ts, manifest, features + MCP client glue)
-│   ├── mcp-google/    ← standalone MCP server (25 Google Workspace tools, Node)
-│   ├── shared/        ← portable types + AgentTracker + PTY helper + UI primitives
-│   └── app/           ← experimental standalone Electron app (WIP, not shipped)
-├── README.md          ← you are here
-├── banner.png
-└── package.json       ← monorepo scripts (build:shared → build:mcp-google → build:plugin)
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/klemensgc/modular-os/main/start.sh)"
 ```
 
-- **[packages/plugin/CHANGELOG.md](packages/plugin/CHANGELOG.md)** — user-facing release notes (v1.0 → v2.0)
-- **[packages/plugin/RELEASE-v2.0.0.md](packages/plugin/RELEASE-v2.0.0.md)** — v2.0 release highlights
-- **[packages/mcp-google/README.md](packages/mcp-google/README.md)** — MCP server docs (25 tools, accounts, env contract)
-- **[packages/mcp-google/CHANGELOG.md](packages/mcp-google/CHANGELOG.md)** — MCP server version history
-- Skill library: separate repo [klemensgc/modular-context-skills](https://github.com/klemensgc/modular-context-skills) — plugin auto-syncs
+Or read the code first: `git clone https://github.com/klemensgc/modular-os.git ~/modularos`, then
+`bash ~/modularos/start.sh` (`--dry-run` only shows the plan). It builds the app on your Mac and signs it with a local
+certificate. Allow 20 GB of free disk and 20 to 40 minutes. Building by hand, updates, uninstall: [INSTALL.md](INSTALL.md).
+</details>
 
----
+## Why
 
-## Connect Google Workspace
+You already run more than one agent. They sit in terminal tabs you are not looking at. One finished a while ago.
+One has waited ten minutes for a yes. One is working out again what you explained last week.
 
-Two paths:
+Two things are missing: a place that shows which agent needs you, and a memory on disk that agents read before
+they act. modularOS is the first. Modular context, the method this repository started with, is the second.
 
-- **Quick Connect** (no GCP setup) — use the shared OAuth client bundled with the pre-built release. Comment your email on [#3 — Quick Connect: request test-user access](https://github.com/klemensgc/modular-context-obsidian-plugin/issues/3) to be added as a test user (usually within 24h). Then skip to step 5 below.
-- **BYO** (your own GCP project) — full control, no test-user limit. Follow all 6 steps below.
+```
+         YOU · see every agent · answer · allow or deny
+                                ▲
+┌───────────────────────────────┴──────────────────────────────┐
+│ modularOS     one dot per agent → the list → the question    │
+└───────────────────────────────▲──────────────────────────────┘
+                                │ hooks report to a service on 127.0.0.1
+┌───────────────────────────────┴──────────────────────────────┐
+│ AGENTS        Claude Code · Codex, in any terminal           │
+└───────▲─────────────────────────────────────────────┬────────┘
+        │ read first                       write back │
+┌───────┴─────────────────────────────────────────────▼────────┐
+│ YOUR VAULT    Markdown in git: Sources → Wiki → Schema       │
+└──────────────────────────────────────────────────────────────┘
+```
 
-### 6 steps (BYO path)
+## What you get
 
-1. **Create GCP OAuth Client**
-   - [Google Cloud Console](https://console.cloud.google.com) → new project (e.g. `modular-context-gcp`)
-   - Enable APIs: Gmail API, Google Calendar API
-   - OAuth consent screen → External, Testing mode → add scopes: `gmail.modify`, `calendar`, plus `openid`, `email`, `profile`
-   - Add yourself as test user
-   - Create credentials → OAuth 2.0 Client ID → Desktop app
-   - Copy Client ID + Client Secret
+| | What it does | After install |
+|---|---|---|
+| **Dots and the list** | One dot per agent next to the camera. Hover to see who is working, who is waiting for you and who has finished. | on |
+| **Answer in place** | A question or a permission request opens as a card: click an answer, or **Allow** or **Deny** under the full command. | on |
+| **+** | Start an agent from the notch: type the task, pick a folder, click **Start**. | on |
+| **Ask Claude to change it** | Say "turn off the sound" in Claude Code; it runs `modularos set notch.sound=off` and asks you first. Every ordinary change prints an `undo:` line. | on after **Connect** |
+| **[Multiplayer](#multiplayer)** | A teammate asks you, or one of your agents, from their own Mac. | on, silent until you start it |
+| **Phone** | Answer and prompt your agents from your phone, on a page your Mac serves over Tailscale. | off: **Settings › Plugins › Phone**, then **Remote access** |
+| **Glauka** | An owl that turns what you say or type into a prompt and proposes the agent for it. Nothing is sent until you click. | off: **Settings › Plugins › Glauka** |
+| **Advisors** | Four roles that give a second opinion when you ask: The Builder, The Physicist, The Closer, The Strategist. | off: **Settings › Plugins › Agent Gallery** |
+| **Terminals in Obsidian** | The plugin runs Claude Code or Codex in terminal tabs next to your notes. With the app running, each agent there gets its dot at the notch. | with the plugin |
 
-2. **Fill `.env.local`** in the plugin's build folder:
-   ```
-   GOOGLE_OAUTH_CLIENT_ID=...
-   GOOGLE_OAUTH_CLIENT_SECRET=...
-   ```
+<p align="center"><img src="assets/readme/glance.gif" width="560" alt="The list under the notch: Landing is done, Deck needs you, Docs is working. It folds into three colored dots next to the camera."></p>
 
-3. **Rebuild** (`npm run build` in `packages/plugin`) if self-building. Pre-built release uses the shared Quick Connect client.
+## Multiplayer
 
-4. **Reload plugin** — `Cmd+P` → "Reload app without saving"
+Ask a person you trust, or one of their agents, without leaving your session. A request to your agent opens as a
+card by the notch, and nothing runs on your Mac until you click **Allow**.
 
-5. **Connect** — `Cmd+P` → "Google Workspace: Connect (or add account)" → browser OAuth → authorize → done
+- **Nothing listens until you say so.** The plugin is on in **Settings › Plugins**, but nothing listens and nothing is
+  sent until you turn Multiplayer on in its settings, click **Create invite link**, or **Connect** with a pasted link.
+- **Tailscale on both Macs.** Requests travel over your Tailscale network, signed by each Mac, with no server of ours
+  in between. **Let people reach this Mac** runs the one `tailscale serve` line for you.
+- **Your own Macs too.** Pair them the same way; with **Other Macs** on, they show next to the dots.
+- **Text only.** Between two people it carries questions and requests to an agent: no files, no chains of requests.
 
-6. **Add more accounts** — "Google Workspace: Add another account" any time
+## How it works
 
-The plugin writes `.mcp.json` to your vault root + per-account sidecars to `~/.modular-context/mcp-google/accounts/{filename}/`. **Restart Claude Code session** to pick up the MCP server.
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/architecture-light.svg">
+  <img alt="Claude Code and Codex hooks report to the agents service on this Mac, which listens on 127.0.0.1 only. The service feeds the app at the notch and the Obsidian plugin, and your answer goes back the same way." src="assets/readme/architecture-light.svg" width="720">
+</picture></p>
 
----
+| Part | Where | What it does |
+|---|---|---|
+| Mac app (Swift) | `apps/macos/` | The widget, **Get started**, settings. Starts and supervises the agents service. |
+| Agents service, `dockd` (Node), and its hooks | `core/packages/daemon/` | Tracks agent sessions from what the Claude Code and Codex hooks report (`src/hook-shim/`). Listens on `127.0.0.1:47823` only. |
+| `modularos` command | `core/packages/shared/agent/` | The list of settings an agent may read and change. |
+| Obsidian plugin | `core/packages/plugin/` | Terminals, skills, transcripts, the app installer. |
+| Installer, starter vault | `start.sh`, `enabler/` | Builds from source; creates a vault with the method's schema. |
 
-## Plugin commands
+One version covers it all: a release `vX.Y.Z` carries the plugin files, the `.dmg`, its checksum and the update feed.
 
-| Command | Purpose |
-|---------|---------|
-| `Google Workspace: Connect (or add account)` | Launch OAuth flow for new/additional account |
-| `Google Workspace: Add another account` | Alias for above — clearer intent |
-| `Google Workspace: Reconnect (upgrade scopes)` | Nuke tokens, re-auth all accounts with current scope set |
-| `Google Workspace: Disconnect all accounts` | Remove all credentials + `.mcp.json` entry |
-| `Google Workspace: Status` | List connected accounts, expiry times, scope status |
-| `Google Workspace: Show MCP server logs` | Open `~/.modular-context/mcp-google/logs/server.log` |
+## The method
 
-Plus 5+ non-Google commands for terminal / skill management. See Command Palette.
+modularOS grew out of **modular context**: a way to keep a Markdown vault that agents can work in. Three layers
+(credit: Andrej Karpathy, "LLM Wiki"):
 
----
+```
+ Sources ────────────→ Wiki ───────────────────→ Schema
+ raw input,            a graph of typed          the contract,
+ never rewritten       entities and edges        checked by code
+    ▲ reads               ▲ writes back             ▼ checks every write
+    └──── your agent ─────┴─ Claude Code or Codex ──┘
+```
 
-## Security
+- **Entities, not notes.** Six types. A file's type is resolved in a fixed order where the first match wins: log,
+  meeting, event, person, deal, and module as the default. In files the `type:` values keep the method's original
+  names (`modul`, `osoba`, `spotkanie`).
+- **Edges, not sentences.** Fields such as `owner:` point at entities, never at loose text. To ask what you know
+  about a person, the agent follows an edge instead of searching prose.
+- **Two edit contracts.** Living state (module, person) is rewritten in place: the file describes now. Records of
+  time (meeting, event, log) are written once. A deal is living while open and frozen once it is won or lost.
+- **The schema is code.** A hook after every write, then pre-commit, then CI; a failed check blocks the write. The
+  honest part: this holds only where the hooks are installed. A vault created by modularOS's setup ships the first
+  two. A vault you already have ships none, and until you add them the contract is agent discipline.
 
-- **Tokens** encrypted via Electron `safeStorage` (OS keychain). Never leave disk in plaintext.
-- **Credentials sidecar** for MCP server: plaintext JSON at `0600` perms in user-scope folder (comparable to `~/.aws/credentials`, `~/.config/gcloud/`). Plugin may re-encrypt in v2.1 (see ADR-003 addendum).
-- **No telemetry.** No crash reports. No metrics. Zero phone-home.
-- **Logs** scrub tokens, emails, subjects via regex on every line.
-- **Multi-account isolation.** Each account has separate credentials; MCP server honors `account` param strictly.
+You curate the sources and make the calls; the agent does the bookkeeping. Full method: [METHODOLOGY.md](METHODOLOGY.md).
 
-Full threat model in [docs/adrs/ADR-003-addendum-shared-state.md](docs/adrs/ADR-003-addendum-shared-state.md).
+## What leaves your Mac
 
----
+The agents service listens on `127.0.0.1` only. This is what goes out, and how to stop it:
 
-## What's new in v2.0
+| To | What | How to stop it |
+|---|---|---|
+| Us | Usage and error reports, **on from the first launch**. Before anything leaves, one line on the first screen of **Get started** says so, with a link to the switch (after an update, the line stands in **What's new**); reports start only once that line is on the screen. PostHog Cloud in the EU, a random installation ID. Never prompts, code, file names, paths, or the names of your machines and networks. | **Settings › About** (an update never turns them back on), `--no-telemetry` when installing, or `export DO_NOT_TRACK=1` in `~/.zprofile` |
+| Anthropic or OpenAI | Everything that uses a model runs `claude -p` or `codex exec` on your own account. That includes the supervisor, when it is on: when a session finishes, waits for you or looks stuck, it sends the new part of that conversation and the bottom of its terminal screen, masked, and gets back a short status. | the supervisor is off by default without the Obsidian plugin; with the plugin's agent board on, **Agent board: supervisor** in its settings turns it off. Capped at 60 model calls an hour and 800 a day |
+| `api.anthropic.com` | A connectivity check: one `HEAD` request every 30 seconds. | no switch; it carries no data |
+| GitHub | Release downloads, the daily update check, the plugin's skills list. | **Install updates automatically** in **Settings › About** stops the install, not the check; in the Obsidian plugin's settings, **Install the modularOS app automatically** stops the plugin's own check and download of the app |
+| Another Mac, your phone | Multiplayer requests, with secrets of known shapes masked, and the Phone page, both over your Tailscale network. Phone notifications, when you turn them on, go through your phone's push service (Apple's, on an iPhone), end-to-end encrypted: an agent's name and "needs you" or "finished", never the question. | both stay silent until you start them |
+| ElevenLabs | Only if you paste your own ElevenLabs key: the text Glauka says aloud, on your key. | **Glauka's voice**: **this Mac**, or remove the key |
+| Us, when you press send | A report you write in **Report a problem…**, also when reports are off. | do not press send |
 
-- 3 primary skills reorganization — `Synthesise Files` (was "Ingest Data"), `WhatsApp Digest`, `Gmail + Calendar`
-- New `gsuite-analysis` skill — orchestrates 10 MCP tools with 4 playbook patterns
-- Graduated v1.5 / v1.6 / v1.7 beta milestones: OAuth + storage + MCP server + multi-account + full control
-- OAuth scope upgrade: `gmail.modify` + `calendar` full (replaces `gmail.readonly`, `gmail.send`, `calendar.events`)
-- `mcp-google-workspace` @ 1.1.0 stable (from 1.1.0-beta.1)
-- New tools: `gmail_send`, `gmail_modify_labels`, `calendar_list_calendars`, `calendar_update_event`, `calendar_delete_event`, `calendar_freebusy`
-- **Smart Session Restore Picker** — replaces silent auto-resume on plugin reopen. Modal classifies saved sessions into Needs attention / Idle / Archive buckets; you pick what materializes. No accidental skill re-runs, no hidden respawns.
+Every event and every switch: [TELEMETRY.md](TELEMETRY.md). Where the security line is: [SECURITY.md](SECURITY.md).
 
-Full list in [packages/plugin/CHANGELOG.md](packages/plugin/CHANGELOG.md).
+## Known limits
 
----
+- **Early software.** Expect rough edges, and report them: see [Contributing](#contributing).
+- **No notch.** On a Mac without a notch the widget sits at the top center. Tests cover it; people have not tried it.
+- **Apple Silicon, macOS 14 or later, Claude Code and Codex.** Nothing else is supported: no Intel Macs, no other
+  agents. On other systems the plugin installs nothing.
+- **Codex.** **Allow** and **Deny** work from the widget: Codex waits up to 15 seconds, then asks in its terminal.
+  A question with options you answer in Codex.
+- **The jump to an agent** opens its exact tab in Terminal.app and iTerm (iTerm is untried), its terminal in
+  Obsidian, or its conversation in the Codex app. Other terminal apps are only brought to the front.
+- **Phone** has not been tried on a real iPhone, and its notifications are marked experimental.
+- **Names.** The file is still `moduleONE.app`. Some script names and flags are Polish; [INSTALL.md](INSTALL.md)
+  translates them.
+- **Google Workspace MCP.** The bundled server is deprecated; use your own MCP server.
 
-## Troubleshooting
+## FAQ
 
-| Issue | Fix |
-|-------|-----|
-| Notice: "Reconnect required for {email}" | `Google Workspace: Reconnect (upgrade scopes)` — scopes changed |
-| `TOKEN_EXPIRED` from MCP tool | User revoked access or refresh token rotated — `Reconnect` |
-| `ACCOUNT_NOT_FOUND` | Account not connected — `Add another account` |
-| MCP server not visible in Claude Code | Restart Claude Code session. `.mcp.json` loaded at session start. |
-| Plugin reloaded but old behavior | Hard reload: `Cmd+P` → "Reload app without saving" (not just disable+enable) |
-| Server logs empty | Normal — server only runs when Claude Code calls a tool. Not a daemon. |
-
----
+<details><summary><b>Does it send my code or prompts to you?</b></summary>
+No. Usage and error reports never carry prompts, code, file names or paths, and you can turn them off. Anything that uses a model goes through your own Claude Code or Codex account.
+</details>
+<details><summary><b>Do I need Obsidian?</b></summary>
+No. The app works on its own with agents in any terminal. The plugin adds terminals next to your notes and the vault method.
+</details>
+<details><summary><b>I installed the plugin with BRAT under the old name. What changes?</b></summary>
+Nothing you have to do. The old address forwards here and BRAT keeps updating. On a Mac with Apple Silicon the plugin now installs the app after a short window; <b>Don't install</b> stops it and turns that off.
+</details>
+<details><summary><b>Can an agent change my settings behind my back?</b></summary>
+An agent can run the <code>modularos</code> command, and Claude Code asks you first, as it does for any command. Changes that open your Mac to others always wait for your own click. <b>Settings › Agents › Let agents change modularOS</b> turns all of it off.
+</details>
 
 ## Contributing
 
-Plugin: [modular-context-obsidian-plugin](https://github.com/klemensgc/modular-context-obsidian-plugin)
-
-Skills library: [modular-context-skills](https://github.com/klemensgc/modular-context-skills) (separate repo, auto-synced)
-
-PRs welcome. Issues welcome. No support contract, but I read everything.
-
----
+Reports from real Macs help the most, and small fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first:
+pull requests are applied by a maintainer, not merged with the button. What to try: [TESTING.md](TESTING.md).
 
 ## License
 
-MIT © klemensgc / receptionOS
+MIT: see [LICENSE](LICENSE). The license covers the code, not the names receptionOS, modularOS and moduleONE, the
+signet or the app icon: [NOTICE.md](NOTICE.md). Changes per release: [CHANGELOG.md](CHANGELOG.md).
+Made by [receptionOS](https://receptionos.com).

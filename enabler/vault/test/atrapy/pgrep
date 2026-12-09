@@ -1,0 +1,5 @@
+#!/bin/bash
+# Atrapa pgrep: "Obsidian działa" tylko gdy FAKE_OBSIDIAN_RUNNING=1. Zapisuje wywołanie.
+printf 'pgrep %s\n' "$*" >> "${ATRAPY_LOG:-/dev/null}"
+[ "${FAKE_OBSIDIAN_RUNNING:-0}" = 1 ] && { echo 4242; exit 0; }
+exit 1

@@ -1,0 +1,15 @@
+# Private notes: money, health, evaluations, secrets. Never tracked.
+_private/
+# Vault builder working state (progress markers, STOP file).
+_claude/budowniczy/stan/
+# Generated from the setup engine on this Mac; regenerated, never edited by hand.
+_claude/zgody.md
+.claude/settings.local.json
+# Obsidian per-device state and plugin files (data.json holds account data).
+.obsidian/plugins/
+.obsidian/workspace*
+.obsidian/cache
+.DS_Store
+# Python caches of the hook scripts.
+__pycache__/
+*.pyc

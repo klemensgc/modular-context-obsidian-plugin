@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "v": 1,
+  "claude": {
+    "available": true
+  },
+  "glauka": {
+    "used": false
+  },
+  "advisors": {
+    "enabled": 4,
+    "total": 4
+  },
+  "learn": {
+    "phase": "reading",
+    "consented": true,
+    "reading": {
+      "done": 4,
+      "total": 11
+    },
+    "vault": {
+      "exists": false,
+      "topics": 0,
+      "preferences": 0,
+      "decisions": 0,
+      "builtAt": null,
+      "pending": 0,
+      "work": 0
+    }
+  }
+}

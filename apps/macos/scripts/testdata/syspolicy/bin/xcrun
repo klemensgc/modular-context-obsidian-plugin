@@ -1,0 +1,8 @@
+#!/bin/bash
+# Atrapa xcrun dla test-dmg.sh: --find i stapler odpowiadają sukcesem; notarytool (wysyłka do Apple) zawsze odmawia.
+case "${1-}" in
+  --find) echo "/stand-in/$2"; exit 0 ;;
+  stapler) echo "stapler $2: stand-in"; exit 0 ;;
+  notarytool) echo "notarytool is not available in tests" >&2; exit 99 ;;
+  *) echo "xcrun stand-in: ${1-}" >&2; exit 99 ;;
+esac

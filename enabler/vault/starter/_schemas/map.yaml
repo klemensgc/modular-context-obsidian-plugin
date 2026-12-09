@@ -1,0 +1,64 @@
+# _schemas/map.yaml — MC 2.0 starter: types by path, projects, trees, lints
+version: 1
+
+default-type:                        # file without type: gets the type of the first matching glob
+  "_transcripts/**":     spotkanie
+  "osoby/**":            osoba
+  "_events/**":          event
+  "_sessions/**":        sesja
+  "_sales/pipeline/**":  deal
+  "_workspace/**":       null        # deliverables: no validation, no staleness
+  "_claude/**":          null        # vault methodology
+  ".claude/**":          null        # Claude Code settings, agents, commands
+  "_private/**":         null        # not tracked by git
+  "[0-9]_*/**":          modul       # numbered project folders: 1_name/, 2_name/ ...
+  "[0-9][0-9]_*/**":     modul
+  "_decisions-log.md":   modul
+
+project-by-glob:                     # projekt: is stamped by pre-commit; the model never fills it
+  "[0-9]_*/**":         "{folder}"   # {folder} = project folder name without the number, e.g. 1_work -> work
+  "[0-9][0-9]_*/**":    "{folder}"
+  "osoby/**":           shared
+  "_events/**":         shared
+  "_sessions/**":       shared
+
+hubs:                                # files whose staleness is worth a daily alarm (7 days)
+  # every project index {N}_{name}/{N}_{name}_index.md is a hub automatically
+  - "_decisions-log.md"
+
+transcript-categories: [meetings, product, clients, research, strategy, personal, other]
+
+trees:
+  wiedza:   ["[0-9]_*", "[0-9][0-9]_*", "osoby", "_events", "_sessions", "_sales", "_decisions-log.md"]
+  prywatne: ["_private"]
+link-rules:
+  - deny: { from: wiedza, to: prywatne }
+
+lints:
+  dated-headers:
+    forbid-pattern: '(^#{1,6} .*20\d{2}[-.]\d{2}|🆕 NEW)'
+    allow-in: ["## Log", "_events/**", "_sessions/**", "type=log"]
+    include-frontmatter: true
+  frontmatter-in-raw-transcript:
+    rule: "a spotkanie file without the -summary suffix keeps no frontmatter we add"
+    exclude: ["_transcripts/*.md"]
+    on-fail: fail
+  operational-numbers:
+    forbid-pattern: '\b\d+ +(customers|clients|users) +(live|active)\b'
+    allow-format: 'as of \d{4}-\d{2}-\d{2}, canon: \S+'
+  hub-budget:
+    max-kb: 25
+    mode: delta
+  content-denylist:
+    # people cards, events and session records never carry money, evaluations, phone numbers or secrets
+    paths: ["osoby/**", "_events/**", "_sessions/**"]
+    patterns:
+      - 'equity'
+      - 'cap ?table'
+      - 'salary|wage|payslip'
+      - 'performance review'
+      - '\bIBAN\b'
+      - '(?<![\d-])\+?\d{2,3}[ -]?\d{3}[ -]?\d{3}[ -]?\d{3}(?![\d-])'
+      - '\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
+      - '\bAKIA[0-9A-Z]{16}\b|xox[abprs]-[A-Za-z0-9-]{10,}'
+      - '-----BEGIN [A-Z ]*PRIVATE KEY-----'

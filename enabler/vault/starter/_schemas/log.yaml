@@ -1,0 +1,12 @@
+# _schemas/log.yaml — MC 2.0 starter (deliverables and logs, write-once)
+log:
+  version: 1
+  extends: core
+  kontrakt: write-once
+  location: ["_workspace/**", "_claude/**"]
+  fields:
+    data:  { required: true, type: date }
+    agent: { required: true, type: string }
+    ttl:   { required: false, type: duration, default: 90d }
+  dated-headers: allowed
+  staleness: excluded

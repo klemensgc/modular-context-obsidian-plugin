@@ -1,0 +1,44 @@
+{
+  "now": 1763215200000,
+  "agents": [
+    { "id": "p:0:3", "sessionId": "5f0c1a2b-0000-4000-8000-000000000003", "name": "Deck", "group": "working",
+      "detail": { "kind": "doing", "text": "Edit api/auth.ts" }, "tabId": "t_aaaaaaa1", "canInterrupt": true,
+      "inPlugin": true, "elapsedMs": 420000, "lastActive": 1763215199000, "workflows": [] },
+    { "id": "p:0:4", "sessionId": "5f0c1a2b-0000-4000-8000-000000000004", "name": "Notes", "group": "done",
+      "detail": { "kind": "done", "text": "Changed effort to high" }, "tabId": "t_aaaaaaa1",
+      "turnMs": 4000, "shortTurn": true, "inPlugin": true, "workflows": [] },
+    { "id": "p:0:7", "sessionId": "5f0c1a2b-0000-4000-8000-000000000007", "name": "Wave 11", "group": "done",
+      "detail": { "kind": "done", "text": "Workflow finished" }, "tabId": "main", "turnMs": 1260000, "inPlugin": true,
+      "workflows": [ { "id": "wf_cd34ef56", "name": "Wave 11", "state": "done", "outcome": "completed",
+        "startedAt": 1763213940000, "updatedAt": 1763215140000, "endedAt": 1763215140000, "total": 11, "done": 11,
+        "phases": [ { "title": "Scout", "total": 3, "done": 3, "running": 0 }, { "title": "Build", "total": 4, "done": 4, "running": 0 },
+                    { "title": "Verify", "total": 3, "done": 3, "running": 0 }, { "title": "Report", "total": 1, "done": 1, "running": 0 } ],
+        "running": [] } ] },
+    { "id": "c:9a8b7c6d-0000-4000-8000-000000000009", "sessionId": "9a8b7c6d-0000-4000-8000-000000000009", "name": "Old CLI",
+      "group": "needs", "detail": { "kind": "asked", "text": "Which port?" }, "where": "Terminal · ttys004", "inPlugin": false, "workflows": [] }
+  ],
+  "tabs": [
+    { "id": "main", "name": "Main", "order": 0, "state": "done", "open": 1 },
+    { "id": "t_aaaaaaa1", "name": "Backlog", "order": 1, "state": "working", "open": 2 },
+    { "id": "t_aaaaaaa2", "name": "Widget", "order": 2, "state": "idle", "open": 0 }
+  ],
+  "mine": {
+    "visible": ["p:0:7", "p:0:3", "p:0:4"], "others": ["c:9a8b7c6d-0000-4000-8000-000000000009"], "pinned": [],
+    "pins": {}, "hideAfterMs": 14400000,
+    "othersWaiting": ["c:9a8b7c6d-0000-4000-8000-000000000009"],
+    "autoBell": ["p:0:3", "p:0:4"]
+  },
+  "focusMode": { "max": 3, "tabs": [
+    { "tabId": "t_aaaaaaa1", "name": "Backlog", "at": 1763214000000, "present": true, "state": "working",
+      "urgentId": "p:0:3", "agents": ["p:0:3", "p:0:4"], "workflow": null }
+  ] },
+  "workflowEnds": [
+    { "id": "wf_cd34ef56", "rowId": "p:0:7", "sessionId": "5f0c1a2b-0000-4000-8000-000000000007", "tabId": "main",
+      "name": "Wave 11", "outcome": "completed", "startedAt": 1763213940000, "endedAt": 1763215140000,
+      "phases": { "done": 4, "total": 4 }, "agents": { "done": 11, "total": 11 }, "seenAt": null, "seenVia": null }
+  ],
+  "away": { "id": "aw_0123456789ab", "state": "returned", "since": 1763213400000, "returnedAt": 1763215195000,
+    "finished": ["p:0:7"], "waiting": [], "failed": [], "workflows": ["wf_cd34ef56"] },
+  "alarms": [ { "id": "p:0:7", "kind": "done", "at": 1763215141000, "turnMs": 1200000, "quiet": false } ],
+  "settings": { "attentionMinTurnMs": 60000, "mineHideAfterMs": 14400000, "awayAfterMs": 300000 }
+}

@@ -1,0 +1,27 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"
+while [ "${1:-}" = -c ]; do shift 2; done   # -c klucz=wartość (np. credential.helper=)
+if [ "$1" = -C ]; then d=$2; shift 2
+  case "$1 $2" in
+    "remote get-url") _log READ -C "$d" "$@"; /bin/cat "$d/.git/stub-origin" 2>/dev/null || exit 2; exit 0;;
+    "rev-parse HEAD") _log READ -C "$d" "$@"; /bin/cat "$d/.git/stub-head" 2>/dev/null || exit 128; exit 0;;
+    "pull --ff-only") _log CHANGE -C "$d" "$@"; _st pull_fail && { echo "fatal: Not possible to fast-forward, aborting." >&2; exit 128; }
+       [ -f "$S/new_head" ] && /bin/cp "$S/new_head" "$d/.git/stub-head"; echo "Already up to date."; exit 0;;
+  esac
+  _log CHANGE -C "$d" "$@"; exit 0
+fi
+case "$1" in
+  --version) _log READ "$@"; echo "git version 2.50.1";;
+  ls-remote) _log READ "$@"; _st repo_public && { printf 'abcdef1234567890abcdef1234567890abcdef12\trefs/heads/main\n'; exit 0; }
+     echo "fatal: could not read Username for 'https://github.com': terminal prompts disabled" >&2; exit 128;;
+  clone) _log CHANGE "$@"; shift; b=""
+     while [ $# -gt 2 ]; do case "$1" in --branch) b=$2; shift;; esac; shift; done
+     u=$1 d=$2
+     case "$d" in /private/tmp/?*|/tmp/?*) ;; *) echo "atrapa git: cel poza piaskownicą" >&2; exit 99;; esac
+     /bin/mkdir -p "$d/.git"; /bin/cp -R "$MO_STUB_DIR/repo-szablon/." "$d/"
+     echo "$u" > "$d/.git/stub-origin"; echo "abcdef1234567890abcdef1234567890abcdef12" > "$d/.git/stub-head"
+     [ -n "$b" ] && echo "$b" > "$d/.git/stub-branch"; echo "Cloning into '$d'..."; exit 0;;
+  config) _log CHANGE "$@"
+     case "$*" in *--unset-all*) [ -f "$HOME/.gitconfig" ] && /usr/bin/sed -i '' '/gh auth git-credential/d' "$HOME/.gitconfig";; esac; exit 0;;
+  *) _log CHANGE "$@";;
+esac

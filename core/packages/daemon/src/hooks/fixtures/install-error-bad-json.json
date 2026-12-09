@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "command": "install",
+  "dryRun": true,
+  "result": "error",
+  "exitCode": 3,
+  "expect": null,
+  "files": [],
+  "launcher": null,
+  "server": null,
+  "claude": null,
+  "error": {
+    "kind": "bad-json",
+    "code": "syntax",
+    "message": "uszkodzony JSON w /HOME/.claude/settings.json: SyntaxError",
+    "path": "/HOME/.claude/settings.json",
+    "hint": null
+  },
+  "summary": "uszkodzony JSON w /HOME/.claude/settings.json: SyntaxError",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false
+}

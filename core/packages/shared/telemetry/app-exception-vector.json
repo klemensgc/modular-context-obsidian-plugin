@@ -1,0 +1,151 @@
+{
+  "note": "Contract for $exception built by the app (TelemetryException.properties in MOCore). The app test builds each case from its input and must give exactly these properties; the service test passes them through the route, the queue and the validator unchanged.",
+  "cases": [
+    {
+      "input": {
+        "origin": "app_handled",
+        "type": {
+          "name": "DecodingError",
+          "code": 4864
+        },
+        "errorClass": {
+          "name": "DecodingError",
+          "code": 4864
+        },
+        "site": "status_probe",
+        "handled": true,
+        "frames": []
+      },
+      "properties": {
+        "$exception_list": [
+          {
+            "type": "DecodingError",
+            "value": "app_handled",
+            "mechanism": {
+              "handled": true,
+              "synthetic": true
+            }
+          }
+        ],
+        "$exception_fingerprint": "b42b17116963db8c",
+        "origin": "app_handled",
+        "error_class": "DecodingError",
+        "handled": true,
+        "site": "status_probe",
+        "error_code": 4864
+      }
+    },
+    {
+      "input": {
+        "origin": "app_crash",
+        "type": {
+          "name": "EXC_BAD_ACCESS"
+        },
+        "errorClass": {
+          "name": "SIGSEGV",
+          "code": 11
+        },
+        "handled": false,
+        "frames": [
+          {
+            "symbol": "closure #1 in TelemetryClient.noteError(site:class:)",
+            "inApp": true
+          },
+          {
+            "symbol": "UnknownThing.secretProjectName(_:)",
+            "inApp": true
+          },
+          {
+            "symbol": "DaemonSupervisor.start() -> ()",
+            "inApp": true
+          },
+          {
+            "symbol": "@objc AppDelegate.applicationDidFinishLaunching(_:)",
+            "inApp": true
+          }
+        ]
+      },
+      "properties": {
+        "$exception_list": [
+          {
+            "type": "EXC_BAD_ACCESS",
+            "value": "app_crash",
+            "mechanism": {
+              "handled": false,
+              "synthetic": false
+            },
+            "stacktrace": {
+              "type": "raw",
+              "frames": [
+                {
+                  "platform": "custom",
+                  "lang": "swift",
+                  "function": "TelemetryClient.noteError",
+                  "filename": "moduleONE",
+                  "in_app": true
+                },
+                {
+                  "platform": "custom",
+                  "lang": "swift",
+                  "function": "<fn>",
+                  "filename": "moduleONE",
+                  "in_app": true
+                },
+                {
+                  "platform": "custom",
+                  "lang": "swift",
+                  "function": "DaemonSupervisor.start",
+                  "filename": "moduleONE",
+                  "in_app": true
+                },
+                {
+                  "platform": "custom",
+                  "lang": "swift",
+                  "function": "AppDelegate.applicationDidFinishLaunching",
+                  "filename": "moduleONE",
+                  "in_app": true
+                }
+              ]
+            }
+          }
+        ],
+        "$exception_fingerprint": "94183d94e7199b7e",
+        "origin": "app_crash",
+        "error_class": "SIGSEGV",
+        "handled": false,
+        "error_code": 11
+      }
+    },
+    {
+      "input": {
+        "origin": "app_handled",
+        "type": {
+          "name": "other"
+        },
+        "errorClass": {
+          "name": "other"
+        },
+        "site": "keychain",
+        "handled": true,
+        "frames": []
+      },
+      "properties": {
+        "$exception_list": [
+          {
+            "type": "other",
+            "value": "app_handled",
+            "mechanism": {
+              "handled": true,
+              "synthetic": true
+            }
+          }
+        ],
+        "$exception_fingerprint": "1e70fbaa4593faae",
+        "origin": "app_handled",
+        "error_class": "other",
+        "handled": true,
+        "site": "keychain"
+      }
+    }
+  ]
+}

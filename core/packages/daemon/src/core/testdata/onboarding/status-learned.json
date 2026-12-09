@@ -1,0 +1,95 @@
+{
+  "ok": true,
+  "v": 1,
+  "claude": {
+    "available": true,
+    "engine": "claude"
+  },
+  "glauka": {
+    "used": false
+  },
+  "advisors": {
+    "enabled": 4,
+    "total": 4
+  },
+  "learn": {
+    "phase": "learned",
+    "consented": true,
+    "collection": {
+      "prompts": 19,
+      "projects": 4,
+      "from": 1763424000000,
+      "to": 1763424000000,
+      "skippedFiles": 0
+    },
+    "recent": [
+      {
+        "project": "api",
+        "agent": null,
+        "src": "claude",
+        "count": 1,
+        "lastAt": 1763424000000
+      },
+      {
+        "project": "api",
+        "agent": null,
+        "src": "codex",
+        "count": 3,
+        "lastAt": 1763424000000
+      },
+      {
+        "project": "modularos/galeria",
+        "agent": null,
+        "src": "claude",
+        "count": 4,
+        "lastAt": 1763424000000
+      }
+    ],
+    "vault": {
+      "exists": true,
+      "topics": 4,
+      "preferences": 6,
+      "decisions": 2,
+      "builtAt": 1763424000000,
+      "pending": 0,
+      "work": 0
+    },
+    "learned": {
+      "prompts": 19,
+      "projects": 4,
+      "from": 1763424000000,
+      "to": 1763424000000,
+      "topProjects": [
+        "landing",
+        "api",
+        "docs"
+      ],
+      "seen": false,
+      "notes": [
+        {
+          "title": "go with Stripe Checkout instead of our own payment form, because it removes PCI",
+          "type": "decision",
+          "date": "2026-11-18"
+        },
+        {
+          "title": "landing",
+          "type": "topic"
+        },
+        {
+          "title": "always keep UI text in plain English, at least 12 pt in the widget",
+          "type": "preference",
+          "confidence": "low"
+        },
+        {
+          "title": "never add emojis to the docs, keep sentences short",
+          "type": "preference",
+          "confidence": "low"
+        }
+      ]
+    },
+    "notes": {
+      "vault": "/Users/test/autopilot/vault",
+      "prompts": "/Users/test/autopilot/prompts"
+    }
+  }
+}

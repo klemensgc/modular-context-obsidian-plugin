@@ -1,0 +1,52 @@
+{
+  "route": "GET /api/multiplayer/inbox/{id}/agents",
+  "sample": {
+    "ok": true,
+    "agents": [
+      {
+        "sid": "00000000-0000-4000-8000-000000000001",
+        "name": "api",
+        "project": "northwind",
+        "agent": "claude",
+        "idle": true,
+        "supported": true,
+        "why": "bypass-session",
+        "permissions": "asks",
+        "scope": [
+          "One prompt goes to api in northwind.",
+          "The agent works with that session's permissions and asks you as usual."
+        ],
+        "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    ],
+    "suggested": "00000000-0000-4000-8000-000000000001",
+    "codex": {
+      "installed": true,
+      "projects": [
+        {
+          "id": "prj_AAAAAAAAAAAAAAAAAAAAAA",
+          "name": "northwind",
+          "path": "~/code/northwind",
+          "label": "northwind",
+          "modes": [
+            {
+              "mode": "read-only",
+              "scope": [
+                "A new Codex task in northwind answers this."
+              ],
+              "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "nullable": [
+    "agents[].project",
+    "agents[].why",
+    "agents[].scope",
+    "agents[].contentHash",
+    "suggested"
+  ],
+  "optional": []
+}

@@ -1,0 +1,20 @@
+# _schemas/event.yaml — MC 2.0 starter (dated events, write-once)
+event:
+  version: 1
+  extends: core
+  kontrakt: write-once
+  location: "_events/**"             # sensitive events go to _private/events/
+  filename: "YYYY-MM-DD-{rodzaj}-{slug}.md"
+  fields:
+    data:   { required: true, type: date }
+    rodzaj: { required: true, type: enum, values: [decyzja, hire, sprzedaz, cena, incydent, inne] }
+  edges:
+    osoby:   { type: link-list, target-type: osoba, target-location: "osoby/**", required: false,
+               note: "recommended; WARN when missing (a fresh vault has no people cards)" }
+    dotyczy: { type: link-list, target-type: [deal, modul, osoba], required: false }
+  istotnosc:
+    rule: "an event MUST change a field or section of the entity in dotyczy: — otherwise the fact stays in the meeting summary"
+  decyzja-only:
+    status:  { type: enum, values: [podjeta, wykonana, zrewidowana] }
+    owner:   { type: link, target-type: osoba }
+    revisit: { type: date-or-null }

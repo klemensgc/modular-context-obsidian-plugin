@@ -1,0 +1,27 @@
+{
+  "route": "GET /api/multiplayer/outbox/{id}/live?after=N&wait=S",
+  "sample": {
+    "ok": true,
+    "events": [
+      {
+        "seq": 1,
+        "kind": "tool-end",
+        "text": "",
+        "elapsedMs": 1000,
+        "ok": true,
+        "cut": true
+      }
+    ],
+    "lastSeq": 1,
+    "live": "on",
+    "steps": 1,
+    "lastContactAt": 1800000000000
+  },
+  "nullable": [
+    "lastContactAt"
+  ],
+  "optional": [
+    "events[].ok",
+    "events[].cut"
+  ]
+}

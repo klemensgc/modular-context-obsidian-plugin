@@ -1,0 +1,27 @@
+{
+  "_comment": "Wzorzec POST /api/spawn (WP-NOC K.5, tor A) dla torów B i C. Wejście: {project, prompt?, provider?, name?, target?, hostId?, confirm:true}. Każdy błąd: {ok:false, error, ...}. Pełna lista kodów: 400 bad-request+field | 400 needs-confirm | 400 bad-path+reason | 403 agent-caller/peer-unknown | 404 unknown-project | 409 provider-unavailable | 409 no-host | 409 limit | 429 rate-limit+retryAfterMs | 502 host-error+message | 501 spawn-unavailable.",
+  "request": { "project": "p_1a2b3c4d", "prompt": "Fix the README links", "provider": "claude", "name": "README links", "target": "auto", "confirm": true },
+  "ok": {
+    "status": 200,
+    "body": { "ok": true, "spawnId": "s_3f2a1b0c", "provider": "claude", "sessionId": "8c1e2d3f-4a5b-4c6d-8e7f-0123456789ab", "target": "obsidian", "id": "p:0:7", "project": { "id": "p_1a2b3c4d", "label": "repo" } }
+  },
+  "okTerminal": {
+    "status": 200,
+    "body": { "ok": true, "spawnId": "s_77aa88bb", "provider": "codex", "sessionId": null, "target": "terminal", "id": null, "project": { "id": "g_9e8d7c6b", "label": "Quarterly" } }
+  },
+  "errors": [
+    { "status": 400, "body": { "ok": false, "error": "bad-request", "field": "prompt" } },
+    { "status": 400, "body": { "ok": false, "error": "needs-confirm" } },
+    { "status": 409, "body": { "ok": false, "error": "no-host" } },
+    { "status": 429, "body": { "ok": false, "error": "rate-limit", "retryAfterMs": 41000 } }
+  ],
+  "interrupt": {
+    "request": { "id": "p:0:7" },
+    "ok": { "status": 200, "body": { "ok": true, "key": "esc" } },
+    "errors": [
+      { "status": 409, "body": { "ok": false, "error": "not-working" } },
+      { "status": 409, "body": { "ok": false, "error": "no-terminal" } },
+      { "status": 409, "body": { "ok": false, "error": "busy" } }
+    ]
+  }
+}

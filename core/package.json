@@ -1,0 +1,27 @@
+{
+  "name": "modular-context-monorepo",
+  "version": "0.0.0",
+  "license": "MIT",
+  "private": true,
+  "description": "modularOS core: the dockd agents service (packages/daemon), shared modules (packages/shared), the Obsidian plugin (packages/plugin) and the Google MCP server (packages/mcp-google).",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:plugin": "npm --workspace packages/plugin run build",
+    "build:shared": "npm --workspace packages/shared run build",
+    "build:mcp-google": "npm --workspace packages/mcp-google run build",
+    "build:daemon": "npm --workspace packages/daemon run build",
+    "test:daemon": "npm --workspace packages/daemon run test",
+    "test:multiplayer": "npm --workspace packages/daemon run test:multiplayer",
+    "build": "npm run build:shared && npm run build:daemon && npm run build:mcp-google && npm run build:plugin",
+    "test:plugin": "npm --workspace packages/plugin run test"
+  },
+  "devDependencies": {
+    "7zip-bin": "^5.2.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "fsevents@2.3.3": true
+  }
+}

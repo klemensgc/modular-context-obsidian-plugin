@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 790" width="800" height="790" role="img" aria-labelledby="t d">
+<title id="t">How modularOS works</title>
+<desc id="d">On this Mac, Claude Code and Codex report each session through hooks to the agents service (dockd), which listens on 127.0.0.1 only. The service feeds the modularOS app at the notch, and your answer goes back to the agent through the same hook. The modularos command and the optional Obsidian plugin, which hosts terminals, talk to the same service. The main things that leave this Mac: Multiplayer traffic to another Mac over Tailscale with no server of ours, model calls on your own Claude Code or Codex account, and usage and error reports that are on by default and can be turned off.</desc>
+<defs>
+<marker id="a" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1.5 10 6 1 10.5" fill="none" stroke="#25241f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<style>
+text{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;fill:#25241f}
+.ts{font-size:28px;font-weight:600}
+.tm{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;font-size:26px;font-weight:600}
+.sub{font-size:22px;fill:#5f5b53}
+.lab{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;font-size:22px;fill:#5f5b53}
+.zone{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;font-size:22px;font-weight:600;fill:#25241f}
+</style>
+</defs>
+<!-- the boundary of this Mac -->
+<rect x="12" y="20" width="776" height="574" rx="22" fill="none" stroke="#8c867d" stroke-width="2" stroke-dasharray="10 8"/>
+<rect x="34" y="6" width="132" height="30" fill="#ffffff"/>
+<text x="44" y="29" class="zone">this Mac</text>
+<!-- agents: hooks carry the session state in and the answer back -->
+<rect x="40" y="66" width="320" height="84" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="200" y="117" text-anchor="middle" class="ts">Claude Code</text>
+<rect x="440" y="66" width="320" height="84" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="600" y="117" text-anchor="middle" class="ts">Codex</text>
+<polyline points="200,152 200,240" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#a)"/>
+<polyline points="600,152 600,196 420,196 420,240" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="216" y="204" class="lab">hooks</text>
+<text x="510" y="184" text-anchor="middle" class="lab">hooks</text>
+<!-- the service and the command -->
+<rect x="40" y="242" width="460" height="96" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="270" y="286" text-anchor="middle" class="ts">agents service</text>
+<text x="270" y="317" text-anchor="middle" class="sub">dockd · listens on 127.0.0.1 only</text>
+<rect x="560" y="242" width="200" height="96" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="660" y="286" text-anchor="middle" class="tm">modularos</text>
+<text x="660" y="317" text-anchor="middle" class="sub">settings command</text>
+<polyline points="560,290 502,290" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<!-- service <-> app -->
+<polyline points="240,338 240,414" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="300,414 300,338" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="228" y="384" text-anchor="end" class="lab">status</text>
+<text x="312" y="384" class="lab">your answer</text>
+<path d="M140 418h260v40a24 24 0 0 1 -24 24h-212a24 24 0 0 1 -24 -24z" fill="#000000" stroke="none" stroke-width="2"/>
+<line x1="110" y1="418" x2="430" y2="418" stroke="#25241f" stroke-width="2"/>
+<circle cx="180" cy="450" r="7" fill="#4fae5f"/><circle cx="204" cy="450" r="7" fill="#e0a12e"/><circle cx="228" cy="450" r="7" fill="#eb670f"/>
+<circle cx="310" cy="450" r="5" fill="#2a2825"/>
+<text x="270" y="528" text-anchor="middle" class="ts">modularOS app</text>
+<text x="270" y="558" text-anchor="middle" class="sub">Swift · the widget at the notch</text>
+<!-- optional Obsidian plugin: a terminal host on host.sock -->
+<rect x="560" y="418" width="200" height="120" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2" stroke-dasharray="7 6"/>
+<text x="660" y="462" text-anchor="middle" class="ts">Obsidian</text>
+<text x="660" y="493" text-anchor="middle" class="sub">plugin, optional</text>
+<text x="660" y="520" text-anchor="middle" class="sub">terminal host</text>
+<polyline points="488,340 488,478 558,478" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#a)" marker-start="url(#a)"/>
+<!-- what leaves this Mac -->
+<text x="267" y="637" text-anchor="middle" class="lab">leaves this Mac</text>
+<polyline points="134,596 134,664" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#a)"/>
+<polyline points="400,594 400,664" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<polyline points="666,594 666,664" fill="none" stroke="#25241f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="8" y="666" width="252" height="116" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="134" y="708" text-anchor="middle" class="ts">another Mac</text>
+<text x="134" y="739" text-anchor="middle" class="sub">Multiplayer, Tailscale</text>
+<text x="134" y="766" text-anchor="middle" class="sub">no server of ours</text>
+<rect x="274" y="666" width="252" height="116" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="400" y="708" text-anchor="middle" class="ts">model calls</text>
+<text x="400" y="739" text-anchor="middle" class="sub">your own Claude Code</text>
+<text x="400" y="766" text-anchor="middle" class="sub">or Codex account</text>
+<rect x="540" y="666" width="252" height="116" rx="14" fill="#ffffff" stroke="#25241f" stroke-width="2"/>
+<text x="666" y="708" text-anchor="middle" class="ts">usage reports</text>
+<text x="666" y="739" text-anchor="middle" class="sub">on by default</text>
+<text x="666" y="766" text-anchor="middle" class="sub">you can turn them off</text>
+</svg>

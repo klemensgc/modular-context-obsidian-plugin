@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "command": "install",
+  "dryRun": false,
+  "result": "installed",
+  "exitCode": 0,
+  "expect": "ae1c50d0d40750cc4c01caa2f889fff40bc1df9b4e9c48ce29f544e82f9f1826",
+  "files": [
+    {
+      "target": "codex",
+      "path": "/HOME/.codex/hooks.json",
+      "status": "new",
+      "diff": null,
+      "before": {
+        "exists": false,
+        "sha256": null,
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "cd4ba7b37d1cbc86f31722732946449099e280b66a54b9d2c665cd52e4f99c79",
+        "ours": 6
+      },
+      "changes": {
+        "added": [
+          "SessionStart",
+          "UserPromptSubmit",
+          "Stop",
+          "SessionEnd",
+          "Interrupt",
+          "PermissionRequest"
+        ],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 0
+      },
+      "reformat": false
+    },
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "change",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "4d3735c4b3db82df9871686bb0be67ec7915bbc7bd96efb504b08045f07cec8c",
+        "ours": 13
+      },
+      "changes": {
+        "added": [
+          "Stop",
+          "PermissionRequest",
+          "SessionStart",
+          "UserPromptSubmit",
+          "StopFailure",
+          "SubagentStart",
+          "SubagentStop",
+          "PreCompact",
+          "PostCompact",
+          "SessionEnd",
+          "Notification",
+          "PostToolUse",
+          "PostToolUseFailure"
+        ],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "new",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "Hooks installed (Claude: 13, Codex: 6). Restart running Claude Code sessions to see live status. In Codex, approve the hooks once with /hooks.",
+  "backups": [
+    "/HOME/.modular-context/dock/backups/settings.json-37e546e2-20261025T201500.123000Z.bak"
+  ],
+  "warnings": [],
+  "restartSessions": true,
+  "codexTrustInvalidated": false
+}

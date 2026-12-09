@@ -1,0 +1,1053 @@
+{
+ "source": "Claude Code 2.1.329, model haiku, hooki z prawdziwego instalatora usługi; tryb auto (domyślny), manual daje w payloadzie permission_mode default",
+ "runs": {
+  "one-question": {
+   "sessionId": "5a9c2e10-0000-4000-8000-000000000001",
+   "cwd": "/private/tmp/proba/a",
+   "events": [
+    {
+     "t": 0,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "hook_event_name": "SessionStart",
+      "cwd": "/private/tmp/proba/a",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "model": "claude-haiku-5-5",
+      "source": "startup",
+      "mc_agent": "claude",
+      "mc_pid": 4101,
+      "mc_ppid": 4001,
+      "mc_env": {
+       "TERM_SESSION_ID": "w0t0p0:00000000-0000-4000-8000-000000000000",
+       "TERM_PROGRAM": "Apple_Terminal",
+       "CLAUDE_CODE_ENTRYPOINT": "cli"
+      }
+     }
+    },
+    {
+     "t": 4793,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "permission_mode": "auto",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Use the AskUserQuestion tool to ask me one question with exactly three options: which test runner should I use for the API package (Jest, Vitest, Mocha). After I answer, reply with one short sentence and stop."
+     }
+    },
+    {
+     "t": 6385,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion and mocking library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 12400,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "hook_event_name": "Notification",
+      "message": "Claude needs your permission",
+      "notification_type": "permission_prompt"
+     }
+    },
+    {
+     "t": 29646,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion and mocking library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use for the API package?": "Jest"
+       },
+       "annotations": {}
+      },
+      "tool_response": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion and mocking library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use for the API package?": "Jest"
+       },
+       "annotations": {}
+      },
+      "tool_use_id": "toolu_010PROBA000000000000000",
+      "duration_ms": 1
+     }
+    },
+    {
+     "t": 30490,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "Got it, I'll use Jest for the API package's tests.",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 31231,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "permission_mode": "auto",
+      "agent_id": "a100000000000000",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001/subagents/agent-a100000000000000.jsonl",
+      "last_assistant_message": "set up Jest for the API package",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 90523,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "hook_event_name": "Notification",
+      "message": "Claude is waiting for your input",
+      "notification_type": "idle_prompt"
+     }
+    },
+    {
+     "t": 96615,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000001",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-a/5a9c2e10-0000-4000-8000-000000000001.jsonl",
+      "cwd": "/private/tmp/proba/a",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000001",
+      "hook_event_name": "SessionEnd",
+      "reason": "other"
+     }
+    }
+   ]
+  },
+  "two-questions": {
+   "sessionId": "5a9c2e10-0000-4000-8000-000000000002",
+   "cwd": "/private/tmp/proba/b",
+   "events": [
+    {
+     "t": 0,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "hook_event_name": "SessionStart",
+      "cwd": "/private/tmp/proba/b",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "model": "claude-haiku-5-5",
+      "source": "startup",
+      "mc_agent": "claude",
+      "mc_pid": 4102,
+      "mc_ppid": 4002,
+      "mc_env": {
+       "TERM_SESSION_ID": "w0t0p0:00000000-0000-4000-8000-000000000000",
+       "TERM_PROGRAM": "Apple_Terminal",
+       "CLAUDE_CODE_ENTRYPOINT": "cli"
+      }
+     }
+    },
+    {
+     "t": 3322,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "permission_mode": "auto",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Use the AskUserQuestion tool once to ask me two questions at the same time: (1) which test runner should I use (options Jest, Vitest, Mocha); (2) which package manager should I use (options npm, pnpm, yarn). After I answer, reply with one short sentence and stop."
+     }
+    },
+    {
+     "t": 5183,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-native runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which package manager should I use?",
+         "header": "Pkg manager",
+         "options": [
+          {
+           "label": "npm",
+           "description": "Ships with Node.js, so nothing extra to install."
+          },
+          {
+           "label": "pnpm",
+           "description": "Fast and disk-efficient, with strict dependency resolution."
+          },
+          {
+           "label": "yarn",
+           "description": "Established alternative with workspaces and plug'n'play support."
+          }
+         ],
+         "multiSelect": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 11198,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "hook_event_name": "Notification",
+      "message": "Claude needs your permission",
+      "notification_type": "permission_prompt"
+     }
+    },
+    {
+     "t": 32473,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-native runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which package manager should I use?",
+         "header": "Pkg manager",
+         "options": [
+          {
+           "label": "npm",
+           "description": "Ships with Node.js, so nothing extra to install."
+          },
+          {
+           "label": "pnpm",
+           "description": "Fast and disk-efficient, with strict dependency resolution."
+          },
+          {
+           "label": "yarn",
+           "description": "Established alternative with workspaces and plug'n'play support."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use?": "Jest",
+        "Which package manager should I use?": "npm"
+       },
+       "annotations": {}
+      },
+      "tool_response": {
+       "questions": [
+        {
+         "question": "Which test runner should I use?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and snapshot support."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-native runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which package manager should I use?",
+         "header": "Pkg manager",
+         "options": [
+          {
+           "label": "npm",
+           "description": "Ships with Node.js, so nothing extra to install."
+          },
+          {
+           "label": "pnpm",
+           "description": "Fast and disk-efficient, with strict dependency resolution."
+          },
+          {
+           "label": "yarn",
+           "description": "Established alternative with workspaces and plug'n'play support."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use?": "Jest",
+        "Which package manager should I use?": "npm"
+       },
+       "annotations": {}
+      },
+      "tool_use_id": "toolu_020PROBA000000000000000",
+      "duration_ms": 1
+     }
+    },
+    {
+     "t": 33151,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "Got it: Jest for tests and npm for packages.",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 34440,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "permission_mode": "auto",
+      "agent_id": "a200000000000000",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002/subagents/agent-a200000000000000.jsonl",
+      "last_assistant_message": "set up Jest with npm",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 93168,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "hook_event_name": "Notification",
+      "message": "Claude is waiting for your input",
+      "notification_type": "idle_prompt"
+     }
+    },
+    {
+     "t": 94580,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000002",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-b/5a9c2e10-0000-4000-8000-000000000002.jsonl",
+      "cwd": "/private/tmp/proba/b",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000002",
+      "hook_event_name": "SessionEnd",
+      "reason": "prompt_input_exit"
+     }
+    }
+   ]
+  },
+  "manual-bash-then-question": {
+   "sessionId": "5a9c2e10-0000-4000-8000-000000000003",
+   "cwd": "/private/tmp/proba/c",
+   "events": [
+    {
+     "t": 0,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "hook_event_name": "SessionStart",
+      "cwd": "/private/tmp/proba/c",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "model": "claude-haiku-5-5",
+      "source": "startup",
+      "mc_agent": "claude",
+      "mc_pid": 4103,
+      "mc_ppid": 4003,
+      "mc_env": {
+       "TERM_SESSION_ID": "w0t0p0:00000000-0000-4000-8000-000000000000",
+       "TERM_PROGRAM": "Apple_Terminal",
+       "CLAUDE_CODE_ENTRYPOINT": "cli"
+      }
+     }
+    },
+    {
+     "t": 4324,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "First run exactly this shell command with the Bash tool: touch sonda.txt && ls -1. Then use the AskUserQuestion tool to ask me one question with exactly three options: which test runner should I use for the API package (Jest, Vitest, Mocha). After I answer, reply with one short sentence and stop."
+     }
+    },
+    {
+     "t": 5543,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "touch sonda.txt && ls -1",
+       "description": "Create sonda.txt and list directory contents"
+      },
+      "permission_suggestions": [
+       {
+        "type": "addDirectories",
+        "directories": [
+         "/private/tmp/proba/c"
+        ],
+        "destination": "session"
+       },
+       {
+        "type": "setMode",
+        "mode": "acceptEdits",
+        "destination": "session"
+       }
+      ]
+     }
+    },
+    {
+     "t": 11573,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "hook_event_name": "Notification",
+      "message": "Claude needs your permission",
+      "notification_type": "permission_prompt"
+     }
+    },
+    {
+     "t": 25893,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "touch sonda.txt && ls -1",
+       "description": "Create sonda.txt and list directory contents"
+      },
+      "tool_response": {
+       "stdout": "sonda.txt",
+       "stderr": "",
+       "interrupted": false,
+       "isImage": false,
+       "noOutputExpected": false
+      },
+      "tool_use_id": "toolu_030PROBA000000000000000",
+      "duration_ms": 98
+     }
+    },
+    {
+     "t": 27098,
+     "route": "/hook/decide",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PermissionRequest",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and assertions."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "t": 33109,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "hook_event_name": "Notification",
+      "message": "Claude needs your permission",
+      "notification_type": "permission_prompt"
+     }
+    },
+    {
+     "t": 48113,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "AskUserQuestion",
+      "tool_input": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and assertions."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use for the API package?": "Jest"
+       },
+       "annotations": {}
+      },
+      "tool_response": {
+       "questions": [
+        {
+         "question": "Which test runner should I use for the API package?",
+         "header": "Test runner",
+         "options": [
+          {
+           "label": "Jest",
+           "description": "Mature, widely used runner with built-in mocking and assertions."
+          },
+          {
+           "label": "Vitest",
+           "description": "Fast, Vite-powered runner with a Jest-compatible API."
+          },
+          {
+           "label": "Mocha",
+           "description": "Flexible, minimal runner that pairs with a separate assertion library."
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which test runner should I use for the API package?": "Jest"
+       },
+       "annotations": {}
+      },
+      "tool_use_id": "toolu_031PROBA000000000000000",
+      "duration_ms": 1
+     }
+    },
+    {
+     "t": 48836,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "Got it, I'll use Jest for the API package.",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 49835,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "permission_mode": "default",
+      "agent_id": "a300000000000000",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003/subagents/agent-a300000000000000.jsonl",
+      "last_assistant_message": "Set up Jest in the API package",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 105074,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000003",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-c/5a9c2e10-0000-4000-8000-000000000003.jsonl",
+      "cwd": "/private/tmp/proba/c",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000003",
+      "hook_event_name": "SessionEnd",
+      "reason": "prompt_input_exit"
+     }
+    }
+   ]
+  },
+  "auto-background-command": {
+   "sessionId": "5a9c2e10-0000-4000-8000-000000000004",
+   "cwd": "/private/tmp/proba/d",
+   "events": [
+    {
+     "t": 0,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "hook_event_name": "SessionStart",
+      "cwd": "/private/tmp/proba/d",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "model": "claude-haiku-5-5",
+      "source": "startup",
+      "mc_agent": "claude",
+      "mc_pid": 4104,
+      "mc_ppid": 4004,
+      "mc_env": {
+       "TERM_SESSION_ID": "w0t0p0:00000000-0000-4000-8000-000000000000",
+       "TERM_PROGRAM": "Apple_Terminal",
+       "CLAUDE_CODE_ENTRYPOINT": "cli"
+      }
+     }
+    },
+    {
+     "t": 4790,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Use the Bash tool with run_in_background set to true to run exactly: sleep 20 && echo finished. Do not wait for it and do not check on it. Immediately reply with the single word started and end your turn."
+     }
+    },
+    {
+     "t": 6140,
+     "route": "/hook/observe-lite",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "PostToolUse",
+      "tool_name": "Bash",
+      "tool_input": {
+       "command": "sleep 20 && echo finished",
+       "description": "Run sleep 20 then echo finished in background",
+       "run_in_background": true
+      },
+      "tool_response": {
+       "stdout": "",
+       "stderr": "",
+       "interrupted": false,
+       "isImage": false,
+       "noOutputExpected": false,
+       "backgroundTaskId": "bbc8r0kkk"
+      },
+      "tool_use_id": "toolu_040PROBA000000000000000",
+      "duration_ms": 14
+     }
+    },
+    {
+     "t": 6618,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "started",
+      "background_tasks": [
+       {
+        "id": "bbc8r0kkk",
+        "type": "shell",
+        "status": "running",
+        "description": "Run sleep 20 then echo finished in background",
+        "command": "sleep 20 && echo finished"
+       }
+      ],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 7458,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "agent_id": "a400000000000000",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004/subagents/agent-a400000000000000.jsonl",
+      "background_tasks": [
+       {
+        "id": "bbc8r0kkk",
+        "type": "shell",
+        "status": "running",
+        "description": "Run sleep 20 then echo finished in background",
+        "command": "sleep 20 && echo finished"
+       }
+      ],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 26176,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "<task-notification>\n<task-id>bbc8r0kkk</task-id>\n<tool-use-id>toolu_040PROBA000000000000000</tool-use-id>\n<output-file>/private/tmp/proba/tasks/d.output</output-file>\n<status>completed</status>\n<summary>Background command \"Run sleep 20 then echo finished in background\" completed (exit code 0)</summary>\n</task-notification>"
+     }
+    },
+    {
+     "t": 27175,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "Stop",
+      "stop_hook_active": false,
+      "last_assistant_message": "The background command finished with exit code 0.",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 28205,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "permission_mode": "auto",
+      "agent_id": "a410000000000000",
+      "agent_type": "",
+      "effort": {
+       "level": "medium"
+      },
+      "hook_event_name": "SubagentStop",
+      "stop_hook_active": false,
+      "agent_transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004/subagents/agent-a410000000000000.jsonl",
+      "background_tasks": [],
+      "session_crons": []
+     }
+    },
+    {
+     "t": 87213,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "hook_event_name": "Notification",
+      "message": "Claude is waiting for your input",
+      "notification_type": "idle_prompt"
+     }
+    },
+    {
+     "t": 88607,
+     "route": "/hook/observe",
+     "body": {
+      "session_id": "5a9c2e10-0000-4000-8000-000000000004",
+      "transcript_path": "/private/tmp/proba/.claude/projects/-private-tmp-proba-d/5a9c2e10-0000-4000-8000-000000000004.jsonl",
+      "cwd": "/private/tmp/proba/d",
+      "scratchpad_dir": "/private/tmp/proba/scratchpad",
+      "prompt_id": "0f1e2d3c-0000-4000-8000-000000000004",
+      "hook_event_name": "SessionEnd",
+      "reason": "prompt_input_exit"
+     }
+    }
+   ]
+  }
+ }
+}

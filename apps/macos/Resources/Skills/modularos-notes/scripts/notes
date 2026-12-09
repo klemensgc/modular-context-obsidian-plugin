@@ -1,0 +1,9 @@
+#!/bin/bash
+# modularos-notes helper launcher: runs scripts/notes.mjs with the Node that ships inside modularOS
+# (path written to ../paths.json by the app), or with `node` from PATH.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+node="$(/usr/bin/sed -n 's/^[[:space:]]*"node":[[:space:]]*"\([^"]*\)".*/\1/p' "$here/../paths.json" 2>/dev/null | /usr/bin/head -n 1)"
+if [ -z "$node" ] || [ ! -x "$node" ]; then node="$(command -v node || true)"; fi
+if [ -z "$node" ]; then echo "Refused: no Node found. Open the skill again from modularOS." >&2; exit 2; fi
+exec "$node" "$here/notes.mjs" "$@"

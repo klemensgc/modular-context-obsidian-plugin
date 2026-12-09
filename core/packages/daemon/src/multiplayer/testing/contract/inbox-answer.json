@@ -1,0 +1,10 @@
+{
+  "route": "POST /api/multiplayer/inbox/{id}/answer",
+  "sample": {
+    "ok": true,
+    "state": "answered",
+    "masked": 0
+  },
+  "nullable": [],
+  "optional": []
+}

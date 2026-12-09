@@ -1,0 +1,19 @@
+App has failed one or more pre-notarization checks.
+------
+
+Codesign Error
+File:	moduleONE.app/Contents/MacOS/moduleONE
+Severity:   Fatal
+Full Error:
+  Gatekeeper   rejected this file.
+ If there isn't a more descriptive	error elsewhere
+in this output,   please file a Feedback through Feedback Assistant.app so we
+   can continue to improve	syspolicy_check.  Please include the app bundle
+you are checking and a sysdiagnose taken immediately after running syspolicy_check.
+Type:
+     Notary	Error
+Suggested Fix:
+Documentation: https://developer.apple.com/forums/thread/706442
+
+
+------

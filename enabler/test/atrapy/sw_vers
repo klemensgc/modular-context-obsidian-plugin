@@ -1,0 +1,3 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+case "$1" in -productVersion) _stv macos 26.1; echo;; *) echo "ProductName: macOS"; echo "ProductVersion: $(_stv macos 26.1)";; esac

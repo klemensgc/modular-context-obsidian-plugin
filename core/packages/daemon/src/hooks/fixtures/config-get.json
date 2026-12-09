@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "command": "config",
+  "action": "get",
+  "result": "ok",
+  "exitCode": 0,
+  "config": {
+    "owner": {
+      "name": "Tadeusz"
+    },
+    "language": "pl",
+    "voice": {
+      "backend": "auto",
+      "appleServerConsent": false,
+      "daemonTranscription": false
+    },
+    "routines": {
+      "enabled": true
+    },
+    "bins": {
+      "claude": {
+        "path": "/HOME/.local/bin/claude",
+        "ok": true,
+        "source": "settings"
+      },
+      "codex": {
+        "path": "/HOME/bin/codex",
+        "ok": false,
+        "source": "settings"
+      },
+      "whisper": {
+        "path": "/HOME/bin/whisper-cli",
+        "ok": false,
+        "source": "settings"
+      },
+      "ffmpeg": {
+        "path": "/HOME/bin/ffmpeg",
+        "ok": false,
+        "source": "settings"
+      }
+    },
+    "nodePath": "/opt/homebrew/bin/node",
+    "tasks": {
+      "version": 1,
+      "maxConcurrent": 2,
+      "perHour": 12,
+      "maxMinutes": 60,
+      "decisionTimeoutMin": 30
+    }
+  },
+  "restartRequired": false,
+  "via": "file",
+  "keys": [],
+  "warnings": []
+}

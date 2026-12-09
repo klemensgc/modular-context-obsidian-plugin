@@ -1,0 +1,79 @@
+{
+  "v": 1,
+  "about": "WP-GLAUKA-ROZMOWA §11: dane demo Glauki (Docs, Deck, Invoices, Landing, Forms, Wave 12). Dzień D = 2030-01-15, strefa Europe/Warsaw, teraz = D 12:30. Wyłącznie zmyślone dane.",
+  "timeZone": "Europe/Warsaw",
+  "day": "2030-01-15",
+  "now": "2030-01-15T12:30:00+01:00",
+  "sessions": {
+    "deck": "0d0c0000-0000-4000-8000-00000000deck",
+    "docs": "0d0c0000-0000-4000-8000-00000000d0c5",
+    "invoices": "0d0c0000-0000-4000-8000-0000000001c5",
+    "forms": "0d0c0000-0000-4000-8000-00000000f0f5",
+    "landing": "0d0c0000-0000-4000-8000-0000000001a4"
+  },
+  "agents": [
+    { "id": "p:0:1", "session": "deck", "name": "Deck", "project": "pitch", "group": "working", "detail": { "kind": "doing", "text": "Editing deck/wave12.html" },
+      "report": "Building the pricing slide", "elapsedMs": 540000, "canPrompt": false, "canInterrupt": true },
+    { "id": "p:0:2", "session": "docs", "name": "Docs", "project": "api", "group": "needs", "detail": { "kind": "decide", "text": "Asked about the v1 API section" },
+      "ageMs": 2520000, "canPrompt": false,
+      "question": { "requestId": "req_docs_v1", "text": "Keep the v1 API section or remove it?", "options": ["Keep v1", "Remove v1"] } },
+    { "id": "p:0:3", "session": "invoices", "name": "Invoices", "project": "billing", "group": "done", "detail": { "kind": "done", "text": "VAT rounding fixed, tests green." },
+      "ageMs": 3540000, "canPrompt": true, "unseen": true },
+    { "id": "p:0:4", "session": "forms", "name": "Forms", "project": "web", "group": "needs", "detail": { "kind": "error", "text": "Validation step crashed on an empty email field." },
+      "ageMs": 1380000, "canPrompt": true, "bypass": true },
+    { "id": "p:0:5", "session": "landing", "name": "Landing", "project": "web", "group": "done", "detail": { "kind": "done", "text": "Hero section shipped." },
+      "ageMs": 75600000, "canPrompt": true, "recent": true }
+  ],
+  "journal": {
+    "2030-01-15": [
+      { "at": "2030-01-15T09:12:00+01:00", "kind": "prompt", "agent": "deck", "by": "owner", "text": "Build a 3-slide pitch for Wave 12." },
+      { "at": "2030-01-15T09:40:00+01:00", "kind": "turn", "agent": "deck", "durMs": 1680000, "outcome": "done", "text": "3 slides ready in deck/wave12.html.",
+        "links": [{ "kind": "artifact", "title": "Wave 12 pitch", "url": "https://example.invalid/artifact/wave12" }] },
+      { "at": "2030-01-15T10:05:00+01:00", "kind": "prompt", "agent": "invoices", "by": "owner", "text": "Fix VAT rounding in invoice totals." },
+      { "at": "2030-01-15T10:31:00+01:00", "kind": "turn", "agent": "invoices", "durMs": 1560000, "outcome": "done", "text": "VAT rounding fixed, tests green.",
+        "files": ["src/totals.ts", "src/totals.test.ts"], "commits": [{ "hash": "a1b2c3d", "subject": "Fix: VAT rounding" }],
+        "links": [{ "kind": "pr", "title": "#7", "url": "https://example.invalid/demo/invoices/pull/7" }] },
+      { "at": "2030-01-15T11:00:00+01:00", "kind": "workflow", "agent": "deck", "outcome": "completed", "durMs": 1500000, "text": "\"Wave 12 checks\" completed, phases 4/4, agents 6/6" },
+      { "at": "2030-01-15T11:20:00+01:00", "kind": "prompt", "agent": "docs", "by": "owner", "text": "Update the API docs for v2." },
+      { "at": "2030-01-15T11:48:00+01:00", "kind": "question", "agent": "docs", "text": "Keep the v1 API section or remove it?", "options": ["Keep v1", "Remove v1"] },
+      { "at": "2030-01-15T12:00:00+01:00", "kind": "prompt", "agent": "deck", "by": "glauka", "text": "Add a pricing slide." },
+      { "at": "2030-01-15T12:07:00+01:00", "kind": "turn", "agent": "forms", "durMs": 180000, "outcome": "failed", "text": "Validation step crashed on an empty email field." }
+    ],
+    "2030-01-14": [
+      { "at": "2030-01-14T15:02:00+01:00", "kind": "prompt", "agent": "landing", "by": "owner", "text": "New hero section with the Wave 12 headline." },
+      { "at": "2030-01-14T15:44:00+01:00", "kind": "turn", "agent": "landing", "durMs": 2520000, "outcome": "done", "text": "Hero section shipped.",
+        "links": [{ "kind": "pr", "title": "#12", "url": "https://example.invalid/demo/landing/pull/12" }] },
+      { "at": "2030-01-14T16:10:00+01:00", "kind": "prompt", "agent": "docs", "by": "owner", "text": "Draft the changelog for 2.0." },
+      { "at": "2030-01-14T16:30:00+01:00", "kind": "turn", "agent": "docs", "durMs": 1200000, "outcome": "done", "text": "Changelog draft in docs/CHANGELOG.md." }
+    ],
+    "2030-01-11": []
+  },
+  "coverage": { "from": "2030-01-10T05:00:00+01:00" },
+  "dayAfter": {
+    "about": "Test A1 #13: teraz = D+1 01:33, pokrycie dnia D od 11:30 (dzień instalacji); wpisy D sprzed 11:30 są tylko w transkryptach i stanie demo.",
+    "now": "2030-01-16T01:33:00+01:00",
+    "coverageFrom": "2030-01-15T11:30:00+01:00",
+    "fileFrom": "2030-01-15T11:30:00+01:00",
+    "transcripts": {
+      "deck": [
+        { "type": "user", "timestamp": "2030-01-15T09:12:00+01:00", "origin": { "kind": "human" }, "promptSource": "typed", "message": { "role": "user", "content": "Build a 3-slide pitch for Wave 12." } },
+        { "type": "assistant", "timestamp": "2030-01-15T09:20:00+01:00", "message": { "role": "assistant", "content": [{ "type": "tool_use", "name": "Write", "input": { "file_path": "deck/wave12.html" } }] } },
+        { "type": "frame-link", "timestamp": "2030-01-15T09:39:00+01:00", "frameUrl": "https://example.invalid/artifact/wave12", "title": "Wave 12 pitch" },
+        { "type": "system", "subtype": "turn_duration", "timestamp": "2030-01-15T09:40:00+01:00", "durationMs": 1680000 }
+      ],
+      "invoices": [
+        { "type": "user", "timestamp": "2030-01-15T10:05:00+01:00", "origin": { "kind": "human" }, "promptSource": "typed", "message": { "role": "user", "content": [{ "type": "text", "text": "Fix VAT rounding in invoice totals." }] } },
+        { "type": "user", "timestamp": "2030-01-15T10:20:00+01:00", "origin": { "kind": "task-notification" }, "promptSource": "system", "message": { "role": "user", "content": "Background task finished." } },
+        { "type": "pr-link", "timestamp": "2030-01-15T10:30:00+01:00", "prNumber": 7, "prUrl": "https://example.invalid/demo/invoices/pull/7" },
+        { "type": "system", "subtype": "turn_duration", "timestamp": "2030-01-15T10:31:00+01:00", "durationMs": 1560000 }
+      ],
+      "docs": [
+        { "type": "user", "timestamp": "2030-01-15T11:20:00+01:00", "origin": { "kind": "human" }, "promptSource": "queued", "message": { "role": "user", "content": "Update the API docs for v2." } }
+      ]
+    },
+    "workflowEnds": [
+      { "id": "wf_wave12", "rowId": "p:0:1", "session": "deck", "name": "Wave 12 checks", "outcome": "completed",
+        "startedAt": "2030-01-15T10:35:00+01:00", "endedAt": "2030-01-15T11:00:00+01:00", "phases": { "done": 4, "total": 4 }, "agents": { "done": 6, "total": 6 } }
+    ]
+  }
+}

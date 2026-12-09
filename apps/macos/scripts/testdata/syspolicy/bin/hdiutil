@@ -1,0 +1,3 @@
+#!/bin/bash
+# Atrapa hdiutil dla test-dmg.sh: obraz nigdy nie powstaje.
+echo "hdiutil is not available in tests" >&2; exit 99

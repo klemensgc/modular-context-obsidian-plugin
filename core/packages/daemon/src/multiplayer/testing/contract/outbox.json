@@ -1,0 +1,69 @@
+{
+  "route": "GET /api/multiplayer/outbox (list view; own/send returns one row of it as task)",
+  "sample": {
+    "ok": true,
+    "outbox": [
+      {
+        "id": "mpo_000000000000000000000001",
+        "to": {
+          "peerId": "peer_0000000000000001",
+          "displayName": "Mini",
+          "login": "owner@example.test"
+        },
+        "kind": "own-prompt",
+        "state": "working",
+        "label": "Working",
+        "ladder": [
+          {
+            "label": "Sent",
+            "at": 1800000000000
+          }
+        ],
+        "side": {
+          "label": "Waiting for his Mac",
+          "reason": "asleep"
+        },
+        "stop": "interrupt-confirmed",
+        "delivery": "card-only",
+        "returnTo": "00000000-0000-4000-8000-000000000001",
+        "deliveryNote": "pasted",
+        "deliveryAt": 1800000060000,
+        "returnName": "api-refactor",
+        "executor": "codex-task",
+        "depth": 0,
+        "createdAt": 1800000000000,
+        "endedAt": 1800000060000,
+        "live": {
+          "state": "on",
+          "lastSeq": 3,
+          "steps": 1,
+          "lastContactAt": 1800000000000
+        },
+        "quoteHead": "Run the unit tests.",
+        "answerHead": "412 tests passed.",
+        "cancelSaved": false
+      }
+    ]
+  },
+  "nullable": [
+    "outbox[].to.displayName",
+    "outbox[].to.login",
+    "outbox[].ladder[].at",
+    "outbox[].side",
+    "outbox[].side.reason",
+    "outbox[].stop",
+    "outbox[].delivery",
+    "outbox[].returnTo",
+    "outbox[].deliveryNote",
+    "outbox[].deliveryAt",
+    "outbox[].returnName",
+    "outbox[].executor",
+    "outbox[].endedAt",
+    "outbox[].live",
+    "outbox[].live.lastContactAt",
+    "outbox[].answerHead"
+  ],
+  "optional": [
+    "outbox[].cancelSaved"
+  ]
+}

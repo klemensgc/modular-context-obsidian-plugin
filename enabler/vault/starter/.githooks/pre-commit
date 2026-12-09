@@ -1,0 +1,14 @@
+#!/bin/sh
+# Vault pre-commit (MC 2.0 starter): stamps updated:/projekt:, then the schema_lint gate.
+# Switched on once with: git config core.hooksPath .githooks
+# Mechanical batches: MC_SKIP_STAMP=1 git commit ... with the trailer "Meta: true" in the message.
+TOP="$(git rev-parse --show-toplevel)"
+if [ -n "$MC_SKIP_STAMP" ]; then
+    exit 0
+fi
+python3 "$TOP/_claude/9-automation/pre-commit.py" || exit 1
+python3 "$TOP/_claude/9-automation/schema_lint.py" --staged || {
+    echo "[pre-commit] schema_lint FAIL — commit blocked (contract: _schemas/)." >&2
+    exit 1
+}
+exit 0

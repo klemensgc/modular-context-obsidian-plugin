@@ -1,0 +1,349 @@
+{
+  "about": "Wektor czyszczenia tekstu zgloszenia: usluga (scrub.ts) i aplikacja (TelemetryScrub.swift) daja dokladnie to samo. Wejscie to fragmenty sklejane bez separatora (atrapy sekretow i sciezki katalogu domowego sa rozciete). Oczekiwany tekst liczy kod uslugi.",
+  "hostVariants": [
+    {
+      "raw": "Studio-of-Nora.local",
+      "variants": [
+        "Studio-of-Nora.local",
+        "Studio-of-Nora",
+        "Studio-of-Nora.local.local"
+      ]
+    },
+    {
+      "raw": "Nora\u2019s Studio",
+      "variants": [
+        "Nora\u2019s Studio",
+        "Nora\u2019s-Studio",
+        "Noras Studio",
+        "Noras-Studio",
+        "Nora\u2019s Studio.local",
+        "Nora\u2019s-Studio.local",
+        "Noras Studio.local"
+      ]
+    },
+    {
+      "raw": "Noras-Studio",
+      "variants": [
+        "Noras-Studio",
+        "Noras-Studio.local"
+      ]
+    },
+    {
+      "raw": "acme-nora-mbp.local",
+      "variants": [
+        "acme-nora-mbp.local",
+        "acme-nora-mbp",
+        "acme-nora-mbp.local.local"
+      ]
+    }
+  ],
+  "context": {
+    "home": "/Users/test",
+    "userNames": [
+      "nora",
+      "Nora Quill"
+    ],
+    "hostNames": [
+      "Studio-of-Nora.local",
+      "Studio-of-Nora",
+      "Studio-of-Nora.local.local",
+      "Nora\u2019s Studio",
+      "Nora\u2019s-Studio",
+      "Noras Studio",
+      "Noras-Studio",
+      "Nora\u2019s Studio.local",
+      "Nora\u2019s-Studio.local",
+      "Noras Studio.local",
+      "Noras-Studio.local",
+      "acme-nora-mbp.local",
+      "acme-nora-mbp",
+      "acme-nora-mbp.local.local"
+    ],
+    "maxLength": 4000,
+    "names": [
+      "Orchard Notes",
+      "blue-harbor"
+    ]
+  },
+  "cases": [
+    {
+      "input": [
+        "Crash when I open /Us",
+        "ers/test/Projects/acme/notes.md on Studio-of-Nora.local"
+      ],
+      "expected": "Crash when I open <path> on <host>"
+    },
+    {
+      "input": [
+        "home is /Us",
+        "ers/test and logs in /Us",
+        "ers/test/Library/Logs/x.log"
+      ],
+      "expected": "home is ~ and logs in <path>"
+    },
+    {
+      "input": [
+        "logged in as nora, not as Nora2"
+      ],
+      "expected": "logged in as <user>, not as Nora2"
+    },
+    {
+      "input": [
+        "computer Nora\u2019s Studio and Noras-Studio.local"
+      ],
+      "expected": "computer <host> and <host>"
+    },
+    {
+      "input": [
+        "built on acme-nora-mbp.local, then acme-nora-mbp lost nora"
+      ],
+      "expected": "built on <host>, then <host> lost <user>"
+    },
+    {
+      "input": [
+        "write to nora@example.com or call +48 600 700 800 or 600 700 800"
+      ],
+      "expected": "write to [email] or call [phone] or [phone]"
+    },
+    {
+      "input": [
+        "peer studio.tail1a2b3c.ts.net at 100.101.102.103 and 192.168.1.20"
+      ],
+      "expected": "peer <tailnet-host> at <ip> and <ip>"
+    },
+    {
+      "input": [
+        "ipv6 fd7a:115c:a1e0::1 and fe80::1 and ::1"
+      ],
+      "expected": "ipv6 <ip> and <ip> and <ip>"
+    },
+    {
+      "input": [
+        "open https://example.com/a?b=1 then file:///tmp/x"
+      ],
+      "expected": "open <url> then <url>"
+    },
+    {
+      "input": [
+        "token ",
+        "ph",
+        "c_",
+        "Ab3dEAb3dEAb3dEAb3dE"
+      ],
+      "expected": "token [redacted:posthog-key]"
+    },
+    {
+      "input": [
+        "key ",
+        "ph",
+        "x_",
+        "Zz9yQZz9yQZz9yQZz9yQZz9yQ"
+      ],
+      "expected": "key [redacted:posthog-key]"
+    },
+    {
+      "input": [
+        "github ",
+        "gh",
+        "p_",
+        "Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3Ab3"
+      ],
+      "expected": "github [redacted:github-token]"
+    },
+    {
+      "input": [
+        "anthropic ",
+        "sk-",
+        "ant-",
+        "x9Yx9Yx9Yx9Yx9Yx9Y"
+      ],
+      "expected": "anthropic [redacted:anthropic-key]"
+    },
+    {
+      "input": [
+        "za\u017c\u00f3\u0142\u0107 ",
+        "sk-",
+        "ant-",
+        "q8Wq8Wq8Wq8Wq8Wq8W",
+        " \u0105\u0119"
+      ],
+      "expected": "za\u017c\u00f3\u0142\u0107 [redacted:anthropic-key] \u0105\u0119"
+    },
+    {
+      "input": [
+        "aws ",
+        "AK",
+        "IA",
+        "ABCDEFGHIJKLMNOP"
+      ],
+      "expected": "aws [redacted:aws-key]"
+    },
+    {
+      "input": [
+        "Authorization: ",
+        "Bea",
+        "rer ",
+        "abc1abc1abc1abc1abc1abc1abc1abc1"
+      ],
+      "expected": "Authorization: Bearer [redacted:bearer]"
+    },
+    {
+      "input": [
+        "pass",
+        "word=",
+        "Qw3rty!99x and api_",
+        "key: ",
+        "abcd1234efgh"
+      ],
+      "expected": "password=[redacted:assignment] and api_key: [redacted:assignment]"
+    },
+    {
+      "input": [
+        "DB_PASS",
+        "WORD=\\\n  hunter2xyz"
+      ],
+      "expected": "DB_PASSWORD=[redacted:assignment]"
+    },
+    {
+      "input": [
+        "machine example.com login nora pass",
+        "word s3cr3tpass"
+      ],
+      "expected": "machine example.com login <user> password [redacted:netrc]"
+    },
+    {
+      "input": [
+        "tailscale ",
+        "tsk",
+        "ey-auth-",
+        "k3Yqk3Yqk3Yqk3Yq"
+      ],
+      "expected": "tailscale [redacted:secret-key]"
+    },
+    {
+      "input": [
+        "Coo",
+        "kie: sid=",
+        "a1b2a1b2a1b2a1b2",
+        "; theme=dark"
+      ],
+      "expected": "Cookie: [redacted:assignment]; theme=[redacted:assignment]"
+    },
+    {
+      "input": [
+        "run --pass",
+        "word ",
+        "hunter2hunter2"
+      ],
+      "expected": "run --password [redacted:cli-password]"
+    },
+    {
+      "input": [
+        "-----BEGIN ",
+        "PRIVATE KEY-----\n",
+        "MIIEvQIBADANBgkqMIIEvQIBADANBgkqMIIEvQIBADANBgkqMIIEvQIBADANBgkq"
+      ],
+      "expected": "[redacted:private-key]\n[redacted:private-key]"
+    },
+    {
+      "input": [
+        "hash ",
+        "a3f9c1e7a3f9c1e7a3f9c1e7a3f9c1e7a3f9c1e7"
+      ],
+      "expected": "hash [redacted:hex]"
+    },
+    {
+      "input": [
+        "blob ",
+        "Q2xhdWRlIGlzIGNvb2whQ2xhdWRlIGlzIGNvb2whQ2xhdWRlIGlzIGNvb2wh",
+        "Zm9v"
+      ],
+      "expected": "blob Q2xhdWRlIGlzIGNvb2whQ2xhdWRlIGlzIGNvb2whQ2xhdWRlIGlzIGNvb2whZm9v"
+    },
+    {
+      "input": [
+        "jwt ",
+        "ey",
+        "J",
+        "hbGcihbGcihbGci",
+        ".",
+        "ey",
+        "J",
+        "zdWIizdWIizdWIi",
+        ".",
+        "sig0sig0sig0"
+      ],
+      "expected": "jwt [redacted:jwt]"
+    },
+    {
+      "input": [
+        "win path C:\\Us",
+        "ers\\test\\x.txt"
+      ],
+      "expected": "win path <path>"
+    },
+    {
+      "input": [
+        "card 4111 1111 1111 1111, iban DE89 3704 0044 0532 0130 00, pesel 44051401359"
+      ],
+      "expected": "card [card], iban [account], pesel [id]"
+    },
+    {
+      "input": [
+        "path:/Us",
+        "ers/test/x and \u015bcie\u017cka/Us",
+        "ers/test/y"
+      ],
+      "expected": "path:~<path> and \u015bcie\u017cka~<path>"
+    },
+    {
+      "input": [
+        "version 1.0.0-beta.5 build 412 commit a41f09c, the widget stayed open after I answered Deploy."
+      ],
+      "expected": "version 1.0.0-beta.5 build 412 commit a41f09c, the widget stayed open after I answered Deploy."
+    },
+    {
+      "input": [
+        "already masked <path> [email] <host> [redacted:github-token]"
+      ],
+      "expected": "already masked <path> [email] <host> [redacted:github-token]"
+    },
+    {
+      "input": [
+        "\ud83d\ude00\ud83d\ude00\ud83d\ude00 nora"
+      ],
+      "maxLength": 2,
+      "expected": "\ud83d\ude00\ud83d\ude00"
+    },
+    {
+      "input": [
+        ""
+      ],
+      "expected": ""
+    },
+    {
+      "input": [
+        "Orchard",
+        "\u00a0",
+        "Notes broke after the Orchard-Notes sync and orchard_notes restore."
+      ],
+      "expected": "<name> broke after the <name> sync and <name> restore."
+    },
+    {
+      "input": [
+        "blue harbor, BLUE_HARBOR and blue",
+        "\u2011",
+        "harbor all failed; blueharbor is one word."
+      ],
+      "expected": "<name>, <name> and <name> all failed; blueharbor is one word."
+    },
+    {
+      "input": [
+        "Nora",
+        "\u00a0",
+        "Quill and nora-quill wrote this; Nora Quill too."
+      ],
+      "expected": "<user> and <user> wrote this; <user> too."
+    }
+  ]
+}

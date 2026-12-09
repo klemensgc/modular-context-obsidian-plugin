@@ -1,0 +1,79 @@
+{
+  "route": "GET /api/multiplayer/outbox/{id}",
+  "sample": {
+    "ok": true,
+    "task": {
+      "id": "mpo_000000000000000000000001",
+      "to": {
+        "peerId": "peer_0000000000000001",
+        "displayName": "Mini",
+        "login": "owner@example.test"
+      },
+      "kind": "own-prompt",
+      "state": "working",
+      "label": "Working",
+      "ladder": [
+        {
+          "label": "Sent",
+          "at": 1800000000000
+        }
+      ],
+      "side": {
+        "label": "Waiting for his Mac",
+        "reason": "asleep"
+      },
+      "stop": "interrupt-confirmed",
+      "delivery": "card-only",
+      "returnTo": "00000000-0000-4000-8000-000000000001",
+      "deliveryNote": "pasted",
+      "deliveryAt": 1800000060000,
+      "returnName": "api-refactor",
+      "executor": "codex-task",
+      "depth": 0,
+      "createdAt": 1800000000000,
+      "endedAt": 1800000060000,
+      "live": {
+        "state": "on",
+        "lastSeq": 3,
+        "steps": 1,
+        "lastContactAt": 1800000000000
+      },
+      "quote": "Run the unit tests.",
+      "attachment": {
+        "filename": "notes.txt",
+        "mediaType": "text/plain",
+        "bytes": 12,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "answer": {
+        "text": "412 tests passed.",
+        "truncated": false,
+        "masked": 0,
+        "viaAgent": false
+      },
+      "cancelSaved": false
+    }
+  },
+  "nullable": [
+    "task.to.displayName",
+    "task.to.login",
+    "task.ladder[].at",
+    "task.side",
+    "task.side.reason",
+    "task.stop",
+    "task.delivery",
+    "task.returnTo",
+    "task.deliveryNote",
+    "task.deliveryAt",
+    "task.returnName",
+    "task.executor",
+    "task.endedAt",
+    "task.live",
+    "task.live.lastContactAt",
+    "task.attachment",
+    "task.answer"
+  ],
+  "optional": [
+    "task.cancelSaved"
+  ]
+}

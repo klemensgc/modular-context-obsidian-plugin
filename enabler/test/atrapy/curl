@@ -1,0 +1,36 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"
+out="" url="" head="" data="" argv="$*"
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; -w) shift;; -sI|-I) head=1;; -m|--max-time|-H|-X|--proto) shift;; --data-binary) data=$2; shift;; -*) ;; *) url=$1;; esac; shift; done
+# Wysyłka raportów (POST z treścią): nic nie wychodzi, treść żądania trafia do $S/tel-requests (jeden wiersz na żądanie),
+# argumenty wywołania do $S/tel-argv (pierwszy argument rozstrzyga, czy curl czyta ~/.curlrc).
+if [ -n "$data" ]; then
+  _log SEND "$url"
+  _zaloz wysylka
+  printf '%s\n' "$argv" >> "$S/tel-argv"
+  if [ "$data" = @- ]; then /bin/cat >> "$S/tel-requests"; else printf '%s' "$data" >> "$S/tel-requests"; fi
+  printf '\n' >> "$S/tel-requests"
+  _st offline && { printf 000; exit 6; }
+  _st tel_down && { printf 503; exit 0; }
+  printf 200; exit 0
+fi
+if [ -n "$out" ] && [ "$out" != /dev/null ] && [ -z "$head" ]; then
+  _log CHANGE -o "$out" "$url"
+  _st curl_fail && { echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; }
+  case "$url" in
+    https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) /bin/cp "$MO_STUB_DIR/instalatory/brew-install.sh" "$out";;
+    https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh) /bin/cp "$MO_STUB_DIR/instalatory/brew-uninstall.sh" "$out";;
+    https://claude.ai/install.sh) /bin/cp "$MO_STUB_DIR/instalatory/claude-install.sh" "$out";;
+    *) echo "atrapa curl: nieznany adres $url" >&2; exit 22;;
+  esac
+  exit 0
+fi
+_log READ "$url"
+if [ -n "$head" ]; then _st offline && exit 6; exit 0; fi
+case "$url" in
+  *127.0.0.1*) if _st daemon_up; then printf 200; exit 0; else printf 000; exit 7; fi;;
+  https://github.com/*.git/info/refs\?service=git-upload-pack)
+    _st offline && { printf 000; exit 6; }
+    if _st repo_public; then printf 200; else printf 401; fi; exit 0;;
+esac
+_st offline && exit 6; exit 0

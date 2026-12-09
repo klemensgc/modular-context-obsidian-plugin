@@ -1,0 +1,64 @@
+{
+  "about": "Shape of a manually captured exception for platforms without an SDK, as described in the PostHog error tracking documentation (manual installation): one event to the single-event endpoint, and the same event inside a batch. Values are the documentation's own placeholders; a message in `value` is what modularOS never sends.",
+  "single": {
+    "token": "<project token>",
+    "event": "$exception",
+    "properties": {
+      "distinct_id": "<distinct id>",
+      "$exception_list": [
+        {
+          "type": "RangeError",
+          "value": "Maximum call stack size exceeded",
+          "mechanism": { "handled": true, "synthetic": false },
+          "stacktrace": {
+            "type": "raw",
+            "frames": [
+              {
+                "platform": "custom",
+                "lang": "javascript",
+                "function": "Array.forEach",
+                "filename": "app.js",
+                "lineno": 12,
+                "colno": 7,
+                "module": "app",
+                "resolved": true,
+                "in_app": true
+              }
+            ]
+          }
+        }
+      ],
+      "$exception_fingerprint": "<fingerprint>"
+    }
+  },
+  "batch": {
+    "api_key": "<project token>",
+    "batch": [
+      {
+        "event": "$exception",
+        "distinct_id": "<distinct id>",
+        "timestamp": "2026-01-02T03:04:05.000Z",
+        "properties": {
+          "$exception_list": [
+            {
+              "type": "RangeError",
+              "value": "Maximum call stack size exceeded",
+              "mechanism": { "handled": true, "synthetic": false },
+              "stacktrace": {
+                "type": "raw",
+                "frames": [
+                  { "platform": "custom", "lang": "javascript", "function": "Array.forEach", "filename": "app.js", "lineno": 12, "colno": 7, "in_app": true }
+                ]
+              }
+            }
+          ],
+          "$exception_fingerprint": "<fingerprint>"
+        }
+      }
+    ]
+  },
+  "required": {
+    "frame": ["platform", "lang", "function"],
+    "exception": ["type", "value"]
+  }
+}

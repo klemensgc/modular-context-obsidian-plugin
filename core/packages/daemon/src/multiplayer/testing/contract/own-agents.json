@@ -1,0 +1,21 @@
+{
+  "route": "GET /api/multiplayer/own/{peerId}/agents",
+  "sample": {
+    "ok": true,
+    "agents": [
+      {
+        "sid": "00000000-0000-4000-8000-000000000001",
+        "name": "api",
+        "project": "example-api",
+        "agent": "claude",
+        "state": "idle",
+        "pending": false,
+        "canTake": true
+      }
+    ]
+  },
+  "nullable": [
+    "agents[].project"
+  ],
+  "optional": []
+}

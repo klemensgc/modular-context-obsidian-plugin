@@ -1,0 +1,517 @@
+{
+  "note": "Recorded by own-live.test.ts from the real local routes; regenerate with MP_RECORD=1.",
+  "frames": [
+    {
+      "at": 0,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "queued",
+          "label": "Sent",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": null
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": null
+            },
+            {
+              "label": "Working",
+              "at": null
+            },
+            {
+              "label": "Answer",
+              "at": null
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": null,
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": null,
+          "live": {
+            "state": "connecting",
+            "lastSeq": 0,
+            "steps": 0,
+            "lastContactAt": null
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": null
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [],
+        "lastSeq": 0,
+        "live": "connecting",
+        "steps": 0,
+        "lastContactAt": null
+      }
+    },
+    {
+      "at": 0,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "allowed",
+          "label": "Allowed",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": 1794996000000
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": 1794996000000
+            },
+            {
+              "label": "Working",
+              "at": null
+            },
+            {
+              "label": "Answer",
+              "at": null
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": null,
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": null,
+          "live": {
+            "state": "on",
+            "lastSeq": 1,
+            "steps": 0,
+            "lastContactAt": 1794996000000
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": null
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [
+          {
+            "seq": 1,
+            "kind": "state",
+            "text": "working",
+            "elapsedMs": 0
+          }
+        ],
+        "lastSeq": 1,
+        "live": "on",
+        "steps": 0,
+        "lastContactAt": 1794996000000
+      }
+    },
+    {
+      "at": 1000,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "allowed",
+          "label": "Allowed",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": 1794996000000
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": 1794996000000
+            },
+            {
+              "label": "Working",
+              "at": null
+            },
+            {
+              "label": "Answer",
+              "at": null
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": null,
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": null,
+          "live": {
+            "state": "on",
+            "lastSeq": 5,
+            "steps": 2,
+            "lastContactAt": 1794996001000
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": null
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [
+          {
+            "seq": 2,
+            "kind": "tool",
+            "text": "Read deploy.yaml",
+            "elapsedMs": 1000
+          },
+          {
+            "seq": 3,
+            "kind": "tool-end",
+            "text": "",
+            "elapsedMs": 1000,
+            "ok": true
+          },
+          {
+            "seq": 4,
+            "kind": "tool",
+            "text": "$ npm run build",
+            "elapsedMs": 1000
+          },
+          {
+            "seq": 5,
+            "kind": "tool-end",
+            "text": "",
+            "elapsedMs": 1000,
+            "ok": true
+          }
+        ],
+        "lastSeq": 5,
+        "live": "on",
+        "steps": 2,
+        "lastContactAt": 1794996001000
+      }
+    },
+    {
+      "at": 2000,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "allowed",
+          "label": "Allowed",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": 1794996000000
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": 1794996000000
+            },
+            {
+              "label": "Working",
+              "at": null
+            },
+            {
+              "label": "Answer",
+              "at": null
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": null,
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": null,
+          "live": {
+            "state": "on",
+            "lastSeq": 8,
+            "steps": 3,
+            "lastContactAt": 1794996002000
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": null
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [
+          {
+            "seq": 6,
+            "kind": "tool",
+            "text": "$ git push origin staging",
+            "elapsedMs": 2000
+          },
+          {
+            "seq": 7,
+            "kind": "tool-end",
+            "text": "",
+            "elapsedMs": 2000,
+            "ok": false
+          },
+          {
+            "seq": 8,
+            "kind": "say",
+            "text": "The push was rejected; I will rebase on the remote branch first.",
+            "elapsedMs": 2000
+          }
+        ],
+        "lastSeq": 8,
+        "live": "on",
+        "steps": 3,
+        "lastContactAt": 1794996002000
+      }
+    },
+    {
+      "at": 3000,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "allowed",
+          "label": "Allowed",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": 1794996000000
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": 1794996000000
+            },
+            {
+              "label": "Working",
+              "at": null
+            },
+            {
+              "label": "Answer",
+              "at": null
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": null,
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": null,
+          "live": {
+            "state": "on",
+            "lastSeq": 10,
+            "steps": 4,
+            "lastContactAt": 1794996003000
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": null
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [
+          {
+            "seq": 9,
+            "kind": "tool",
+            "text": "$ npx wrangler deploy --env staging --var RELEASE_CHANNEL:staging-preview-2026",
+            "elapsedMs": 3000
+          },
+          {
+            "seq": 10,
+            "kind": "tool-end",
+            "text": "",
+            "elapsedMs": 3000,
+            "ok": true
+          }
+        ],
+        "lastSeq": 10,
+        "live": "on",
+        "steps": 4,
+        "lastContactAt": 1794996003000
+      }
+    },
+    {
+      "at": 65000,
+      "task": {
+        "ok": true,
+        "task": {
+          "id": "mpo_000000000000000000000001",
+          "to": {
+            "peerId": "peer_000000000000000000000002",
+            "displayName": "D",
+            "login": "a@example.test"
+          },
+          "kind": "own-prompt",
+          "state": "answered",
+          "label": "Answer",
+          "ladder": [
+            {
+              "label": "Sent",
+              "at": 1794996000000
+            },
+            {
+              "label": "Delivered",
+              "at": 1794996000000
+            },
+            {
+              "label": "Seen",
+              "at": null
+            },
+            {
+              "label": "Allowed",
+              "at": 1794996000000
+            },
+            {
+              "label": "Working",
+              "at": 1794996065000
+            },
+            {
+              "label": "Answer",
+              "at": 1794996065000
+            }
+          ],
+          "side": null,
+          "stop": null,
+          "delivery": "card-only",
+          "returnTo": null,
+          "deliveryNote": null,
+          "deliveryAt": null,
+          "returnName": null,
+          "executor": null,
+          "depth": 0,
+          "createdAt": 1794996000000,
+          "endedAt": 1794996065000,
+          "live": {
+            "state": "ended",
+            "lastSeq": 12,
+            "steps": 4,
+            "lastContactAt": 1794996004000
+          },
+          "quote": "Deploy the staging branch and tell me the URL",
+          "attachment": null,
+          "answer": {
+            "text": "The push was rejected; I will rebase on the remote branch first.\n\nDeployed. Staging is at https://staging.example.test",
+            "truncated": false,
+            "masked": 0,
+            "viaAgent": false
+          }
+        }
+      },
+      "live": {
+        "ok": true,
+        "events": [
+          {
+            "seq": 11,
+            "kind": "say",
+            "text": "Deployed. Staging is at https://staging.example.test",
+            "elapsedMs": 4000
+          },
+          {
+            "seq": 12,
+            "kind": "state",
+            "text": "ended",
+            "elapsedMs": 4000
+          }
+        ],
+        "lastSeq": 12,
+        "live": "ended",
+        "steps": 4,
+        "lastContactAt": 1794996004000
+      }
+    }
+  ]
+}

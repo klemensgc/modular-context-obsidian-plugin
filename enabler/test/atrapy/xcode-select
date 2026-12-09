@@ -1,0 +1,11 @@
+#!/bin/bash
+# Atrapa xcode-select: -p zgłasza CLT, gdy leżą w sztucznym korzeniu.
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1" in
+  -p) _log READ "$@"
+      if [ -x "$R/Library/Developer/CommandLineTools/usr/bin/git" ] && ! _st clt_unselected; then echo /Library/Developer/CommandLineTools; exit 0; fi
+      echo "xcode-select: error: unable to get active developer directory" >&2; exit 2;;
+  --install) _log CHANGE "$@"; echo "xcode-select: note: install requested for command line developer tools"; exit 0;;
+  --switch) _log CHANGE "$@"; /bin/rm -f "${S:?}/clt_unselected"; exit 0;;
+  *) _log READ "$@"; exit 0;;
+esac

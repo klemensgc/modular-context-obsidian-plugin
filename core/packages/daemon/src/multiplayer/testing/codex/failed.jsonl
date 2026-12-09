@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"<THREAD_ID>"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Model metadata not found."}}
+{"type":"error","message":"The model does not exist."}
+{"type":"turn.failed","error":{"message":"The model does not exist."}}

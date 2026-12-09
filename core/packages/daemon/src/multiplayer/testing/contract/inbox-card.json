@@ -1,0 +1,86 @@
+{
+  "route": "GET /api/multiplayer/inbox/{id}",
+  "sample": {
+    "ok": true,
+    "card": {
+      "id": "mpt_000000000000000000000001",
+      "peerId": "peer_0000000000000001",
+      "from": {
+        "displayName": "Sam",
+        "login": "sam@example.test",
+        "verified": true,
+        "keyWords": "lynx · berry · 14"
+      },
+      "kind": "ask-person",
+      "scope": [
+        "You reply yourself, or your agent drafts a reply for you.",
+        "The reply leaves only when you send it."
+      ],
+      "liveView": {
+        "offered": true,
+        "text": "Sam will watch your agent work on this, live."
+      },
+      "live": "off",
+      "quote": "When is the demo?",
+      "attachment": {
+        "name": "notes.md",
+        "mediaType": "text/markdown",
+        "bytes": 5,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "preview": "notes",
+        "previewTruncated": false,
+        "masked": 0
+      },
+      "plan": "Runs on your Claude plan",
+      "remainingMs": 600000,
+      "state": "received",
+      "reason": "declined",
+      "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "agentSid": "00000000-0000-4000-8000-000000000001",
+      "chain": {
+        "depth": 1,
+        "parentFrom": "Nora"
+      },
+      "answer": {
+        "text": "Friday at 10.",
+        "truncated": false,
+        "masked": 0,
+        "viaAgent": false
+      },
+      "seenAt": 1800000000000,
+      "deliveredAt": 1800000000000,
+      "answerReadAt": 1800000000000,
+      "withheld": "key-changed",
+      "declineText": "Busy until Friday.",
+      "decidedAt": 1800000000000,
+      "executor": {
+        "kind": "codex-task",
+        "project": "northwind",
+        "mode": "read-only",
+        "session": "api"
+      },
+      "stop": "confirmed"
+    }
+  },
+  "nullable": [
+    "card.from.keyWords",
+    "card.liveView",
+    "card.attachment",
+    "card.plan",
+    "card.reason",
+    "card.agentSid",
+    "card.chain",
+    "card.answer",
+    "card.seenAt",
+    "card.answerReadAt",
+    "card.withheld",
+    "card.declineText",
+    "card.decidedAt",
+    "card.executor",
+    "card.executor.project",
+    "card.executor.mode",
+    "card.executor.session",
+    "card.stop"
+  ],
+  "optional": []
+}

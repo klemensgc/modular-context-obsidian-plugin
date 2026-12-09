@@ -1,0 +1,135 @@
+{
+  "ok": true,
+  "protocol": 1,
+  "serverInstanceId": "<serverInstanceId>",
+  "controlBridge": {
+    "protocol": 1,
+    "monitorOnly": true,
+    "explicitViewer": true,
+    "leaseMs": 20000,
+    "respond": true,
+    "terminalDialogs": true
+  },
+  "bridge": {
+    "protocol": 1,
+    "monitorOnly": true,
+    "explicitViewer": true,
+    "leaseMs": 20000,
+    "respond": true,
+    "terminalDialogs": true
+  },
+  "commander": {
+    "name": "Glauka",
+    "plannerAvailable": true,
+    "engine": "claude",
+    "directAvailable": true,
+    "transcription": false,
+    "transcriptionWav": true,
+    "maxMessageChars": 4000,
+    "maxTargets": 8,
+    "voice": {
+      "backend": "auto",
+      "language": "pl"
+    },
+    "glauka": {
+      "v": 1,
+      "journal": "on",
+      "thread": true,
+      "suggestions": true,
+      "did": true,
+      "prompt": 1,
+      "draft": 1,
+      "look": "image",
+      "gallery": 1,
+      "advisors": 1,
+      "prompts": 1,
+      "recent": 1,
+      "vault": 1
+    }
+  },
+  "mode": "daemon",
+  "routines": {
+    "available": true,
+    "version": 1,
+    "import": false
+  },
+  "input": {
+    "protocol": 1,
+    "terminalSend": true,
+    "modes": [
+      "line",
+      "commander"
+    ],
+    "maxLineChars": 1000,
+    "maxCommanderChars": 4000,
+    "terminalApp": false,
+    "terminalAppMaxChars": 200,
+    "codex": "host-terminal",
+    "limits": {
+      "minIntervalMs": 10000,
+      "perHour": 12
+    },
+    "confirmWindowMs": 5000,
+    "peerGuard": true
+  },
+  "projects": {
+    "available": true
+  },
+  "spawn": {
+    "available": true,
+    "providers": [
+      "claude"
+    ],
+    "targets": [
+      "terminal"
+    ],
+    "hosts": [],
+    "maxPromptChars": 2000,
+    "rate": {
+      "perMinute": 3,
+      "perHour": 20,
+      "remaining": 3
+    }
+  },
+  "interrupt": true,
+  "onboarding": 1,
+  "agentCard": 1,
+  "remote": {
+    "available": true,
+    "enabled": false,
+    "gate": "no-supervisor",
+    "port": null
+  },
+  "widget": {
+    "mine": true,
+    "pin": true,
+    "answer": true,
+    "permission": true,
+    "focusTab": true,
+    "viewer": true,
+    "leaseMs": 20000,
+    "r3": {
+      "focusMode": true,
+      "workflowEnds": true,
+      "away": true,
+      "shortTurn": true,
+      "maxFocus": 3
+    },
+    "tidy": {
+      "dismiss": true,
+      "clearFinished": true
+    },
+    "follow": {
+      "v": 1,
+      "max": 5
+    },
+    "groups": {
+      "sources": [
+        "obsidian-tabs",
+        "projects",
+        "agents"
+      ],
+      "filter": true
+    }
+  }
+}

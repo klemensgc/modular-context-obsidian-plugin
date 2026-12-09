@@ -1,0 +1,7 @@
+#!/bin/bash
+# Atrapa codesign: tożsamość podpisu z pliku Contents/stub-authority w bundlu (domyślnie modularOS Local Signing).
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+b="${@: -1}"   # bundel to ostatni argument (codesign -dvv <bundel>)
+_st unsigned && { echo "$b: code object is not signed at all" >&2; exit 1; }
+a="modularOS Local Signing"; [ -f "$b/Contents/stub-authority" ] && a=$(/bin/cat "$b/Contents/stub-authority")
+printf 'Executable=%s\nIdentifier=one.module.app\nAuthority=%s\n' "$b" "$a" >&2; exit 0

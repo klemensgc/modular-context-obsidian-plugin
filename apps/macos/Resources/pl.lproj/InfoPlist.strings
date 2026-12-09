@@ -1,0 +1,4 @@
+/* Nazwa wyświetlana modularOS (K0-87) w Finderze, Launchpadzie, Spotlight i Docku. Plik pakietu zostaje moduleONE.app:
+   Info.plist ma LSHasLocalizedDisplayName i niezlokalizowany CFBundleDisplayName = moduleONE (nazwa pliku bez „.app”). */
+"CFBundleDisplayName" = "modularOS";
+"CFBundleName" = "modularOS";

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Atrapa codesign dla test-dmg.sh (bez pęku kluczy, niczego nie podpisuje). Odpowiada jak podpis z hardened runtime
+# i znacznikiem czasu: ATRAPA_PODPIS=devid (domyślnie, Team ID ABCDE12345), lokalny (Authority = ATRAPA_AUTHORITY)
+# albo adhoc. ATRAPA_BEZ_RUNTIME=1: podpis bez hardened runtime. ATRAPA_ENT_DIR: katalog entitlements aplikacji.
+set -u
+cel=${!#}; tryb=${ATRAPA_PODPIS:-devid}; team=ABCDE12345
+case "$cel" in
+  */Helpers/node) id=com.receptionos.moduleone.node; ent=node ;;
+  */Updater.app|*/Autoupdate|*/Sparkle.framework) id=org.sparkle-project.Sparkle; ent="" ;;
+  *.app) id=com.receptionos.moduleone; ent=moduleONE ;;
+  *) id=org.example.other; ent="" ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    --verify) echo "$cel: valid on disk" >&2; echo "$cel: satisfies its Designated Requirement" >&2; exit 0 ;;
+    --entitlements) [ -z "$ent" ] || cat "${ATRAPA_ENT_DIR:?}/$ent.entitlements"; exit 0 ;;
+    -dr) echo "designated => identifier \"$id\" and anchor apple generic and certificate leaf[subject.OU] = $team"; exit 0 ;;
+  esac
+done
+fl='0x10000(runtime)'; [ "${ATRAPA_BEZ_RUNTIME:-0}" = 1 ] && fl='0x0(none)'
+{
+  echo "Executable=$cel"
+  echo "Identifier=$id"
+  echo "CodeDirectory v=20500 size=100 flags=$fl hashes=1+0 location=embedded"
+  case "$tryb" in
+    adhoc) echo "Signature=adhoc"; echo "TeamIdentifier=not set" ;;
+    lokalny) echo "Authority=${ATRAPA_AUTHORITY:?}"; echo "Timestamp=1 Jan 2026 at 00:00:00"; echo "TeamIdentifier=$team" ;;
+    *) echo "Authority=Developer ID Application: Nora Example ($team)"; echo "Authority=Developer ID Certification Authority"
+       echo "Timestamp=1 Jan 2026 at 00:00:00"; echo "TeamIdentifier=$team" ;;
+  esac
+} >&2
+exit 0

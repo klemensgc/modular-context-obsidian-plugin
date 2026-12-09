@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "command": "uninstall",
+  "dryRun": false,
+  "result": "uninstalled",
+  "exitCode": 0,
+  "expect": "a2659cf1c7db67f21626d9d17a57339b77d3bdcebd5eb41ae8599d655a1fd210",
+  "files": [
+    {
+      "target": "codex",
+      "path": "/HOME/.codex/hooks.json",
+      "status": "delete",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "cd4ba7b37d1cbc86f31722732946449099e280b66a54b9d2c665cd52e4f99c79",
+        "ours": 6,
+        "legacy": 0
+      },
+      "after": {
+        "exists": false,
+        "sha256": null,
+        "ours": 0
+      },
+      "changes": {
+        "added": [],
+        "removed": [
+          "SessionStart",
+          "UserPromptSubmit",
+          "Stop",
+          "SessionEnd",
+          "Interrupt",
+          "PermissionRequest"
+        ],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 0
+      },
+      "reformat": false
+    },
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "change",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "4d3735c4b3db82df9871686bb0be67ec7915bbc7bd96efb504b08045f07cec8c",
+        "ours": 13,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0
+      },
+      "changes": {
+        "added": [],
+        "removed": [
+          "Stop",
+          "PermissionRequest",
+          "SessionStart",
+          "UserPromptSubmit",
+          "StopFailure",
+          "SubagentStart",
+          "SubagentStop",
+          "PreCompact",
+          "PostCompact",
+          "SessionEnd",
+          "Notification",
+          "PostToolUse",
+          "PostToolUseFailure"
+        ],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "unchanged",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": null,
+  "claude": null,
+  "summary": "Hooks removed from: /HOME/.codex/hooks.json, /HOME/.claude/settings.json. The launcher stays. Restart running Claude Code sessions.",
+  "backups": [
+    "/HOME/.modular-context/dock/backups/hooks.json-bf197e4d-20261025T201500.123000Z.bak",
+    "/HOME/.modular-context/dock/backups/settings.json-37e546e2-20261025T201500.123001Z.bak"
+  ],
+  "warnings": [],
+  "restartSessions": true,
+  "codexTrustInvalidated": false
+}

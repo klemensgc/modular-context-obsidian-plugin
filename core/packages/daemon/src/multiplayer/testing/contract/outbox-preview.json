@@ -1,0 +1,38 @@
+{
+  "route": "POST /api/multiplayer/outbox/preview",
+  "sample": {
+    "ok": true,
+    "preview": {
+      "previewToken": "mpv_000000000000000000000000000000000000",
+      "exact": {
+        "to": "peer_0000000000000001",
+        "kind": "ask-person",
+        "quote": "When is the demo?",
+        "attachment": {
+          "filename": "notes.md",
+          "mediaType": "text/markdown",
+          "bytes": 5,
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "text": "notes"
+        }
+      },
+      "masked": {
+        "hits": 0,
+        "strong": 0
+      },
+      "blocked": "strong-secret",
+      "explanation": "The request contains what looks like a secret (a key, token or password). Remove it and preview again; nothing was sent.",
+      "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "confirm": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+  },
+  "nullable": [
+    "preview.previewToken",
+    "preview.exact.attachment",
+    "preview.confirm"
+  ],
+  "optional": [
+    "preview.blocked",
+    "preview.explanation"
+  ]
+}

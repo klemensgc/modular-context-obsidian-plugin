@@ -1,0 +1,37 @@
+{
+  "inter-tight.ttf": {
+    "license": "OFL-1.1",
+    "licenseText": "inter-tight-OFL.txt",
+    "licenseTextSha256": "50240ab035cf1b6b3307940235481d515c4b6de3ab1fa843dbe59e7892cb9d58",
+    "source": "InterTight-Variable.ttf from github.com/rsms/inter-tight",
+    "family": "Inter Tight",
+    "copyright": "Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)"
+  },
+  "inter-tight-OFL.txt": {
+    "license": "OFL-1.1",
+    "licenseText": "inter-tight-OFL.txt",
+    "licenseTextSha256": "50240ab035cf1b6b3307940235481d515c4b6de3ab1fa843dbe59e7892cb9d58",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/intertight/OFL.txt",
+    "copyright": "Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)",
+    "copied": "2026-10-25",
+    "note": "license text of inter-tight.ttf, verbatim; not embedded in the bundle; copied to Contents/Resources/ThirdParty/"
+  },
+  "flux/": {
+    "license": "MIT",
+    "licenseText": "flux/flux-MIT.txt",
+    "licenseTextSha256": "75522e2d48c863c42f306445b389a59f6b062ece528577ef5473ba12f38f59c3",
+    "copyright": "Copyright (c) 2021 Sander Melnikov",
+    "source": "https://flux.sandydoo.me published bundle (index.js + two .module.wasm), github.com/sandydoo/flux, MIT (c) Sander Melnikov",
+    "copied": "2026-10-18",
+    "files": {
+      "flux-index.js.txt": "index.js verbatim (served as /assets/flux/index.js)",
+      "799bf50fcc79ee899151.module.wasm": "WebGPU backend",
+      "1b1248bf99fb7be80a7d.module.wasm": "WebGL2 backend",
+      "flux-MIT.txt": "LICENSE from https://raw.githubusercontent.com/sandydoo/flux/main/LICENSE, verbatim, copied 2026-10-25; not embedded in the bundle; copied to Contents/Resources/ThirdParty/"
+    }
+  },
+  "flux/colors/copper.png": {
+    "license": "own",
+    "source": "copper gradient 256x256, made for this project (served as /assets/flux/colors/copper.png and /colors/copper.png)"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "route": "GET /api/multiplayer/peers",
+  "sample": {
+    "ok": true,
+    "peers": [
+      {
+        "peerId": "peer_0000000000000001",
+        "login": "owner@example.test",
+        "displayName": "Laptop",
+        "address": "https://laptop.example.ts.net:8443",
+        "state": "active",
+        "keyId": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "words": "gecko · bundle · 34",
+        "candidateKeyId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "candidateWords": "leaf · clay · 12",
+        "alwaysOpenQuestions": false,
+        "createdAt": 1800000000000,
+        "updatedAt": 1800000000000,
+        "version": "1.0.0-beta.5",
+        "role": "person",
+        "sameLogin": true,
+        "notice": "A new Mac claims to be yours.",
+        "pausedBy": "update",
+        "untrustedBy": "check"
+      }
+    ]
+  },
+  "nullable": [
+    "peers[].login",
+    "peers[].keyId",
+    "peers[].words",
+    "peers[].candidateKeyId",
+    "peers[].candidateWords",
+    "peers[].version",
+    "peers[].pausedBy",
+    "peers[].untrustedBy"
+  ],
+  "optional": [
+    "peers[].notice"
+  ]
+}

@@ -1,0 +1,232 @@
+{
+ "note": "Zmyślone wartości o poprawnym kształcie; nie pochodzą z żadnego konta.",
+ "positive": [
+  {
+   "kind": "anthropic-key",
+   "se⟪⟫cret": "sk⟪⟫-ant-api03-pTo-rrL4t0vVyMlONy32HeuXRX63ab0LKUYg_dwOb30Ti2sH",
+   "text": "export KEY_A=sk⟪⟫-ant-api03-pTo-rrL4t0vVyMlONy32HeuXRX63ab0LKUYg_dwOb30Ti2sH"
+  },
+  {
+   "kind": "anthropic-key",
+   "se⟪⟫cret": "sk⟪⟫-ant-api03-lFsZsQYZa8bBQIqASRaNzei2nsBjcgqSf9Mh6nAopZzrSy-f",
+   "text": "use sk⟪⟫-ant-api03-lFsZsQYZa8bBQIqASRaNzei2nsBjcgqSf9Mh6nAopZzrSy-f here"
+  },
+  {
+   "kind": "anthropic-key",
+   "se⟪⟫cret": "sk⟪⟫-ant-api03-Mkr3ksF7FPdzT3PzabAUt0y-l3TAQhprrfp6rIkNrcUrWYPV",
+   "text": "curl -H 'x-api-key: sk⟪⟫-ant-api03-Mkr3ksF7FPdzT3PzabAUt0y-l3TAQhprrfp6rIkNrcUrWYPV'"
+  },
+  {
+   "kind": "openai-key",
+   "se⟪⟫cret": "sk⟪⟫-proj-Hi_sh0zUeeI4WAmYGIHHxtsWNe7UG4W_OPl_QuT0",
+   "text": "client = OpenAI(sk⟪⟫-proj-Hi_sh0zUeeI4WAmYGIHHxtsWNe7UG4W_OPl_QuT0)"
+  },
+  {
+   "kind": "openai-key",
+   "se⟪⟫cret": "sk⟪⟫-ShuhsrRIxBIfdXsokWbblU77nZ4RCZZ7_CaYK5S9",
+   "text": "the key sk⟪⟫-ShuhsrRIxBIfdXsokWbblU77nZ4RCZZ7_CaYK5S9 leaked"
+  },
+  {
+   "kind": "openai-key",
+   "se⟪⟫cret": "sk⟪⟫-svcacct-t-ydq5TymojF6vBpS0u8h4MHO6zRU2xstM10wOJF",
+   "text": "OPENAI=sk⟪⟫-svcacct-t-ydq5TymojF6vBpS0u8h4MHO6zRU2xstM10wOJF"
+  },
+  {
+   "kind": "github-token",
+   "se⟪⟫cret": "gh⟪⟫p_PVdeDUm4LCPwenjHybnmTHkiwaC9xxOMp5Zd",
+   "text": "git clone https://x.test/gh⟪⟫p_PVdeDUm4LCPwenjHybnmTHkiwaC9xxOMp5Zd/repo"
+  },
+  {
+   "kind": "github-token",
+   "se⟪⟫cret": "gh⟪⟫o_8pdqgfrsRQDK0eUAG8xk8xsz8opIxWpe4cCp",
+   "text": "token gh⟪⟫o_8pdqgfrsRQDK0eUAG8xk8xsz8opIxWpe4cCp"
+  },
+  {
+   "kind": "github-token",
+   "se⟪⟫cret": "gi⟪⟫thub_pat_HJ9ZbD5bn8wwXNsDB0Z1oQJFkjoERQFLGR0Ge4DrqZAIMryoNdOvBQTXaaEC",
+   "text": "pat gi⟪⟫thub_pat_HJ9ZbD5bn8wwXNsDB0Z1oQJFkjoERQFLGR0Ge4DrqZAIMryoNdOvBQTXaaEC end"
+  },
+  {
+   "kind": "slack-token",
+   "se⟪⟫cret": "xo⟪⟫xb-80598102973-7SFWoebdohBi2u1WdIhTdxeZ",
+   "text": "slack xo⟪⟫xb-80598102973-7SFWoebdohBi2u1WdIhTdxeZ"
+  },
+  {
+   "kind": "slack-token",
+   "se⟪⟫cret": "xo⟪⟫xp-89434859991-ksScI0REIzKAuS3N7XNaMYsd",
+   "text": "xo⟪⟫xp-89434859991-ksScI0REIzKAuS3N7XNaMYsd"
+  },
+  {
+   "kind": "aws-key",
+   "se⟪⟫cret": "AK⟪⟫IA0XZ71L0DVJPB8S23",
+   "text": "aws id AK⟪⟫IA0XZ71L0DVJPB8S23 ok"
+  },
+  {
+   "kind": "aws-key",
+   "se⟪⟫cret": "AS⟪⟫IAQ0UB7FANNDNQU2TA",
+   "text": "AS⟪⟫IAQ0UB7FANNDNQU2TA"
+  },
+  {
+   "kind": "google-key",
+   "se⟪⟫cret": "AI⟪⟫za1BmBWVEIU_l4a4ExccTy6UmLofjBUU2OLkz",
+   "text": "maps key AI⟪⟫za1BmBWVEIU_l4a4ExccTy6UmLofjBUU2OLkz"
+  },
+  {
+   "kind": "google-key",
+   "se⟪⟫cret": "AI⟪⟫za1o1JzGqyIka4nN3S5q2vB4-wSKKMW5WtORo",
+   "text": "?key=AI⟪⟫za1o1JzGqyIka4nN3S5q2vB4-wSKKMW5WtORo&x=1"
+  },
+  {
+   "kind": "secret-key",
+   "se⟪⟫cret": "sk⟪⟫_live_kZbZQP6sUHpzesATe93yKpcd",
+   "text": "stripe sk⟪⟫_live_kZbZQP6sUHpzesATe93yKpcd"
+  },
+  {
+   "kind": "secret-key",
+   "se⟪⟫cret": "rk⟪⟫_test_975A7How2oWS7nrsMVr7mYa3",
+   "text": "rk⟪⟫_test_975A7How2oWS7nrsMVr7mYa3"
+  },
+  {
+   "kind": "jwt",
+   "se⟪⟫cret": "ey⟪⟫J5vhK_odfIr66QxvERlma.eyJFhcXNh7Ds2Go7xxUVYWb1H7P4vixi9.4XPFEIySuXqRvm8NoeOB_tya614uh4",
+   "text": "cookie: session=ey⟪⟫J5vhK_odfIr66QxvERlma.eyJFhcXNh7Ds2Go7xxUVYWb1H7P4vixi9.4XPFEIySuXqRvm8NoeOB_tya614uh4"
+  },
+  {
+   "kind": "jwt",
+   "se⟪⟫cret": "ey⟪⟫Jrw5AAefCiOHzR2HhZKZt.eyJBOeQgriLQlmfURSl4Km7ikGhC6ERD4.AUrDlxKs5HdlBlg1uIDV1Lkurpv4hC",
+   "text": "Authorization: ey⟪⟫Jrw5AAefCiOHzR2HhZKZt.eyJBOeQgriLQlmfURSl4Km7ikGhC6ERD4.AUrDlxKs5HdlBlg1uIDV1Lkurpv4hC"
+  },
+  {
+   "kind": "private-key",
+   "secret": "--⟪⟫---BEGIN RSA PRIVATE KEY-----\nhHAGdNtAAEFjat0eqPEtKSGx4QEBS3dMan0Z7YhRIadCp3Pi8YSuMkXoMp1MKCcS\n5w5UMJv70nOobuqBkxja5RSKCwHup4lYBHLKHgZVuRokLERfE2O0AC3oaP9w87k4\n-----END RSA PRIVATE KEY-----",
+   "text": "cat key.pem\n--⟪⟫---BEGIN RSA PRIVATE KEY-----\nhHAGdNtAAEFjat0eqPEtKSGx4QEBS3dMan0Z7YhRIadCp3Pi8YSuMkXoMp1MKCcS\n5w5UMJv70nOobuqBkxja5RSKCwHup4lYBHLKHgZVuRokLERfE2O0AC3oaP9w87k4\n-----END RSA PRIVATE KEY-----\n"
+  },
+  {
+   "kind": "private-key",
+   "secret": "--⟪⟫---BEGIN OPENSSH PRIVATE KEY-----\nuwwDfQlFjR6Jjms63TcXmk7xZLYnCvM87mEy6GhokXcfGCM8LmgpmdspDopbZ4nb\npDMWzdBlAi40eOT0phgZoukicE5VM6jMXwijUgzmwbkwQRGW4fOA5UB0nz4bHh4k\n-----END OPENSSH PRIVATE KEY-----",
+   "text": "--⟪⟫---BEGIN OPENSSH PRIVATE KEY-----\nuwwDfQlFjR6Jjms63TcXmk7xZLYnCvM87mEy6GhokXcfGCM8LmgpmdspDopbZ4nb\npDMWzdBlAi40eOT0phgZoukicE5VM6jMXwijUgzmwbkwQRGW4fOA5UB0nz4bHh4k\n-----END OPENSSH PRIVATE KEY-----"
+  },
+  {
+   "kind": "url-credentials",
+   "se⟪⟫cret": "deploy:rZL1cnpPGFOzX1",
+   "text": "git push https://deploy:rZL1cnpPGFOzX1@host.test/r.git"
+  },
+  {
+   "kind": "url-credentials",
+   "se⟪⟫cret": "user:C5bYAgFXEIk7tR",
+   "text": "postgres://user:C5bYAgFXEIk7tR@db.test:5432/x"
+  },
+  {
+   "kind": "url-credentials",
+   "se⟪⟫cret": "admin:pFh1RwqEdNONWm",
+   "text": "redis://admin:pFh1RwqEdNONWm@cache.test"
+  },
+  {
+   "kind": "bearer",
+   "se⟪⟫cret": "8S_85bSvci4gyXLHcuSu4Dmdz3jFZMcp",
+   "text": "-H 'Authorization: Be⟪⟫arer 8S_85bSvci4gyXLHcuSu4Dmdz3jFZMcp'"
+  },
+  {
+   "kind": "bearer",
+   "se⟪⟫cret": "9lXTeZ9yabLcK37Ej56S6zrUGR9OFhJU",
+   "text": "Basic 9lXTeZ9yabLcK37Ej56S6zrUGR9OFhJU"
+  },
+  {
+   "kind": "assignment",
+   "se⟪⟫cret": "4gyWBgP76uhFDEEHavHp",
+   "text": "\"password\": \"4gyWBgP76uhFDEEHavHp\""
+  },
+  {
+   "kind": "assignment",
+   "se⟪⟫cret": "Bl4xmAPZ6ruRUChlR5LQ",
+   "text": "ap⟪⟫i_key = 'Bl4xmAPZ6ruRUChlR5LQ'"
+  },
+  {
+   "kind": "assignment",
+   "se⟪⟫cret": "ecqGIjhoE4xTnAfO2An8",
+   "text": "client_secret: ecqGIjhoE4xTnAfO2An8"
+  },
+  {
+   "kind": "hex",
+   "se⟪⟫cret": "4691e4badf268b4c9c7370dea4d238ecd6c2000c",
+   "text": "signature 4691e4badf268b4c9c7370dea4d238ecd6c2000c done"
+  },
+  {
+   "kind": "hex",
+   "se⟪⟫cret": "28200bd3ec0c20a0a50f0720eda867690275136737a2d0df3d4c20ce8ed632ed",
+   "text": "digest 28200bd3ec0c20a0a50f0720eda867690275136737a2d0df3d4c20ce8ed632ed"
+  },
+  {
+   "kind": "base64",
+   "se⟪⟫cret": "SCZJhzzt78urUT6HhJcbSpGqUkZFnZjYGZRm7LJpd9VHzFL6LZ3tDzEG",
+   "text": "blob SCZJhzzt78urUT6HhJcbSpGqUkZFnZjYGZRm7LJpd9VHzFL6LZ3tDzEG end"
+  },
+  {
+   "kind": "base64",
+   "se⟪⟫cret": "PSJLfzeu7q1WeAtOwCrp0Ydkz2suXerBIrvmppfcV4wvwSwuzaPN3M9j",
+   "text": "value PSJLfzeu7q1WeAtOwCrp0Ydkz2suXerBIrvmppfcV4wvwSwuzaPN3M9j"
+  },
+  {
+   "kind": "assignment",
+   "se⟪⟫cret": "tskey⟪⟫-auth-uBoyW1ES6tWv-dQBTFbQPsyywGf9UcEqolVz49yrshZ",
+   "text": "tailscale up --authkey=tskey⟪⟫-auth-uBoyW1ES6tWv-dQBTFbQPsyywGf9UcEqolVz49yrshZ"
+  },
+  {
+   "kind": "base64",
+   "se⟪⟫cret": "tskey⟪⟫-api-ibmQipjZR1X3-xxsVABLRRrUIuldPX4QmhUxX9AvVoE",
+   "text": "key tskey⟪⟫-api-ibmQipjZR1X3-xxsVABLRRrUIuldPX4QmhUxX9AvVoE"
+  },
+  {
+   "kind": "npm-token",
+   "se⟪⟫cret": "npm⟪⟫_nYQNKvRi7V7VYpNyaGKIY1Mb2UGA5T82TxJt",
+   "text": "//registry.npmjs.org/:_authToken npm⟪⟫_nYQNKvRi7V7VYpNyaGKIY1Mb2UGA5T82TxJt"
+  },
+  {
+   "kind": "npm-token",
+   "se⟪⟫cret": "npm⟪⟫_aWTuIGPDI0uaWH2XIpH2TPvWCu3CkQiY3ckA",
+   "text": "npm npm⟪⟫_aWTuIGPDI0uaWH2XIpH2TPvWCu3CkQiY3ckA"
+  },
+  {
+   "kind": "assignment",
+   "secret": "c16EKI",
+   "text": "DB_PASSWORD=c16EKI"
+  },
+  {
+   "kind": "assignment",
+   "secret": "IIR7rC",
+   "text": "export SERVICE_TOKEN=IIR7rC"
+  },
+  {
+   "kind": "assignment",
+   "secret": "Kqn3vA",
+   "text": "line one\nMY_SECRET=Kqn3vA\nline three"
+  }
+ ],
+ "negative": [
+  "git checkout 4b9e1f3",
+  "commit 1a2b3c4d5e6f",
+  "see PR #331 and #332",
+  "session abcdef12-3456-4890-abcd-ef1234567890",
+  "open /Users/other/Desktop/project/src/remote/secret-mask.ts",
+  "https://example.test/docs/page?x=1",
+  "http://localhost:47960/r/",
+  "npm run test:daemon",
+  "max_tokens=4096",
+  "tokens: 1234",
+  "author: Jane Doe",
+  "The quick brown fox jumps over the lazy dog again and again",
+  "packages/daemon/src/remote/transcript-reader.test.ts",
+  "ThisIsAVeryLongCamelCaseIdentifierWithoutAnyDigitsAtAll",
+  "core/packages/daemon/src/core/dock-sessions.ts:167",
+  "password policy is documented",
+  "set a token in settings",
+  "2026-11-17T10:00:00.000Z",
+  "c:11112222-3333-4444-8555-666677778888",
+  "feat/telefon-glauka-1",
+  "Bearer",
+  "AKIA is a prefix",
+  "sk-short",
+  "export PATH=/usr/local/bin:$PATH",
+  "wc -l remote/*.ts && git status --short"
+ ]
+}

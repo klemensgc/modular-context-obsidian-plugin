@@ -1,0 +1,2725 @@
+{
+  "schema_version": 8,
+  "notice_version": 1,
+  "buckets": {
+    "duration": [
+      "lt_100ms",
+      "lt_1s",
+      "lt_5s",
+      "lt_30s",
+      "lt_2m",
+      "lt_10m",
+      "gte_10m"
+    ],
+    "count": [
+      "0",
+      "1",
+      "2_5",
+      "6_20",
+      "21_100",
+      "gt_100"
+    ]
+  },
+  "base_types": [
+    "enum",
+    "enum_set",
+    "bool",
+    "int",
+    "number",
+    "const",
+    "count_bucket",
+    "duration_bucket"
+  ],
+  "spaced_event_names": [
+    "survey shown",
+    "survey sent",
+    "survey dismissed"
+  ],
+  "types": {
+    "version": {
+      "kind": "pattern",
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?(-(alpha|beta|rc)\\.\\d+)?$",
+      "maxLength": 24,
+      "fields": [
+        "app_version",
+        "service_version",
+        "engine_version",
+        "cli_version",
+        "from_version",
+        "to_version",
+        "os_version",
+        "diagnostics.versions.*"
+      ]
+    },
+    "uuid": {
+      "kind": "pattern",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "maxLength": 36,
+      "fixed": true,
+      "fields": [
+        "distinct_id",
+        "$survey_id",
+        "$survey_submission_id"
+      ]
+    },
+    "short_sha": {
+      "kind": "pattern",
+      "pattern": "^[0-9a-f]{7,12}$",
+      "maxLength": 12,
+      "fixed": true,
+      "fields": [
+        "commit",
+        "diagnostics.versions.commit"
+      ]
+    },
+    "fingerprint": {
+      "kind": "pattern",
+      "pattern": "^[0-9a-f]{16}$",
+      "maxLength": 16,
+      "fixed": true,
+      "fields": [
+        "$exception_fingerprint",
+        "linked_fingerprints[]",
+        "diagnostics.errors[].fingerprint",
+        "diagnostics.fingerprint"
+      ]
+    },
+    "report_code": {
+      "kind": "pattern",
+      "pattern": "^MO-[2-9A-HJ-NP-Z]{6}$",
+      "maxLength": 9,
+      "fixed": true,
+      "fields": [
+        "feedback_code"
+      ]
+    },
+    "timestamp": {
+      "kind": "pattern",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$",
+      "maxLength": 24,
+      "fixed": true,
+      "fields": [
+        "timestamp",
+        "diagnostics.errors[].at",
+        "diagnostics.log[].at",
+        "diagnostics.agent_changes[].at"
+      ]
+    },
+    "error_class": {
+      "kind": "generated",
+      "list": "errorClasses",
+      "fallback": "other",
+      "fields": [
+        "error_class",
+        "reason_class",
+        "failure_class",
+        "exit_class",
+        "$exception_list[].type",
+        "diagnostics.errors[].error_class",
+        "diagnostics.service.last_update_class"
+      ]
+    },
+    "exception_value": {
+      "kind": "enum",
+      "values": [
+        "service_uncaught",
+        "service_rejection",
+        "route",
+        "store",
+        "log",
+        "judge",
+        "app_handled",
+        "app_crash",
+        "board_page",
+        "installer",
+        "updater"
+      ],
+      "fields": [
+        "$exception_list[].value",
+        "diagnostics.errors[].origin"
+      ]
+    },
+    "frame_function": {
+      "kind": "generated",
+      "list": "functionNames",
+      "pattern": "^[\\w$.<>\\[\\]]{1,80}$",
+      "fallback": "<fn>",
+      "fields": [
+        "$exception_list[].stacktrace.frames[].function"
+      ]
+    },
+    "frame_file": {
+      "kind": "enum",
+      "values": [
+        "dockd.cjs",
+        "board.js",
+        "board.html",
+        "moduleONE",
+        "other"
+      ],
+      "fields": [
+        "$exception_list[].stacktrace.frames[].filename"
+      ]
+    },
+    "route_id": {
+      "kind": "generated",
+      "list": "routes",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,79}$",
+      "maxLength": 80,
+      "fallback": "other",
+      "note": "Route of the local service as a constant from code, slashes turned into dots; anything else is other.",
+      "fields": [
+        "route_id"
+      ]
+    },
+    "log_line_name": {
+      "kind": "generated",
+      "list": "logLines",
+      "pattern": "^[a-z][\\w.-]{0,60}$",
+      "maxLength": 61,
+      "fallback": "other",
+      "note": "Name of a service log line written as a constant in code; never a field value.",
+      "fields": [
+        "log_line"
+      ]
+    },
+    "status_row_set": {
+      "kind": "pattern_set",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "maxItems": 40,
+      "values": [
+        "claude",
+        "device",
+        "hooks",
+        "obsidian",
+        "service",
+        "setup",
+        "terminal",
+        "voice",
+        "widget"
+      ],
+      "note": "Closed list: identifiers of the health rows in the app's status window.",
+      "fields": [
+        "failed_rows"
+      ]
+    },
+    "status_row_id": {
+      "kind": "pattern",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$",
+      "maxLength": 32,
+      "fields": [
+        "diagnostics.status[].id"
+      ]
+    },
+    "user_text": {
+      "kind": "text",
+      "maxLength": 4000,
+      "fields": [
+        "message"
+      ]
+    },
+    "log_line_filtered": {
+      "kind": "struct",
+      "fields": [
+        "diagnostics.log[]"
+      ]
+    }
+  },
+  "structs": {
+    "exception_list": {
+      "maxItems": 5,
+      "item": {
+        "type": {
+          "type": "error_class"
+        },
+        "value": {
+          "type": "exception_value"
+        },
+        "mechanism": {
+          "handled": {
+            "type": "bool"
+          },
+          "synthetic": {
+            "type": "bool"
+          }
+        },
+        "stacktrace": {
+          "type": {
+            "type": "enum",
+            "values": [
+              "raw"
+            ]
+          },
+          "frames": {
+            "maxItems": 30,
+            "item": {
+              "platform": {
+                "type": "enum",
+                "values": [
+                  "custom"
+                ]
+              },
+              "lang": {
+                "type": "enum",
+                "values": [
+                  "javascript",
+                  "swift",
+                  "shell"
+                ]
+              },
+              "function": {
+                "type": "frame_function"
+              },
+              "filename": {
+                "type": "frame_file"
+              },
+              "lineno": {
+                "type": "int",
+                "min": 0,
+                "max": 1000000
+              },
+              "colno": {
+                "type": "int",
+                "min": 0,
+                "max": 100000
+              },
+              "in_app": {
+                "type": "bool"
+              },
+              "resolved": {
+                "type": "bool"
+              }
+            }
+          }
+        }
+      }
+    },
+    "fingerprint_list": {
+      "maxItems": 20,
+      "item": {
+        "type": "fingerprint"
+      }
+    },
+    "diagnostics": {
+      "maxBytes": 65536,
+      "fields": {
+        "versions": {
+          "app_version": {
+            "type": "version"
+          },
+          "build": {
+            "type": "int",
+            "min": 0,
+            "max": 999999
+          },
+          "service_version": {
+            "type": "version"
+          },
+          "commit": {
+            "type": "short_sha"
+          },
+          "claude_cli_version": {
+            "type": "version"
+          },
+          "codex_cli_version": {
+            "type": "version"
+          },
+          "os_version": {
+            "type": "version"
+          },
+          "arch": {
+            "type": "enum",
+            "values": [
+              "arm64",
+              "x86_64"
+            ]
+          },
+          "channel": {
+            "type": "enum",
+            "values": [
+              "stable",
+              "candidate",
+              "dev",
+              "other"
+            ]
+          }
+        },
+        "service": {
+          "running": {
+            "type": "bool"
+          },
+          "uptime": {
+            "type": "duration_bucket"
+          },
+          "restarts_24h": {
+            "type": "int",
+            "min": 0,
+            "max": 50
+          },
+          "last_update_class": {
+            "type": "error_class"
+          }
+        },
+        "status": {
+          "maxItems": 40,
+          "item": {
+            "id": {
+              "type": "status_row_id"
+            },
+            "level": {
+              "type": "enum",
+              "values": [
+                "ok",
+                "warn",
+                "fail"
+              ]
+            }
+          }
+        },
+        "features": {
+          "type": "enum_set",
+          "values": [
+            "remote",
+            "multiplayer",
+            "voice",
+            "routines",
+            "secrets",
+            "supervisor",
+            "nudge",
+            "advisors",
+            "plugin",
+            "phone_push"
+          ]
+        },
+        "errors": {
+          "maxItems": 20,
+          "item": {
+            "fingerprint": {
+              "type": "fingerprint"
+            },
+            "error_class": {
+              "type": "error_class"
+            },
+            "origin": {
+              "type": "exception_value"
+            },
+            "version": {
+              "type": "version"
+            },
+            "at": {
+              "type": "timestamp"
+            }
+          }
+        },
+        "fingerprint": {
+          "type": "fingerprint"
+        },
+        "log": {
+          "maxItems": 200,
+          "item": {
+            "type": "log_line_filtered"
+          }
+        },
+        "agent_changes": {
+          "maxItems": 20,
+          "item": {
+            "key": {
+              "type": "enum",
+              "values": [
+                "about.report",
+                "agents.hooks",
+                "agents.may-change",
+                "agents.past-prompts",
+                "agents.setup",
+                "agents.terminal-app",
+                "device.connected",
+                "device.disconnect",
+                "device.driver",
+                "device.input-monitoring",
+                "general.keyboard-hints",
+                "general.language",
+                "general.mode",
+                "general.open-at-login",
+                "general.restart",
+                "glauka.comments",
+                "glauka.drum",
+                "glauka.hide-from-sharing",
+                "glauka.look-shortcut",
+                "glauka.never-send-images",
+                "glauka.show-shortcut",
+                "glauka.write-shortcut",
+                "list.clear-finished",
+                "list.show-hidden",
+                "mac.claude-app",
+                "mac.claude-code",
+                "mac.codex",
+                "mac.codex-app",
+                "mac.cursor",
+                "mac.ghostty",
+                "mac.iterm",
+                "mac.obsidian",
+                "mac.obsidian-plugin",
+                "mac.sessions.claude-app",
+                "mac.sessions.codex-app",
+                "mac.sessions.obsidian",
+                "mac.sessions.other",
+                "mac.sessions.terminal",
+                "mac.terminal",
+                "mac.terminal-control",
+                "mac.vscode",
+                "mac.warp",
+                "models.calls-today",
+                "models.conversation-effort",
+                "models.conversation-model",
+                "models.reading-effort",
+                "models.reading-model",
+                "multiplayer.accept-requests",
+                "multiplayer.confirm",
+                "multiplayer.invite",
+                "multiplayer.invite-link",
+                "multiplayer.join",
+                "multiplayer.listening",
+                "multiplayer.on",
+                "multiplayer.own-control",
+                "multiplayer.pair",
+                "multiplayer.reach",
+                "multiplayer.reset",
+                "multiplayer.tailscale",
+                "notch.banners",
+                "notch.dots",
+                "notch.interrupt-after",
+                "notch.layout",
+                "notch.sound",
+                "notch.unpin-all",
+                "notch.welcome-back",
+                "notch.widget",
+                "other",
+                "owner.name",
+                "plugins.codex",
+                "plugins.dictation",
+                "plugins.gallery",
+                "plugins.glauka",
+                "plugins.multiplayer",
+                "plugins.obsidian",
+                "plugins.other-macs",
+                "plugins.phone",
+                "plugins.secrets",
+                "plugins.voice",
+                "plus.add-context",
+                "plus.add-folder",
+                "remote.access",
+                "remote.address",
+                "remote.approve-device",
+                "remote.password",
+                "remote.private-network-only",
+                "remote.push",
+                "remote.reset",
+                "remote.status",
+                "remote.unlock",
+                "reports",
+                "reports.install-id",
+                "reports.reset-id",
+                "session.hidden",
+                "session.pinned",
+                "session.place",
+                "show.about",
+                "show.add-folder",
+                "show.agents",
+                "show.connect",
+                "show.general",
+                "show.glauka",
+                "show.installed",
+                "show.multiplayer",
+                "show.notch",
+                "show.past-prompts",
+                "show.phone",
+                "show.plugins",
+                "show.report",
+                "show.sources",
+                "show.superagent",
+                "show.tailscale",
+                "show.this-mac",
+                "show.voice",
+                "sources.calendar",
+                "sources.files",
+                "sources.gmail",
+                "sources.whatsapp",
+                "superagent.chronicle",
+                "superagent.chronicle-folder",
+                "superagent.mode",
+                "update.background",
+                "update.check",
+                "update.install",
+                "update.previous",
+                "voice.journal",
+                "voice.keep-listening",
+                "voice.key",
+                "voice.key-superagent",
+                "voice.read-aloud",
+                "voice.remarks",
+                "voice.speech-model",
+                "voice.test",
+                "voice.voice"
+              ]
+            },
+            "result": {
+              "type": "enum",
+              "values": [
+                "applied",
+                "declined",
+                "timeout",
+                "busy",
+                "no-notch",
+                "failed"
+              ]
+            },
+            "cause": {
+              "type": "enum",
+              "values": [
+                "none",
+                "not-confirmed",
+                "apply-error",
+                "keychain-waiting",
+                "keychain-denied",
+                "service-refused",
+                "plugin-off",
+                "not-available",
+                "no-reading",
+                "deadline",
+                "other"
+              ]
+            },
+            "at": {
+              "type": "timestamp"
+            }
+          }
+        },
+        "app_state": {
+          "agents_switch": {
+            "type": "bool"
+          },
+          "terminal_control": {
+            "type": "enum",
+            "values": [
+              "allowed",
+              "not-allowed",
+              "not-asked",
+              "unknown"
+            ]
+          },
+          "tailscale": {
+            "type": "enum",
+            "values": [
+              "not-installed",
+              "installed",
+              "needs-sign-in",
+              "connected",
+              "unknown"
+            ]
+          },
+          "multiplayer": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off",
+              "unknown"
+            ]
+          },
+          "listening": {
+            "type": "enum",
+            "values": [
+              "listening",
+              "no-address",
+              "off",
+              "unknown"
+            ]
+          }
+        },
+        "multiplayer": {
+          "gate": {
+            "type": "enum",
+            "values": [
+              "off",
+              "listening",
+              "port-busy",
+              "no-port",
+              "no-address",
+              "unknown"
+            ]
+          },
+          "own_macs": {
+            "type": "int",
+            "min": 0,
+            "max": 50
+          },
+          "people": {
+            "type": "int",
+            "min": 0,
+            "max": 50
+          },
+          "waiting": {
+            "type": "int",
+            "min": 0,
+            "max": 50
+          },
+          "paused": {
+            "type": "int",
+            "min": 0,
+            "max": 50
+          }
+        },
+        "update": {
+          "source": {
+            "type": "enum",
+            "values": [
+              "sparkle",
+              "source-build",
+              "none"
+            ]
+          },
+          "last_check": {
+            "type": "enum",
+            "values": [
+              "ok",
+              "up-to-date",
+              "error",
+              "never"
+            ]
+          },
+          "error_class": {
+            "type": "enum",
+            "values": [
+              "feed-not-found",
+              "network",
+              "signature",
+              "install",
+              "other"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "common": {
+    "schema_version": {
+      "type": "int",
+      "min": 1,
+      "max": 9999
+    },
+    "app_version": {
+      "type": "version"
+    },
+    "build": {
+      "type": "int",
+      "min": 0,
+      "max": 999999
+    },
+    "service_version": {
+      "type": "version"
+    },
+    "commit": {
+      "type": "short_sha"
+    },
+    "channel": {
+      "type": "enum",
+      "values": [
+        "stable",
+        "candidate",
+        "dev",
+        "other"
+      ]
+    },
+    "os_version": {
+      "type": "version"
+    },
+    "arch": {
+      "type": "enum",
+      "values": [
+        "arm64",
+        "x86_64"
+      ]
+    },
+    "component": {
+      "type": "enum",
+      "values": [
+        "app",
+        "service",
+        "board",
+        "installer",
+        "updater",
+        "site"
+      ]
+    },
+    "sample_rate": {
+      "type": "number",
+      "min": 0,
+      "max": 1
+    },
+    "$process_person_profile": {
+      "type": "const",
+      "value": false
+    },
+    "$geoip_disable": {
+      "type": "const",
+      "value": true
+    }
+  },
+  "events": [
+    {
+      "name": "install_started",
+      "class": "A",
+      "senders": [
+        "installer"
+      ],
+      "description": "The installer started a run.",
+      "properties": {
+        "phase": {
+          "type": "enum",
+          "values": [
+            "bootstrap",
+            "app"
+          ]
+        },
+        "engine_version": {
+          "type": "version"
+        },
+        "resumed": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "install_step_finished",
+      "class": "A",
+      "senders": [
+        "installer"
+      ],
+      "description": "One installer step finished.",
+      "properties": {
+        "step": {
+          "type": "enum",
+          "values": [
+            "mac",
+            "clt",
+            "brew",
+            "brew-path",
+            "packages",
+            "claude",
+            "claude-login",
+            "gh-login",
+            "repo",
+            "app",
+            "daemon",
+            "hooks",
+            "obsidian",
+            "vault",
+            "plugin",
+            "plugin-on",
+            "claude-perms",
+            "fda",
+            "gmail",
+            "calendar"
+          ]
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed",
+            "skipped",
+            "already"
+          ]
+        },
+        "duration": {
+          "type": "duration_bucket"
+        },
+        "exit_class": {
+          "type": "error_class"
+        },
+        "attempt": {
+          "type": "int",
+          "min": 1,
+          "max": 9
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "install_finished",
+      "class": "A",
+      "senders": [
+        "installer"
+      ],
+      "description": "The installer run ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed",
+            "aborted"
+          ]
+        },
+        "last_step": {
+          "type": "enum",
+          "values": [
+            "mac",
+            "clt",
+            "brew",
+            "brew-path",
+            "packages",
+            "claude",
+            "claude-login",
+            "gh-login",
+            "repo",
+            "app",
+            "daemon",
+            "hooks",
+            "obsidian",
+            "vault",
+            "plugin",
+            "plugin-on",
+            "claude-perms",
+            "fda",
+            "gmail",
+            "calendar"
+          ]
+        },
+        "steps_ok": {
+          "type": "int",
+          "min": 0,
+          "max": 20
+        },
+        "steps_failed": {
+          "type": "int",
+          "min": 0,
+          "max": 20
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "install_consents_recorded",
+      "class": "A",
+      "senders": [
+        "installer",
+        "app"
+      ],
+      "description": "Which installer consents were given (yes or no only, no folder scopes).",
+      "properties": {
+        "t_admin": {
+          "type": "bool"
+        },
+        "t_app": {
+          "type": "bool"
+        },
+        "t_claude": {
+          "type": "bool"
+        },
+        "t_obsidian": {
+          "type": "bool"
+        },
+        "t_tools": {
+          "type": "bool"
+        },
+        "d_calendar": {
+          "type": "bool"
+        },
+        "d_files": {
+          "type": "bool"
+        },
+        "d_gmail": {
+          "type": "bool"
+        },
+        "d_imessage": {
+          "type": "bool"
+        },
+        "d_notes": {
+          "type": "bool"
+        },
+        "d_slack": {
+          "type": "bool"
+        },
+        "d_telegram": {
+          "type": "bool"
+        },
+        "d_whatsapp": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "update_checked",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "The app checked for an update.",
+      "properties": {
+        "state": {
+          "type": "enum",
+          "values": [
+            "up_to_date",
+            "available",
+            "offline",
+            "busy",
+            "failed",
+            "dev_build"
+          ]
+        },
+        "background": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "update_started",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "An update started.",
+      "properties": {
+        "from_version": {
+          "type": "version"
+        },
+        "to_version": {
+          "type": "version"
+        },
+        "background": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "update_finished",
+      "class": "A",
+      "senders": [
+        "updater"
+      ],
+      "description": "An update ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed",
+            "rolled_back"
+          ]
+        },
+        "failure_class": {
+          "type": "enum",
+          "values": [
+            "anulowano",
+            "aplikacja",
+            "brak-gotowej",
+            "brak-kopii",
+            "budowa",
+            "buildinfo",
+            "miejsce",
+            "narzedzia",
+            "nie-zamknieta",
+            "obca",
+            "podmiana",
+            "podpis",
+            "potwierdzenie",
+            "przygotowanie",
+            "repo",
+            "sdk",
+            "start",
+            "weryfikacja",
+            "zawieszona",
+            "other"
+          ]
+        },
+        "from_version": {
+          "type": "version"
+        },
+        "to_version": {
+          "type": "version"
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "app_launched",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "The app started.",
+      "properties": {
+        "first_launch": {
+          "type": "bool"
+        },
+        "after_update": {
+          "type": "bool"
+        },
+        "after_crash": {
+          "type": "bool"
+        },
+        "launch_time": {
+          "type": "duration_bucket"
+        },
+        "has_notch": {
+          "type": "bool"
+        },
+        "displays": {
+          "type": "int",
+          "min": 1,
+          "max": 6
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "service_started",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The background service started.",
+      "properties": {
+        "supervised": {
+          "type": "bool"
+        },
+        "after_crash": {
+          "type": "bool"
+        },
+        "restarts_24h": {
+          "type": "int",
+          "min": 0,
+          "max": 50
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "service_stopped",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The background service stopped.",
+      "properties": {
+        "reason": {
+          "type": "enum",
+          "values": [
+            "stop",
+            "timeout",
+            "signal"
+          ]
+        },
+        "uptime": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "heartbeat_daily",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Once a day: counts of frequent things, as ranges.",
+      "properties": {
+        "sessions_claude": {
+          "type": "count_bucket"
+        },
+        "sessions_codex": {
+          "type": "count_bucket"
+        },
+        "questions_answered": {
+          "type": "count_bucket"
+        },
+        "glauka_messages": {
+          "type": "count_bucket"
+        },
+        "judge_runs": {
+          "type": "count_bucket"
+        },
+        "judge_failures": {
+          "type": "count_bucket"
+        },
+        "features_on": {
+          "type": "enum_set",
+          "values": [
+            "remote",
+            "multiplayer",
+            "voice",
+            "routines",
+            "secrets",
+            "supervisor",
+            "nudge",
+            "advisors",
+            "plugin",
+            "phone_push"
+          ]
+        },
+        "peers": {
+          "type": "int",
+          "min": 0,
+          "max": 20
+        },
+        "passkeys": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "swallowed_errors": {
+          "type": "count_bucket"
+        },
+        "errors_suppressed": {
+          "type": "count_bucket"
+        },
+        "events_dropped": {
+          "type": "count_bucket"
+        },
+        "schema_rejected": {
+          "type": "count_bucket"
+        },
+        "error_class_other": {
+          "type": "count_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "health_check_finished",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "A health check finished.",
+      "properties": {
+        "deep": {
+          "type": "bool"
+        },
+        "ok": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "warn": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "fail": {
+          "type": "int",
+          "min": 0,
+          "max": 40
+        },
+        "failed_rows": {
+          "type": "status_row_set"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "feature_toggled",
+      "class": "A",
+      "senders": [
+        "app",
+        "service"
+      ],
+      "description": "A feature was turned on or off.",
+      "properties": {
+        "feature": {
+          "type": "enum",
+          "values": [
+            "remote",
+            "multiplayer",
+            "voice",
+            "routines",
+            "secrets",
+            "supervisor",
+            "nudge",
+            "advisors",
+            "plugin",
+            "phone_push",
+            "beta_channel",
+            "look_images",
+            "cloud_speech"
+          ]
+        },
+        "on": {
+          "type": "bool"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "settings",
+            "setup",
+            "card",
+            "phone"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "settings_section_opened",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "A settings section was opened.",
+      "properties": {
+        "section": {
+          "type": "enum",
+          "values": [
+            "general",
+            "glauka",
+            "customize",
+            "notifications",
+            "voice",
+            "superagent",
+            "claude",
+            "remote",
+            "multiplayer",
+            "module",
+            "about"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "board_opened",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The board was opened.",
+      "properties": {
+        "surface": {
+          "type": "enum",
+          "values": [
+            "module",
+            "window",
+            "phone"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "onboarding_step_completed",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "An onboarding step was completed.",
+      "properties": {
+        "step": {
+          "type": "enum",
+          "values": [
+            "welcome",
+            "permissions",
+            "microphone",
+            "hooks",
+            "sources",
+            "card",
+            "notify",
+            "focus",
+            "glauka",
+            "finish"
+          ]
+        },
+        "action": {
+          "type": "enum",
+          "values": [
+            "next",
+            "skip",
+            "back",
+            "done"
+          ]
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "onboarding_finished",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "Onboarding ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "done",
+            "abandoned"
+          ]
+        },
+        "steps_skipped": {
+          "type": "int",
+          "min": 0,
+          "max": 20
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "learn_run_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A learn run ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "prompts": {
+          "type": "count_bucket"
+        },
+        "projects": {
+          "type": "count_bucket"
+        },
+        "calls_used": {
+          "type": "int",
+          "min": 0,
+          "max": 200
+        },
+        "calls_planned": {
+          "type": "int",
+          "min": 0,
+          "max": 200
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "hooks_checked",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Agent hooks were checked.",
+      "properties": {
+        "provider": {
+          "type": "enum",
+          "values": [
+            "claude",
+            "codex"
+          ]
+        },
+        "verdict": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "missing",
+            "stale",
+            "skipped"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "hooks_installed",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Agent hooks were installed or undone.",
+      "properties": {
+        "provider": {
+          "type": "enum",
+          "values": [
+            "claude",
+            "codex"
+          ]
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed",
+            "undone"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "claude_auth_checked",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Claude Code login was checked.",
+      "properties": {
+        "logged_in": {
+          "type": "bool"
+        },
+        "cli_version": {
+          "type": "version"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "agent_started",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "An agent was started.",
+      "properties": {
+        "provider": {
+          "type": "enum",
+          "values": [
+            "claude",
+            "codex"
+          ]
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "widget",
+            "glauka",
+            "phone",
+            "gallery",
+            "plugin"
+          ]
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "agent_question_answered",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "An agent question was answered.",
+      "properties": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "permission",
+            "input",
+            "decision"
+          ]
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "widget",
+            "board",
+            "phone",
+            "voice",
+            "plugin"
+          ]
+        },
+        "answer_time": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "glauka_message_sent",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "A message to Glauka was sent (no content).",
+      "properties": {
+        "input": {
+          "type": "enum",
+          "values": [
+            "text",
+            "voice"
+          ]
+        },
+        "drafts_open": {
+          "type": "int",
+          "min": 1,
+          "max": 2
+        },
+        "with_look": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "glauka_plan_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Glauka finished planning.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "error"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        },
+        "deliveries": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "actions": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "spawn": {
+          "type": "bool"
+        },
+        "latency": {
+          "type": "duration_bucket"
+        },
+        "engine": {
+          "type": "enum",
+          "values": [
+            "claude",
+            "codex"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "glauka_send_finished",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "Glauka deliveries were sent.",
+      "properties": {
+        "ok": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "failed": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "undone": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "look_used",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Look was used.",
+      "properties": {
+        "mode": {
+          "type": "enum",
+          "values": [
+            "image",
+            "text"
+          ]
+        },
+        "masked_hits": {
+          "type": "count_bucket"
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "advisor_asked",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "An advisor was asked.",
+      "properties": {
+        "advisor_kind": {
+          "type": "enum",
+          "values": [
+            "builtin",
+            "custom"
+          ]
+        },
+        "files": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        },
+        "size": {
+          "type": "count_bucket"
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "gallery_agent_enabled",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "A gallery agent was turned on or off.",
+      "properties": {
+        "agent_kind": {
+          "type": "enum",
+          "values": [
+            "builtin",
+            "custom"
+          ]
+        },
+        "on": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "voice_used",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "Voice input was used.",
+      "properties": {
+        "engine": {
+          "type": "enum",
+          "values": [
+            "local",
+            "cloud"
+          ]
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "error",
+            "limit"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "routine_detection_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Routine detection ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed"
+          ]
+        },
+        "detected": {
+          "type": "int",
+          "min": 0,
+          "max": 20
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "routine_run_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A routine run ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "secret_grant_decided",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A secret access request was decided.",
+      "properties": {
+        "decision": {
+          "type": "enum",
+          "values": [
+            "granted",
+            "refused"
+          ]
+        },
+        "window": {
+          "type": "enum",
+          "values": [
+            "lt_1h",
+            "lt_1d",
+            "lt_7d",
+            "gte_7d"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "phone_login_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A phone login ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "failed"
+          ]
+        },
+        "method": {
+          "type": "enum",
+          "values": [
+            "passkey",
+            "code"
+          ]
+        },
+        "reason_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "phone_passkey_changed",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A phone passkey was added or removed.",
+      "properties": {
+        "action": {
+          "type": "enum",
+          "values": [
+            "added",
+            "refused",
+            "removed"
+          ]
+        },
+        "count": {
+          "type": "int",
+          "min": 0,
+          "max": 9
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "phone_action_sent",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "An action was sent from the phone.",
+      "properties": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "answer",
+            "prompt",
+            "start_agent",
+            "brief"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "multiplayer_pair_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "Multiplayer pairing ended.",
+      "properties": {
+        "result": {
+          "type": "enum",
+          "values": [
+            "ok",
+            "refused",
+            "expired",
+            "failed"
+          ]
+        },
+        "own_mac": {
+          "type": "bool"
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "multiplayer_request_sent",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A Multiplayer request was sent (no content).",
+      "properties": {
+        "target": {
+          "type": "enum",
+          "values": [
+            "own_mac",
+            "person",
+            "person_agent"
+          ]
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "delivered",
+            "refused",
+            "expired",
+            "failed"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        },
+        "duration": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "multiplayer_request_decided",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "A Multiplayer request was decided.",
+      "properties": {
+        "decision": {
+          "type": "enum",
+          "values": [
+            "accept",
+            "decline",
+            "defer"
+          ]
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "card",
+            "settings"
+          ]
+        },
+        "wait": {
+          "type": "duration_bucket"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "$exception",
+      "class": "A",
+      "senders": [
+        "service",
+        "app"
+      ],
+      "description": "An error: class, origin, error code and modularOS function names only.",
+      "properties": {
+        "$exception_list": {
+          "type": "exception_list"
+        },
+        "$exception_fingerprint": {
+          "type": "fingerprint"
+        },
+        "origin": {
+          "type": "enum",
+          "values": [
+            "service_uncaught",
+            "service_rejection",
+            "route",
+            "store",
+            "log",
+            "judge",
+            "app_handled",
+            "app_crash",
+            "board_page",
+            "installer",
+            "updater"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        },
+        "route_id": {
+          "type": "route_id"
+        },
+        "log_line": {
+          "type": "log_line_name"
+        },
+        "status": {
+          "type": "int",
+          "min": 100,
+          "max": 599
+        },
+        "handled": {
+          "type": "bool"
+        },
+        "site": {
+          "type": "enum",
+          "values": [
+            "supervisor_crash_loop",
+            "supervisor_start",
+            "display_send",
+            "update_prepare",
+            "board_load",
+            "board_window_load",
+            "app_location",
+            "status_probe",
+            "keychain",
+            "voice",
+            "glauka_plan"
+          ]
+        },
+        "error_code": {
+          "type": "int",
+          "min": -2147483648,
+          "max": 2147483647
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "error_line_shown",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "The quiet error line was shown.",
+      "properties": {
+        "surface": {
+          "type": "enum",
+          "values": [
+            "widget",
+            "glauka",
+            "settings",
+            "update",
+            "setup",
+            "crash"
+          ]
+        },
+        "error_class": {
+          "type": "error_class"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "agent_op_finished",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The modularos command asked to read, change or show something in modularOS. Only the key from the fixed list, the result and the reason; never the value.",
+      "properties": {
+        "op": {
+          "type": "enum",
+          "values": [
+            "about.report",
+            "agents.hooks",
+            "agents.may-change",
+            "agents.past-prompts",
+            "agents.setup",
+            "agents.terminal-app",
+            "device.connected",
+            "device.disconnect",
+            "device.driver",
+            "device.input-monitoring",
+            "general.keyboard-hints",
+            "general.language",
+            "general.mode",
+            "general.open-at-login",
+            "general.restart",
+            "glauka.comments",
+            "glauka.drum",
+            "glauka.hide-from-sharing",
+            "glauka.look-shortcut",
+            "glauka.never-send-images",
+            "glauka.show-shortcut",
+            "glauka.write-shortcut",
+            "list.clear-finished",
+            "list.show-hidden",
+            "mac.claude-app",
+            "mac.claude-code",
+            "mac.codex",
+            "mac.codex-app",
+            "mac.cursor",
+            "mac.ghostty",
+            "mac.iterm",
+            "mac.obsidian",
+            "mac.obsidian-plugin",
+            "mac.sessions.claude-app",
+            "mac.sessions.codex-app",
+            "mac.sessions.obsidian",
+            "mac.sessions.other",
+            "mac.sessions.terminal",
+            "mac.terminal",
+            "mac.terminal-control",
+            "mac.vscode",
+            "mac.warp",
+            "models.calls-today",
+            "models.conversation-effort",
+            "models.conversation-model",
+            "models.reading-effort",
+            "models.reading-model",
+            "multiplayer.accept-requests",
+            "multiplayer.confirm",
+            "multiplayer.invite",
+            "multiplayer.invite-link",
+            "multiplayer.join",
+            "multiplayer.listening",
+            "multiplayer.on",
+            "multiplayer.own-control",
+            "multiplayer.pair",
+            "multiplayer.reach",
+            "multiplayer.reset",
+            "multiplayer.tailscale",
+            "notch.banners",
+            "notch.dots",
+            "notch.interrupt-after",
+            "notch.layout",
+            "notch.sound",
+            "notch.unpin-all",
+            "notch.welcome-back",
+            "notch.widget",
+            "other",
+            "owner.name",
+            "plugins.codex",
+            "plugins.dictation",
+            "plugins.gallery",
+            "plugins.glauka",
+            "plugins.multiplayer",
+            "plugins.obsidian",
+            "plugins.other-macs",
+            "plugins.phone",
+            "plugins.secrets",
+            "plugins.voice",
+            "plus.add-context",
+            "plus.add-folder",
+            "remote.access",
+            "remote.address",
+            "remote.approve-device",
+            "remote.password",
+            "remote.private-network-only",
+            "remote.push",
+            "remote.reset",
+            "remote.status",
+            "remote.unlock",
+            "reports",
+            "reports.install-id",
+            "reports.reset-id",
+            "session.hidden",
+            "session.pinned",
+            "session.place",
+            "show.about",
+            "show.add-folder",
+            "show.agents",
+            "show.connect",
+            "show.general",
+            "show.glauka",
+            "show.installed",
+            "show.multiplayer",
+            "show.notch",
+            "show.past-prompts",
+            "show.phone",
+            "show.plugins",
+            "show.report",
+            "show.sources",
+            "show.superagent",
+            "show.tailscale",
+            "show.this-mac",
+            "show.voice",
+            "sources.calendar",
+            "sources.files",
+            "sources.gmail",
+            "sources.whatsapp",
+            "superagent.chronicle",
+            "superagent.chronicle-folder",
+            "superagent.mode",
+            "update.background",
+            "update.check",
+            "update.install",
+            "update.previous",
+            "voice.journal",
+            "voice.keep-listening",
+            "voice.key",
+            "voice.key-superagent",
+            "voice.read-aloud",
+            "voice.remarks",
+            "voice.speech-model",
+            "voice.test",
+            "voice.voice"
+          ]
+        },
+        "result": {
+          "type": "enum",
+          "values": [
+            "applied",
+            "declined",
+            "timeout",
+            "busy",
+            "no-notch",
+            "failed",
+            "refused",
+            "shown"
+          ]
+        },
+        "reason": {
+          "type": "enum",
+          "values": [
+            "none",
+            "remote",
+            "unknown-caller",
+            "use-command",
+            "service-spawned",
+            "foreign-turn",
+            "switch-off",
+            "agent-value",
+            "bad-key",
+            "bad-value",
+            "one-exposes",
+            "cooling-down",
+            "busy",
+            "no-notch",
+            "no-app",
+            "old-app",
+            "no-session",
+            "pin-limit",
+            "queue-full",
+            "not-local",
+            "no-screen",
+            "apply-failed",
+            "timeout",
+            "error"
+          ]
+        },
+        "caller": {
+          "type": "enum",
+          "values": [
+            "guide",
+            "claude",
+            "codex",
+            "other"
+          ]
+        },
+        "guide_mode": {
+          "type": "enum",
+          "values": [
+            "setup",
+            "menu",
+            "none"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 6,
+      "deprecated": false
+    },
+    {
+      "name": "guide_step_marked",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The modularOS guide reached a step of setup or of a talk opened from the menu. Only the step from the fixed list.",
+      "properties": {
+        "step": {
+          "type": "enum",
+          "values": [
+            "first-setup-started",
+            "scan-asked",
+            "scan-yes",
+            "scan-no",
+            "context-on",
+            "where-found",
+            "multiplayer-asked",
+            "multiplayer-yes",
+            "multiplayer-no",
+            "invite-made",
+            "setup-done",
+            "report-offered",
+            "report-sent",
+            "report-declined",
+            "menu-started",
+            "menu-setup",
+            "menu-setting",
+            "menu-people",
+            "menu-report",
+            "check-ok",
+            "check-fixed",
+            "check-failed",
+            "options-shown",
+            "path-superagent",
+            "path-multiplayer"
+          ]
+        },
+        "caller": {
+          "type": "enum",
+          "values": [
+            "guide",
+            "claude",
+            "codex",
+            "other"
+          ]
+        },
+        "guide_mode": {
+          "type": "enum",
+          "values": [
+            "setup",
+            "menu",
+            "none"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 6,
+      "deprecated": false
+    },
+    {
+      "name": "feedback_opened",
+      "class": "A",
+      "senders": [
+        "app"
+      ],
+      "description": "The report form was opened.",
+      "properties": {
+        "entry": {
+          "type": "enum",
+          "values": [
+            "widget_menu",
+            "settings",
+            "error_line",
+            "crash_line",
+            "pulse"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "feedback_submitted",
+      "class": "K",
+      "senders": [
+        "service",
+        "app"
+      ],
+      "description": "A report the person wrote and sent, or one a local agent sent after the person said yes in the conversation, with the diagnostics shown in its preview.",
+      "properties": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "problem",
+            "idea",
+            "setup_note"
+          ]
+        },
+        "message": {
+          "type": "user_text"
+        },
+        "has_diagnostics": {
+          "type": "bool"
+        },
+        "diagnostics": {
+          "type": "diagnostics"
+        },
+        "feedback_code": {
+          "type": "report_code"
+        },
+        "linked_fingerprints": {
+          "type": "fingerprint_list"
+        },
+        "entry": {
+          "type": "enum",
+          "values": [
+            "widget_menu",
+            "settings",
+            "error_line",
+            "crash_line",
+            "pulse",
+            "guide",
+            "agent"
+          ]
+        },
+        "linked_install": {
+          "type": "bool"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "survey shown",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The question after a larger update was shown.",
+      "properties": {
+        "$survey_id": {
+          "type": "uuid"
+        },
+        "app_version": {
+          "type": "version"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "survey sent",
+      "class": "K",
+      "senders": [
+        "service"
+      ],
+      "description": "The answer to the question after an update.",
+      "properties": {
+        "$survey_id": {
+          "type": "uuid"
+        },
+        "$survey_submission_id": {
+          "type": "uuid"
+        },
+        "$survey_completed": {
+          "type": "bool"
+        },
+        "app_version": {
+          "type": "version"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false,
+      "dynamicProperties": [
+        {
+          "prefix": "$survey_response_",
+          "suffix": "uuid_hex",
+          "type": {
+            "type": "enum",
+            "values": [
+              "good",
+              "mixed",
+              "bad"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "survey dismissed",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The question after an update was dismissed.",
+      "properties": {
+        "$survey_id": {
+          "type": "uuid"
+        },
+        "app_version": {
+          "type": "version"
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "telemetry_notice_shown",
+      "class": "A",
+      "senders": [
+        "installer",
+        "service"
+      ],
+      "description": "The information about reports was shown.",
+      "properties": {
+        "source": {
+          "type": "enum",
+          "values": [
+            "installer",
+            "update_line",
+            "app_line"
+          ]
+        },
+        "notice_version": {
+          "type": "int",
+          "min": 1,
+          "max": 99
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "telemetry_id_reset",
+      "class": "A",
+      "senders": [
+        "service"
+      ],
+      "description": "The installation ID was reset.",
+      "properties": {},
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "$pageview",
+      "class": "S",
+      "senders": [
+        "site"
+      ],
+      "description": "A page view on the product page, without cookies.",
+      "properties": {
+        "$referring_domain": {
+          "type": "enum",
+          "values": [
+            "direct",
+            "github.com",
+            "google",
+            "other"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "site_install_command_copied",
+      "class": "S",
+      "senders": [
+        "site"
+      ],
+      "description": "The install command was copied.",
+      "properties": {
+        "place": {
+          "type": "enum",
+          "values": [
+            "hero",
+            "install_section",
+            "footer"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "site_link_clicked",
+      "class": "S",
+      "senders": [
+        "site"
+      ],
+      "description": "A link on the product page was clicked.",
+      "properties": {
+        "target": {
+          "type": "enum",
+          "values": [
+            "github",
+            "docs",
+            "telemetry_doc",
+            "releases"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    },
+    {
+      "name": "site_question_opened",
+      "class": "S",
+      "senders": [
+        "site"
+      ],
+      "description": "A question on the product page was opened.",
+      "properties": {
+        "question": {
+          "type": "enum",
+          "values": [
+            "what_is_it",
+            "what_does_it_send",
+            "requirements",
+            "other"
+          ]
+        }
+      },
+      "sample": 1,
+      "since": 1,
+      "deprecated": false
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Odczyt wcięcia (mo_notch): stan „screen” = notch (domyślnie) | flat | closed | fail | hang.
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ -l JavaScript
+case "$(_stv screen notch)" in
+  notch) echo "builtin=1 top=38";;
+  flat) echo "builtin=1 top=0";;
+  closed) echo "builtin=0";;
+  hang) exec /bin/sleep 30;;   # jeden proces, jak prawdziwy osascript
+  *) echo "execution error: Error: ReferenceError" >&2; exit 1;;
+esac

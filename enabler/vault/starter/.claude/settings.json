@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "MODULAROS_STARTER_PERMISSIONS": "1"
+  },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Read(./**)",
+      "Bash(ls *)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff -- *)",
+      "Bash(git diff --stat -- *)",
+      "Bash(git log --oneline)",
+      "Bash(git log --oneline -20)",
+      "Bash(git log -1 --format=%cs -- *)",
+      "Bash(python3 _claude/9-automation/schema_lint.py *)",
+      "Bash(python3 _claude/9-automation/freshness.py *)"
+    ],
+    "ask": [
+      "Bash(git commit *)"
+    ],
+    "deny": [
+      "Bash(git push *)",
+      "Bash(git remote add *)",
+      "Bash(sudo *)",
+      "Bash(rm -rf *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "Bash(git *--out*)",
+      "Read(~/.ssh/**)",
+      "Read(**/.env*)",
+      "Read(**/*.pem)",
+      "Read(~/Library/Keychains/**)",
+      "Read(~/.claude/**)",
+      "Read(~/.modular-context/dock/**)",
+      "Read(~/.modular-context/setup/log/**)",
+      "Read(~/.modular-context/setup/*.tsv)",
+      "Edit(~/.claude/**)",
+      "Edit(~/.modular-context/**)",
+      "Edit(/_claude/9-automation/**)",
+      "Edit(**/_claude/9-automation/**)",
+      "Edit(/.githooks/**)",
+      "Edit(**/.githooks/**)",
+      "Edit(/.claude/**)",
+      "Edit(**/.claude/**)",
+      "Edit(/.git/**)",
+      "Edit(**/.git/**)",
+      "Edit(/.obsidian/**)",
+      "Edit(**/.obsidian/**)",
+      "Edit(/_claude/zgody.md)",
+      "Edit(**/_claude/zgody.md)",
+      "Edit(/_claude/budowniczy/*.md)",
+      "Edit(**/_claude/budowniczy/*.md)",
+      "Edit(/_claude/budowniczy/plan.json)",
+      "Edit(**/_claude/budowniczy/plan.json)",
+      "WebFetch",
+      "WebSearch"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/_claude/9-automation/freshness.py\" --digest"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/_claude/9-automation/schema_lint.py\" --hook"
+          }
+        ]
+      }
+    ]
+  }
+}

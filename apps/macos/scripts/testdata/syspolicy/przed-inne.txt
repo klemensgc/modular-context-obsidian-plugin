@@ -1,0 +1,13 @@
+App has failed one or more pre-notarization checks.
+---------------------------------------------------------------
+Invalid Signature
+    File: moduleONE.app/Contents/Helpers/node 
+    Severity: Fatal 
+    Full Error: The binary is not signed with a valid Developer ID 
+        certificate. 
+    Type: Notary Error 
+    Suggested Fix: Sign the binary with a valid Developer ID certificate. 
+    Documentation: 
+        https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution 
+
+---------------------------------------------------------------

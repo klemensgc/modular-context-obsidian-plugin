@@ -1,0 +1,1 @@
+App passed all pre-notarization checks and is ready for upload to the Apple notary service.

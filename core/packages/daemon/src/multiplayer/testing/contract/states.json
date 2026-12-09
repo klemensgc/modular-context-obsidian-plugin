@@ -1,0 +1,123 @@
+{
+  "about": "Answers with a real meaning, produced by the real local routes in contract.test.ts. A client decides its actions from them with the rule below; the test checks that each answer and its actions stay exactly as written here. Placeholders: <previewToken> = a one-time preview token (mpw_ + 36 hex), <peer> = the pair id of the target Mac.",
+  "rule": "send = HTTP 200 with a string preview.previewToken, no preview.blocked and preview.masked.hits = 0. reconfirm = the same with preview.masked.hits > 0: show preview.exact.text (already masked), ask for consent again, then own/send with confirm = preview.confirm (the service checks it). none (empty list) = anything else: a blocked preview (previewToken null), an error status or a refusal; no Send, nothing is sent. role-revoked: the target Mac dropped the role, so prompts cannot be sent there. no-address: this Mac has no Tailscale address, so it cannot invite. preview-expired: the token is gone; preview again. reconfirm-required: own/send of a masked text without confirm (or with another one); the token stays valid, nothing was sent; send again with confirm after the person read masked.text.",
+  "states": [
+    {
+      "name": "preview-allowed",
+      "route": "POST /api/multiplayer/own/preview",
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "preview": {
+          "previewToken": "<previewToken>",
+          "exact": {
+            "to": "<peer>",
+            "sid": "dddddddd-4444-4444-8444-444444444444",
+            "text": "Run the unit tests and tell me the count."
+          },
+          "masked": {
+            "hits": 0,
+            "strong": 0
+          },
+          "confirm": null
+        }
+      },
+      "actions": [
+        "send"
+      ]
+    },
+    {
+      "name": "preview-masked",
+      "route": "POST /api/multiplayer/own/preview",
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "preview": {
+          "previewToken": "<previewToken>",
+          "exact": {
+            "to": "<peer>",
+            "sid": "dddddddd-4444-4444-8444-444444444444",
+            "text": "Check commit [redacted:hex] and tell me what it changed."
+          },
+          "masked": {
+            "hits": 1,
+            "strong": 0
+          },
+          "confirm": "EcgNXUFJd5tvYm2gwVw3m6XUwEuA5JXLDlJft0KayEI"
+        }
+      },
+      "actions": [
+        "reconfirm"
+      ]
+    },
+    {
+      "name": "preview-blocked",
+      "route": "POST /api/multiplayer/own/preview",
+      "status": 200,
+      "answer": {
+        "ok": true,
+        "preview": {
+          "previewToken": null,
+          "exact": {
+            "to": "<peer>",
+            "sid": "dddddddd-4444-4444-8444-444444444444",
+            "text": "use [redacted:github-token]"
+          },
+          "masked": {
+            "hits": 1,
+            "strong": 1
+          },
+          "blocked": "strong-secret",
+          "explanation": "The prompt contains what looks like a secret (a key, token or password). Remove it and preview again; nothing was sent.",
+          "confirm": null
+        }
+      },
+      "actions": []
+    },
+    {
+      "name": "role-revoked",
+      "route": "GET /api/multiplayer/own/{peerId}/agents",
+      "status": 403,
+      "answer": {
+        "ok": false,
+        "error": "own-off"
+      },
+      "actions": []
+    },
+    {
+      "name": "no-address",
+      "route": "POST /api/multiplayer/peers/invite",
+      "status": 409,
+      "answer": {
+        "ok": false,
+        "error": "no-address"
+      },
+      "actions": []
+    },
+    {
+      "name": "preview-expired",
+      "route": "POST /api/multiplayer/own/send",
+      "status": 409,
+      "answer": {
+        "ok": false,
+        "error": "preview-expired"
+      },
+      "actions": []
+    },
+    {
+      "name": "reconfirm-required",
+      "route": "POST /api/multiplayer/own/send",
+      "status": 409,
+      "answer": {
+        "ok": false,
+        "error": "reconfirm-required",
+        "masked": {
+          "text": "Check commit [redacted:hex] and tell me what it changed.",
+          "hits": 1
+        },
+        "confirm": "EcgNXUFJd5tvYm2gwVw3m6XUwEuA5JXLDlJft0KayEI"
+      },
+      "actions": []
+    }
+  ]
+}

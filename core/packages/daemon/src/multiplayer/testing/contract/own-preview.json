@@ -1,0 +1,29 @@
+{
+  "route": "POST /api/multiplayer/own/preview",
+  "sample": {
+    "ok": true,
+    "preview": {
+      "previewToken": "mpw_000000000000000000000000000000000000",
+      "exact": {
+        "to": "peer_0000000000000001",
+        "sid": "00000000-0000-4000-8000-000000000001",
+        "text": "Run the unit tests."
+      },
+      "masked": {
+        "hits": 0,
+        "strong": 0
+      },
+      "blocked": "strong-secret",
+      "explanation": "The prompt contains what looks like a secret (a key, token or password). Remove it and preview again; nothing was sent.",
+      "confirm": "EcgNXUFJd5tvYm2gwVw3m6XUwEuA5JXLDlJft0KayEI"
+    }
+  },
+  "nullable": [
+    "preview.previewToken",
+    "preview.confirm"
+  ],
+  "optional": [
+    "preview.blocked",
+    "preview.explanation"
+  ]
+}

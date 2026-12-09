@@ -1,0 +1,14 @@
+{
+  "route": "409 reconfirm-required of POST outbox/send, own/send and inbox/{id}/answer",
+  "sample": {
+    "ok": false,
+    "error": "reconfirm-required",
+    "masked": {
+      "text": "Did commit [redacted:hex] land?",
+      "hits": 1
+    },
+    "confirm": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "nullable": [],
+  "optional": []
+}

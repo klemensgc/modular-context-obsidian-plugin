@@ -1,0 +1,18 @@
+#!/bin/bash
+# Atrapa GitHub CLI: logowanie i klon jako pliki stanu w piaskownicy.
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1 $2" in
+  "auth status") _log READ "$@"; _st gh_logged && { echo "Logged in to github.com"; exit 0; }; echo "You are not logged into any GitHub hosts." >&2; exit 1;;
+  "auth login") _log CHANGE "$@"; _wyjscie_wrogie; _st gh_login_noop || : > "${S:?}/gh_logged"; echo "Logged in as demo"; exit 0;;
+  "auth logout") _log CHANGE "$@"; /bin/rm -f "${S:?}/gh_logged"; exit 0;;
+  "auth setup-git") _log CHANGE "$@"
+     printf '[credential "https://github.com"]\n\thelper =\n\thelper = !/opt/homebrew/bin/gh auth git-credential\n' >> "$HOME/.gitconfig"; exit 0;;
+  "repo view") _log READ "$@"; _st repo_noaccess && { echo "GraphQL: Could not resolve to a Repository" >&2; exit 1; }; exit 0;;
+  "repo clone") _log CHANGE "$@"; d=$4
+    _st repo_noaccess && { echo "GraphQL: Could not resolve to a Repository" >&2; exit 1; }
+    case "$d" in /private/tmp/?*|/tmp/?*) ;; *) echo "atrapa gh: cel poza piaskownicą" >&2; exit 99;; esac
+    /bin/mkdir -p "$d/.git"; /bin/cp -R "$MO_STUB_DIR/repo-szablon/." "$d/"
+    echo "https://github.com/$3.git" > "$d/.git/stub-origin"; echo "abcdef1234567890abcdef1234567890abcdef12" > "$d/.git/stub-head"
+    echo "Cloning into '$d'..."; exit 0;;
+  *) _log READ "$@"; echo "gh version 2.80.0"; exit 0;;
+esac

@@ -1,0 +1,52 @@
+{
+  "state.additions": {
+    "agents[0]": { "id": "c:11111111-2222-4333-8444-555555555555", "name": "Docs", "group": "needs", "ask": "question", "strip": "main" },
+    "history": { "count": 14 }
+  },
+  "agent.get.additions": {
+    "transcript": { "available": true },
+    "permission": { "requestId": "req-000000000001", "tool": "Bash", "command": "curl -H \"Authorization: Bearer [redacted:bearer]\" https://deploy.example.test/hook", "masked": true }
+  },
+  "transcript.get": {
+    "request": { "id": "c:11111111-2222-4333-8444-555555555555", "limit": 20 },
+    "response": {
+      "session": { "id": "c:11111111-2222-4333-8444-555555555555", "name": "Docs", "provider": "claude", "ended": false, "endedAt": null },
+      "items": [
+        { "t": "user", "id": "o18230", "at": 1794924120000, "text": "Split the auth guide into two pages and open a PR." },
+        { "t": "agent", "id": "o19011", "at": 1794924131000, "text": "I’ll split it at the token section and keep the old URL as a redirect." },
+        { "t": "tools", "id": "o19877", "at": 1794924140000, "n": 2, "steps": [
+          { "ref": "20114:toolu_01AAAAAAAAAAAAAAAAAAAAAA", "label": "Edit auth.md", "state": "ok", "at": 1794924140000 },
+          { "label": "$ Run the docs build", "state": "running", "at": 1794924152000 }
+        ] },
+        { "t": "note", "id": "o23010", "at": 1794924300000, "kind": "compacted", "text": "Earlier conversation was compacted here." }
+      ],
+      "first": "c1.0a1b2c3d.18230", "last": "c1.0a1b2c3d.23544", "more": true, "earlier": 38
+    }
+  },
+  "transcript.get.partial": {
+    "request": { "id": "c:11111111-2222-4333-8444-555555555555", "before": "c1.0a1b2c3d.18230" },
+    "response": { "session": { "id": "c:11111111-2222-4333-8444-555555555555", "name": "Docs", "provider": "claude", "ended": false, "endedAt": null },
+      "items": [], "first": "c1.0a1b2c3d.9120", "last": "c1.0a1b2c3d.23544", "more": true, "earlier": null, "partial": true, "hidden": 3 }
+  },
+  "transcript.tool": {
+    "request": { "id": "c:11111111-2222-4333-8444-555555555555", "ref": "20114:toolu_01AAAAAAAAAAAAAAAAAAAAAA" },
+    "response": { "tool": "Bash", "error": false, "output": { "text": "> charts@2.3.0 build\n  labels    2 overlap\nupload: [redacted:bearer]", "lines": 418, "shown": 3, "images": 0 }, "masked": 1 }
+  },
+  "transcript.item": {
+    "request": { "id": "c:11111111-2222-4333-8444-555555555555", "item": "o19011" },
+    "response": { "text": "I’ll split it at the token section and keep the old URL as a redirect." }
+  },
+  "history.get": {
+    "request": { "limit": 10 },
+    "response": { "sessions": [
+      { "id": "c:66666666-7777-4888-8999-aaaaaaaaaaaa", "name": "Auth guide", "line": "Split into two pages · PR #212", "provider": "claude", "where": "Obsidian", "project": "Docs", "model": "opus 4.7", "endedAt": 1794925200000, "lastActive": 1794925140000, "transcript": true }
+    ], "total": 14, "next": "h1.1794925200000.9f8e7d6c" }
+  },
+  "errors": [
+    { "kind": "transcript.get", "status": 409, "body": { "ok": false, "error": "transcript-unavailable", "reason": "codex" } },
+    { "kind": "transcript.get", "status": 409, "body": { "ok": false, "error": "cursor-stale" } },
+    { "kind": "transcript.tool", "status": 404, "body": { "ok": false, "error": "unknown-item" } },
+    { "kind": "transcript.get", "status": 429, "body": { "ok": false, "error": "busy", "retryAfterMs": 500 } },
+    { "kind": "permission", "status": 409, "body": { "ok": false, "error": "masked" } }
+  ]
+}

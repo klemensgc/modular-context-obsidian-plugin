@@ -1,0 +1,12 @@
+#!/bin/bash
+# Atrapa Claude Code: wersja, logowanie i lista konektorów z plików stanu.
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1 ${2:-}" in
+  "--version "*) _log READ "$@"; echo "$(_stv claude_version 2.1.325) (Claude Code)";;
+  "auth status") _log READ "$@"; _st claude_logged && { echo '{"loggedIn":true}'; exit 0; }; echo '{"loggedIn":false}'; exit 1;;
+  "auth login") _log CHANGE "$@"; _wyjscie_wrogie; _st claude_login_noop || : > "${S:?}/claude_logged"; echo "Login successful."; exit 0;;
+  "auth logout") _log CHANGE "$@"; /bin/rm -f "${S:?}/claude_logged"; exit 0;;
+  "update "*) _log CHANGE "$@"; echo 2.1.330 > "${S:?}/claude_version"; echo "Updated to 2.1.330"; exit 0;;
+  "mcp list") _log READ "$@"; if [ -f "$S/mcp_list" ]; then /bin/cat "$S/mcp_list"; else echo "No MCP servers configured."; fi;;
+  *) _log READ "$@"; exit 0;;
+esac

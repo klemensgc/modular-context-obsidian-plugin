@@ -1,0 +1,48 @@
+{
+  "_comment": "Wzorzec WP-DESKTOP DT-12 (K0-79) dla aplikacji (DT-13): wpisy `alarms[]` z GET /api/agents?monitor=1 z opcjonalnym polem `remark: {tone, text}`. tone ∈ ok | fail | urgent (pierwszeństwo w widgecie: urgent > fail > ok); text ≤ 120 znaków Unicode, jedna linia, w języku profilu demona (`language`), słowa sędziego mogą być w języku rozmowy. Brak `remark` = Glauka wyłączona (`settings.glauka` = false, klucz `dockGlauka`) albo stary demon — widget nie pokazuje wtedy wiersza. UX1 P4: każdy wpis niesie `turnMs` (długość zakończonej tury w ms; null = nieznana) i `quiet` (tura krótsza niż próg uwagi `settings.attentionMinTurnMs`, domyślnie 60 s): cichy alarm nie dzwoni, nie daje banera i nie rozwija widgetu — kropka zostaje. Plik pilnuje test `glauka-remarks.test.ts` (porównanie z wynikiem FocusController).",
+  "settings": {
+    "glauka": true
+  },
+  "alarms": [
+    {
+      "id": "c:aaaaaaaa-1111-4222-8333-000000000001",
+      "kind": "done",
+      "at": 1767225601000,
+      "turnMs": 120000,
+      "quiet": false,
+      "remark": {
+        "tone": "ok",
+        "text": "Tests passed, 5 of 5."
+      }
+    },
+    {
+      "id": "c:aaaaaaaa-1111-4222-8333-000000000002",
+      "kind": "needs",
+      "at": 1767225601000,
+      "turnMs": 90000,
+      "quiet": false,
+      "remark": {
+        "tone": "fail",
+        "text": "Build failed — check the log."
+      }
+    },
+    {
+      "id": "c:aaaaaaaa-1111-4222-8333-000000000003",
+      "kind": "needs",
+      "at": 1767225601000,
+      "turnMs": 20000,
+      "quiet": true,
+      "remark": {
+        "tone": "urgent",
+        "text": "Merge to master?"
+      }
+    }
+  ],
+  "alarmWithoutRemark": {
+    "id": "c:aaaaaaaa-1111-4222-8333-000000000001",
+    "kind": "done",
+    "at": 1767225601000,
+    "turnMs": 120000,
+    "quiet": false
+  }
+}

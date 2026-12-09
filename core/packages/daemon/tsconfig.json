@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@a2a-js/sdk/errors": ["../../node_modules/@a2a-js/sdk/dist/errors/index.d.ts"],
+      "@a2a-js/sdk/server": ["../../node_modules/@a2a-js/sdk/dist/server/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "command": "status",
+  "dryRun": false,
+  "result": "broken",
+  "exitCode": 1,
+  "expect": null,
+  "files": [],
+  "launcher": null,
+  "server": {
+    "ok": false,
+    "url": "http://127.0.0.1:47823",
+    "state": "none"
+  },
+  "claude": null,
+  "error": {
+    "kind": "refusal",
+    "code": "duplicate-set",
+    "message": "modularOS entries (13) are also in /HOME/.claude/settings.local.json, so Claude Code would send every event and decision twice. First run: dockd hooks uninstall --only claude --claude-settings /HOME/.claude/settings.local.json",
+    "path": "/HOME/.claude/settings.local.json",
+    "hint": [
+      "hooks",
+      "uninstall",
+      "--only",
+      "claude",
+      "--claude-settings",
+      "/HOME/.claude/settings.local.json"
+    ]
+  },
+  "summary": "modularOS entries (13) are also in /HOME/.claude/settings.local.json, so Claude Code would send every event and decision twice. First run: dockd hooks uninstall --only claude --claude-settings /HOME/.claude/settings.local.json",
+  "backups": [],
+  "warnings": [
+    {
+      "code": "daemon-down",
+      "message": "nothing listens on port 47823, so there are no event counters and no Claude Code version. The hooks start working once the agents service runs (until then Claude Code simply carries on)"
+    }
+  ],
+  "restartSessions": false,
+  "codexTrustInvalidated": false,
+  "health": null,
+  "legacyPythonShim": {
+    "present": false,
+    "referenced": false
+  }
+}

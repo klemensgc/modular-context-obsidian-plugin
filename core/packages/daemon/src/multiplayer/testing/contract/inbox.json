@@ -1,0 +1,26 @@
+{
+  "route": "GET /api/multiplayer/inbox",
+  "sample": {
+    "ok": true,
+    "inbox": [
+      {
+        "id": "mpt_000000000000000000000001",
+        "peerId": "peer_0000000000000001",
+        "from": {
+          "displayName": "Sam",
+          "login": "sam@example.test"
+        },
+        "kind": "ask-person",
+        "state": "received",
+        "remainingMs": 600000,
+        "quoteHead": "When is the demo?",
+        "deliveredAt": 1800000000000,
+        "seenAt": 1800000000000
+      }
+    ]
+  },
+  "nullable": [
+    "inbox[].seenAt"
+  ],
+  "optional": []
+}

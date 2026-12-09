@@ -1,0 +1,260 @@
+{
+  "ok": true,
+  "serverInstanceId": "<serverInstanceId>",
+  "build": "<build>",
+  "viewers": {
+    "legacyActive": false,
+    "explicit": 0
+  },
+  "pending": 0,
+  "uptimeMs": 1000,
+  "hooks": {
+    "observed": 0,
+    "decided": 0,
+    "lastAt": null,
+    "rejected": 0,
+    "passthrough": 0,
+    "hosted": 0,
+    "shim": {
+      "observed": 0,
+      "lastAt": null
+    },
+    "http": {
+      "observed": 0,
+      "lastAt": null,
+      "unknownSids": 0
+    }
+  },
+  "sessions": {
+    "count": 0,
+    "rev": 0,
+    "live": 0,
+    "hooked": 0,
+    "cliOnly": 0
+  },
+  "mode": "daemon",
+  "routines": {
+    "enabled": true,
+    "due": 1,
+    "open": 1,
+    "history": 0,
+    "routines": 3,
+    "detector": {
+      "state": "idle",
+      "runs24h": 0,
+      "lastOkAt": null,
+      "lastError": null
+    },
+    "skipped": {},
+    "saveErrors": 0
+  },
+  "stores": {
+    "follow": {
+      "saveErrors": 0,
+      "pending": false
+    },
+    "tidy": {
+      "saveErrors": 0,
+      "pending": false,
+      "unreadable": null
+    },
+    "workflowEnds": {
+      "saveErrors": 0,
+      "pending": false,
+      "unreadable": null
+    },
+    "sessions": {
+      "saveErrors": 0,
+      "pending": false
+    }
+  },
+  "working": 0,
+  "input": {
+    "sent": 0,
+    "refused": 0,
+    "typedNotSubmitted": 0,
+    "confirmed": 0,
+    "unconfirmed": 0,
+    "phase2": 0,
+    "auditErrors": 0,
+    "byCaller": {
+      "api": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "board": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "commander": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "nudge": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "retry": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "remote": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "peer": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "peer-answer": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      },
+      "own": {
+        "sent": 0,
+        "refused": 0,
+        "typedNotSubmitted": 0
+      }
+    },
+    "lastAt": null,
+    "tcc": {
+      "terminal": "not-checked"
+    }
+  },
+  "daemon": {
+    "pid": 4242,
+    "instanceId": "<instanceId>",
+    "version": "<version>",
+    "dockdSHA256": "<sha256>",
+    "startedAt": 1767225600000
+  },
+  "hosts": 0,
+  "hostList": [],
+  "tcc": {
+    "terminal": "not-checked"
+  },
+  "claude": {
+    "path": "/HOME/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "net": {
+    "online": null,
+    "target": "api.anthropic.com",
+    "checkedAt": 1767225600000,
+    "outages": [],
+    "reason": "offline-flag"
+  },
+  "probe": {
+    "bins": {
+      "claude": {
+        "path": "/HOME/bin/claude",
+        "ok": true,
+        "source": "settings"
+      },
+      "codex": {
+        "path": "/HOME/bin/brak-codex",
+        "ok": false
+      },
+      "whisper": {
+        "path": "/HOME/bin/whisper-cli",
+        "ok": true
+      },
+      "ffmpeg": {
+        "path": "/HOME/bin/brak-ffmpeg",
+        "ok": false
+      }
+    },
+    "claudeAgents": {
+      "ok": true,
+      "lastSuccessAgeMs": 1000
+    },
+    "lock": {
+      "ok": true,
+      "pid": 4242
+    },
+    "socket": {
+      "ok": true,
+      "isSocket": true,
+      "mode": "0600"
+    },
+    "hosts": {
+      "count": 0,
+      "list": []
+    },
+    "port": {
+      "listening": true,
+      "port": 47900
+    },
+    "tcc": {
+      "terminal": "not-checked"
+    },
+    "hooksClaude": {
+      "level": "warn",
+      "detail": "nie zainstalowane (dockd hooks install)"
+    },
+    "hooksCodex": {
+      "level": "info",
+      "detail": "nie zainstalowane (opcjonalne, --codex)"
+    },
+    "shim": {
+      "level": "warn",
+      "detail": "brak /HOME/.modular-context/dock/dock-hook.sh — nie zainstalowane (dockd hooks install)",
+      "node": null,
+      "nodeOk": false,
+      "shim": null,
+      "shimOk": false
+    },
+    "legacyShimPy": {
+      "path": "/HOME/.modular-context/dock/dock-hook.py",
+      "present": false,
+      "referenced": false
+    },
+    "voice": {
+      "wav": true,
+      "page": false,
+      "model": {
+        "path": "/HOME/.cache/whisper/ggml-large-v3-turbo.bin",
+        "ok": true
+      },
+      "backend": "auto",
+      "language": "pl"
+    },
+    "claude": {
+      "state": "found",
+      "version": "2.1.310",
+      "minOk": true,
+      "min": "2.1.303",
+      "loggedIn": true
+    },
+    "claudeFlags": {
+      "required": [
+        "--session-id",
+        "--input-format",
+        "--permission-prompt-tool",
+        "--name",
+        "--append-system-prompt"
+      ],
+      "missing": []
+    },
+    "config": {
+      "ownerName": "set",
+      "language": "pl",
+      "voiceBackend": "auto",
+      "routinesEnabled": true
+    },
+    "nodePath": {
+      "path": "/HOME/bin/node",
+      "source": "settings",
+      "bundle": false
+    }
+  }
+}

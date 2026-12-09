@@ -1,0 +1,5 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log CHANGE "$@"
+# aplikacja startuje bez zmiennych agenta (silnik otwiera ją przez `env -i`, mo_open_app).
+for _v in CLAUDECODE CLAUDE_CODE_ENTRYPOINT MC_TERMINAL_ID; do [ -n "${!_v:-}" ] && _log READ open-env-agent "$_v"; done
+exit 0

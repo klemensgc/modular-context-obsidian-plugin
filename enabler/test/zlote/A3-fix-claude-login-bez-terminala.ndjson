@@ -1,0 +1,6 @@
+{"v":1,"ev":"start","cmd":"fix","engine":"1.1.0","dry":false,"ts":"2026-11-15T12:00:00Z"}
+{"v":1,"ev":"step","id":"claude-login","phase":"bootstrap","order":70,"title":"Signed in to Claude","state":"missing","level":"warn","detail":"Not signed in.","fixer":"engine","run":"terminal","needs":["browser","network"],"consent":["t.claude"],"deps":["claude"],"minutes":[1,2],"undo":"claude auth logout","items":[]}
+{"v":1,"ev":"cmd","id":"claude-login","n":1,"sh":"claude auth login","sudo":false,"why":"Open the Claude sign-in page.","dry":true}
+{"v":1,"ev":"wait","id":"claude-login","for":"browser","hint":"This step runs in Terminal and opens your browser to sign in to Claude."}
+{"v":1,"ev":"done","id":"claude-login","ok":false,"state":"missing","code":0,"ms":0,"ledger":false,"reason":"terminal"}
+{"v":1,"ev":"end","cmd":"fix","exit":10,"counts":{"ok":0,"warn":1,"fail":0,"info":0},"ts":"2026-11-15T12:00:00Z"}

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "stages": [
+    {
+      "id": "01-interview",
+      "agent": "Vault · Interview",
+      "consents": [],
+      "prompt": "Read _claude/budowniczy/01-interview.md and follow it exactly.",
+      "done": "_claude/budowniczy/stan/01-interview.done"
+    },
+    {
+      "id": "02-files",
+      "agent": "Vault · Files",
+      "consents": ["d.files"],
+      "prompt": "Read _claude/budowniczy/02-files.md and follow it exactly.",
+      "done": "_claude/budowniczy/stan/02-files.done"
+    },
+    {
+      "id": "03-mail",
+      "agent": "Vault · Mail & calendar",
+      "consents": ["d.gmail", "d.calendar"],
+      "prompt": "Read _claude/budowniczy/03-mail.md and follow it exactly.",
+      "done": "_claude/budowniczy/stan/03-mail.done"
+    },
+    {
+      "id": "04-whatsapp",
+      "agent": "Vault · WhatsApp",
+      "consents": ["d.whatsapp"],
+      "steps": ["fda"],
+      "prompt": "Read _claude/budowniczy/04-whatsapp.md and follow it exactly.",
+      "done": "_claude/budowniczy/stan/04-whatsapp.done"
+    },
+    {
+      "id": "05-weave",
+      "agent": "Vault · Weave",
+      "consents": [],
+      "after": ["02-files", "03-mail", "04-whatsapp"],
+      "prompt": "Read _claude/budowniczy/05-weave.md and follow it exactly.",
+      "done": "_claude/budowniczy/stan/05-weave.done"
+    }
+  ]
+}

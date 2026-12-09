@@ -1,0 +1,10 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1" in
+  -v|-n) _log READ "$@"; _st sudo_fail && { echo "Sorry, try again." >&2; exit 1; }; exit 0;;
+esac
+_log CHANGE "$@"
+_st sudo_fail && { echo "Sorry, try again." >&2; exit 1; }
+t=$(type -P "$1" 2>/dev/null)
+case "$t" in "$R"/*|"$HOME"/*|"$MO_STUB_DIR"/*) exec "$@";; esac
+exit 0   # prawdziwych programów systemowych (touch, rm…) atrapa sudo nie uruchamia, tylko zapisuje

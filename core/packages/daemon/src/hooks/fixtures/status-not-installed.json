@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "command": "status",
+  "dryRun": false,
+  "result": "not-installed",
+  "exitCode": 1,
+  "expect": "9aafb88ed157d7ea8ea398f386c430b0dcaf99485e5260a190d557cd64f96e44",
+  "files": [
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "change",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "374a85131888a2391e8d151c70450b547657e8054377ad563b57d1f8774c7e02",
+        "ours": 13
+      },
+      "changes": {
+        "added": [
+          "Stop",
+          "PermissionRequest",
+          "SessionStart",
+          "UserPromptSubmit",
+          "StopFailure",
+          "SubagentStart",
+          "SubagentStop",
+          "PreCompact",
+          "PostCompact",
+          "SessionEnd",
+          "Notification",
+          "PostToolUse",
+          "PostToolUseFailure"
+        ],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "new",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "The hooks are not installed.",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false,
+  "health": {
+    "shim": {
+      "observed": 3,
+      "lastAt": 1761400000000
+    },
+    "http": {
+      "observed": 41,
+      "lastAt": 1761400090000,
+      "unknownSids": 0
+    }
+  },
+  "legacyPythonShim": {
+    "present": false,
+    "referenced": false
+  }
+}

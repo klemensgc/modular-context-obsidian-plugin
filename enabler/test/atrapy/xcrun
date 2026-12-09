@@ -1,0 +1,12 @@
+#!/bin/bash
+# Atrapa xcrun (tylko w scenariuszach SDK; zwykła piaskownica jej nie ma): domyślne SDK z pliku stanu sdk_default
+# (bez pliku 26.5), kompilator i SDK w katalogu Command Line Tools sztucznego korzenia.
+. "$MO_STUB_DIR/_wspolne.sh"
+_log READ "$@"
+c=/Library/Developer/CommandLineTools
+case "$*" in
+  "--sdk macosx --show-sdk-version") _stv sdk_default 26.5; echo ;;
+  "--sdk macosx --show-sdk-path") echo "$c/SDKs/MacOSX.sdk" ;;
+  "--find swiftc") echo "$c/usr/bin/swiftc" ;;
+  *) echo "xcrun: error: unable to find utility" >&2; exit 1 ;;
+esac

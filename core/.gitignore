@@ -1,0 +1,19 @@
+# npm
+node_modules/
+
+# Built bundles are produced by the build, never committed
+main.js
+packages/plugin/mcp-server.js
+packages/mcp-google/dist/
+
+# Source maps
+*.map
+
+# Obsidian plugin data
+data.json
+
+# macOS
+.DS_Store
+
+# Google OAuth client secret (local only)
+packages/plugin/.env.local

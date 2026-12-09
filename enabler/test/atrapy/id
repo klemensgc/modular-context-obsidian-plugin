@@ -1,0 +1,3 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+case "$1" in -Gn) if _st noadmin; then echo "staff everyone localaccounts"; else echo "staff everyone localaccounts admin"; fi;; *) /usr/bin/id "$@";; esac

@@ -1,0 +1,54 @@
+<?xml version="1.0" standalone="yes"?>
+<!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+-->
+<!-- WZORZEC TESTOWY (ZŁY) moduleONE (scripts/testdata, WP3-07, 26.10.2026): wynik generate_appcast 2.10.1 dla atrap
+wydań 1.0.1 i 1.1.0-beta.1 (tabela D4 v2 §10.6), podpisany kluczem TESTOWYM — klucz publiczny w
+appcast-klucz-testowy.xml, klucz prywatny nie istnieje poza katalogiem tymczasowym pakietu. To nie jest wydanie.
+Wzorzec ZŁEGO appcastu (siedem wad struktury, podpis kanału poprawny) dla sprawdz_appcast (scripts/release-appcast.sh, scripts/test-wersje.sh). -->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>moduleONE</title>
+        <item>
+            <title>1.1.0-beta.1</title>
+            <pubDate>Mon, 26 Oct 2026 11:56:52 +0100</pubDate>
+            <sparkle:version>1.1.0.5</sparkle:version>
+            <sparkle:shortVersionString>1.1.0-beta.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>moduleONE 1.1.0-beta.1</title></head>
+<body><h1>moduleONE 1.1.0-beta.1</h1><p>Notatki testowe (atrapa wydania, klucz TESTOWY WP3-07).</p></body></html>
+]]></description>
+            <enclosure url="https://moduleone.receptionos.com/moduleONE-1.1.0-beta.1.dmg" length="0" type="application/octet-stream" sparkle:edSignature="zaJXXNSc4Nsq3IS9koFyhFFqQeQFPNCsGJQmLnT21GhooWMy1dzfNEX0TxBT87XbKf7Q34lurn87XlSdXlRMBA=="/>
+        </item>
+        <item>
+            <title>1.0.1</title>
+            <pubDate>Mon, 26 Oct 2026 11:56:51 +0100</pubDate>
+            <sparkle:version>1.0.1.4</sparkle:version>
+            <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>moduleONE 1.0.1</title></head>
+<body><h1>moduleONE 1.0.1</h1><p>Notatki testowe (atrapa wydania, klucz TESTOWY WP3-07).</p></body></html>
+]]></description>
+            <enclosure url="https://github.com/klemensgc/modular-context-obsidian-plugin/releases/download/1.0.1/moduleONE-1.0.1.dmg" length="12980" type="application/octet-stream" sparkle:edSignature="L58b5x7V2hTyrKzjFNFucZ0QyZy+gUz7wgb1NuYs"/>
+        </item>
+        <item>
+            <title>1.0.0</title>
+            <pubDate>Mon, 26 Oct 2026 11:56:50 +0100</pubDate>
+            <sparkle:version>1.0.1.3</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <sparkle:deltas>
+                <enclosure url="https://moduleone.receptionos.com/moduleONE1.0.1.3-1.0.0.2.delta" sparkle:deltaFrom="1.0.0.2" length="1024" type="application/octet-stream" sparkle:edSignature="L58b5x7V2hTyrKzjFNFucZ0QyZy+gUz7wgb1NuYsurPHZfva1DgfE31BjXR1DefUsUyS2BV/sJa34WXcuSUBBA=="/>
+            </sparkle:deltas>
+            <enclosure url="https://moduleone.receptionos.com/moduleONE-1.0.0.dmg" length="12980" type="application/octet-stream" sparkle:edSignature="L58b5x7V2hTyrKzjFNFucZ0QyZy+gUz7wgb1NuYsurPHZfva1DgfE31BjXR1DefUsUyS2BV/sJa34WXcuSUBBA=="/>
+        </item>
+    </channel>
+</rss>
+<!-- sparkle-signatures:
+edSignature: cTC1vI1G4ItRs7JuNVIQX15DX3WK6YjEn/94w511QTCLZedoVu6yF+Ggs0q7/VaEvSMM/Q/PyQXvVo8WoGzLDA==
+length: 3698
+-->

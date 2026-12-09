@@ -1,0 +1,21 @@
+{
+  "name": "@mc/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Rdzeń tablicy agentów (dock): serwer HTTP, model, nadzorca, Glauka — docelowo proces launchd",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs",
+    "test": "node scripts/test.mjs",
+    "test:multiplayer": "node src/multiplayer/testing/two-instances.mjs"
+  },
+  "dependencies": {
+    "@a2a-js/sdk": "1.3.0",
+    "@mc/shared": "*"
+  }
+}

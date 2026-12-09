@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KLUCZ TESTOWY — NIE PRODUKCYJNY (scripts/testdata, WP3-07, 26.10.2026). Klucz publiczny Ed25519 pary wygenerowanej
+     w katalogu tymczasowym pakietu WP3-07 wyłącznie do podpisania wzorców appcast-ok.xml i appcast-zly.xml. Klucz
+     prywatny nie trafia do repo i został usunięty po wygenerowaniu wzorców. Produkcyjny SUPublicEDKey (G1, generate_keys)
+     żyje wyłącznie w Resources/Info.plist; release-appcast.sh i make-app.sh odmawiają, gdy aplikacja ma ten klucz. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>MOKluczTestowy</key>
+	<true/>
+	<key>SUPublicEDKey</key>
+	<string>eOQ2fFcc8QzNdDkVYfZSOMDccsQDh7XNpks/jjiVbis=</string>
+</dict>
+</plist>

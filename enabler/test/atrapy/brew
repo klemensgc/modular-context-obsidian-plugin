@@ -1,0 +1,30 @@
+#!/bin/bash
+# Atrapa Homebrew: instaluje atrapy narzędzi w sztucznym korzeniu.
+. "$MO_STUB_DIR/_wspolne.sh"
+B="${R:?}/opt/homebrew/bin"
+narz() { case "$1" in python) echo python3;; ripgrep) echo rg;; *) echo "$1";; esac; }
+case "$1" in
+  install)
+    _log CHANGE "$@"; shift
+    if [ "$1" = --cask ]; then shift; for c in "$@"; do [ "$c" = obsidian ] && /bin/mkdir -p "$R/Applications/Obsidian.app/Contents"; echo "==> Installing Cask $c"; done; exit 0; fi
+    _wyjscie_wrogie
+    for f in "$@"; do
+      if _st brew_fail; then echo "Error: $f: failed to download" >&2; exit 1; fi
+      t=$(narz "$f")
+      case "$t" in
+        node) /bin/cp "$MO_STUB_DIR/node" "$B/node"; /bin/rm -f "${S:?}/node_version";;  # nowa wersja
+        gh) /bin/cp "$MO_STUB_DIR/gh" "$B/gh";;
+        git) /bin/cp "$MO_STUB_DIR/git" "$B/git";;
+        *) /bin/cp "$MO_STUB_DIR/narzedzie" "$B/$t";;
+      esac
+      /bin/mkdir -p "$R/opt/homebrew/Cellar/$f/1.0"
+      echo "==> Pouring $f"
+      if _st brew_fail_once; then /bin/rm -f "${S:?}/brew_fail_once"; echo "Error: network dropped" >&2; exit 1; fi
+    done; exit 0;;
+  uninstall)
+    _log CHANGE "$@"; shift
+    if [ "$1" = --cask ]; then /bin/rm -rf "${R:?}/Applications/Obsidian.app"; exit 0; fi
+    for f in "$@"; do t=$(narz "$f"); [ -n "$t" ] && /bin/rm -f "${B:?}/${t:?}"; /bin/rm -rf "${R:?}/opt/homebrew/Cellar/${f:?}"; done; exit 0;;
+  analytics) _log CHANGE "$@"; exit 0;;
+  *) _log READ "$@"; echo "Homebrew 4.6.0"; exit 0;;
+esac

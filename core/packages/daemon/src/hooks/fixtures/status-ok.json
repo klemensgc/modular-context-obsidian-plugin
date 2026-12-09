@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "command": "status",
+  "dryRun": false,
+  "result": "ok",
+  "exitCode": 0,
+  "expect": "eb90a2550112c82574011a9cd7ae484ec16ad833c551ecb4459aa1d5d37d2bdc",
+  "files": [
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "unchanged",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "374a85131888a2391e8d151c70450b547657e8054377ad563b57d1f8774c7e02",
+        "ours": 13,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "374a85131888a2391e8d151c70450b547657e8054377ad563b57d1f8774c7e02",
+        "ours": 13
+      },
+      "changes": {
+        "added": [],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "unchanged",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "The hooks are up to date (Claude: 13).",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false,
+  "health": {
+    "shim": {
+      "observed": 3,
+      "lastAt": 1761400000000
+    },
+    "http": {
+      "observed": 41,
+      "lastAt": 1761400090000,
+      "unknownSids": 0
+    }
+  },
+  "legacyPythonShim": {
+    "present": false,
+    "referenced": false
+  }
+}

@@ -1,0 +1,13 @@
+# _schemas/deal.yaml — MC 2.0 starter (minimal: a deal is a stamp of type)
+deal:
+  version: 1
+  extends: core
+  kontrakt: living-state
+  kontrakt-po-zamknieciu: write-once
+  location: ["_sales/pipeline/**"]
+  fields: {}
+  deferred-fields:
+    stage:            { type: enum, values: [prospect, demo, oferta, closing, won, lost, on-hold] }
+    next-action-date: { type: date-or-null }
+    next-action:      { type: string }
+    owner:            { edge: link, target-type: osoba, target-location: "osoby/**" }

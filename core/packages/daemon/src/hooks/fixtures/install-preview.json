@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "command": "install",
+  "dryRun": true,
+  "result": "preview",
+  "exitCode": 0,
+  "expect": "ae1c50d0d40750cc4c01caa2f889fff40bc1df9b4e9c48ce29f544e82f9f1826",
+  "files": [
+    {
+      "target": "codex",
+      "path": "/HOME/.codex/hooks.json",
+      "status": "new",
+      "diff": "--- /HOME/.codex/hooks.json · hooks (teraz)\n+++ /HOME/.codex/hooks.json · hooks (po zapisie)\n@@ -1 +1,74 @@\n-null\n+{\n+  \"SessionStart\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823\",\n+          \"timeout\": 5,\n+          \"async\": true\n+        }\n+      ]\n+    }\n+  ],\n+  \"UserPromptSubmit\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823\",\n+          \"timeout\": 5,\n+          \"async\": true\n+        }\n+      ]\n+    }\n+  ],\n+  \"Stop\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823\",\n+          \"timeout\": 5,\n+          \"async\": true\n+        }\n+      ]\n+    }\n+  ],\n+  \"SessionEnd\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823\",\n+          \"timeout\": 5,\n+          \"async\": true\n+        }\n+      ]\n+    }\n+  ],\n+  \"Interrupt\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823\",\n+          \"timeout\": 5,\n+          \"async\": true\n+        }\n+      ]\n+    }\n+  ],\n+  \"PermissionRequest\": [\n+    {\n+      \"matcher\": \"*\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent codex --port 47823 --wait 3>&1\",\n+          \"timeout\": 45\n+        }\n+      ]\n+    }\n+  ]\n+}\n",
+      "before": {
+        "exists": false,
+        "sha256": null,
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "cd4ba7b37d1cbc86f31722732946449099e280b66a54b9d2c665cd52e4f99c79",
+        "ours": 6
+      },
+      "changes": {
+        "added": [
+          "SessionStart",
+          "UserPromptSubmit",
+          "Stop",
+          "SessionEnd",
+          "Interrupt",
+          "PermissionRequest"
+        ],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 0
+      },
+      "reformat": false
+    },
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "change",
+      "diff": "--- /HOME/.claude/settings.json · hooks (teraz)\n+++ /HOME/.claude/settings.json · hooks (po zapisie)\n@@ -7,6 +7,297 @@\n           \"command\": \"echo done\"\n         }\n       ]\n+    },\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"PermissionRequest\": [\n+    {\n+      \"matcher\": \"*\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/decide\",\n+          \"timeout\": 620,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"SessionStart\": [\n+    {\n+      \"matcher\": \"startup|resume|clear|compact|fork\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"command\",\n+          \"command\": \"MC_DOCK=2 /bin/sh /HOME/.modular-context/dock/dock-hook.sh --observe --agent claude --port 47823\",\n+          \"async\": true,\n+          \"timeout\": 5\n+        }\n+      ]\n+    }\n+  ],\n+  \"UserPromptSubmit\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"StopFailure\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"SubagentStart\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"SubagentStop\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"PreCompact\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"PostCompact\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"SessionEnd\": [\n+    {\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 1,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"Notification\": [\n+    {\n+      \"matcher\": \"permission_prompt|idle_prompt|agent_needs_input|agent_completed\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"PostToolUse\": [\n+    {\n+      \"matcher\": \"*\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe-lite\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n+    }\n+  ],\n+  \"PostToolUseFailure\": [\n+    {\n+      \"matcher\": \"*\",\n+      \"hooks\": [\n+        {\n+          \"type\": \"http\",\n+          \"url\": \"http://127.0.0.1:47823/hook/observe-lite\",\n+          \"timeout\": 5,\n+          \"headers\": {\n+            \"X-MC-Dock\": \"1\",\n+            \"X-MC-Dock-Install\": \"2\",\n+            \"X-MC-Terminal\": \"$MC_TERMINAL_ID\",\n+            \"X-MC-Term-Session\": \"$TERM_SESSION_ID\",\n+            \"X-MC-Term-Program\": \"$TERM_PROGRAM\"\n+          },\n+          \"allowedEnvVars\": [\n+            \"MC_TERMINAL_ID\",\n+            \"TERM_SESSION_ID\",\n+            \"TERM_PROGRAM\"\n+          ]\n+        }\n+      ]\n     }\n   ]\n }\n",
+      "before": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "4d3735c4b3db82df9871686bb0be67ec7915bbc7bd96efb504b08045f07cec8c",
+        "ours": 13
+      },
+      "changes": {
+        "added": [
+          "Stop",
+          "PermissionRequest",
+          "SessionStart",
+          "UserPromptSubmit",
+          "StopFailure",
+          "SubagentStart",
+          "SubagentStop",
+          "PreCompact",
+          "PostCompact",
+          "SessionEnd",
+          "Notification",
+          "PostToolUse",
+          "PostToolUseFailure"
+        ],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "new",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "Codex: add 6 entries. Claude: add 13 entries; your own hook stays unchanged. launcher: new. In Codex, approve the hooks once with /hooks.",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": true,
+  "codexTrustInvalidated": false
+}

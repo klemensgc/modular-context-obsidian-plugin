@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "v": 1,
+  "claude": {
+    "available": false
+  },
+  "glauka": {
+    "used": false
+  },
+  "advisors": {
+    "enabled": 4,
+    "total": 4
+  },
+  "learn": {
+    "phase": "idle",
+    "consented": false
+  }
+}

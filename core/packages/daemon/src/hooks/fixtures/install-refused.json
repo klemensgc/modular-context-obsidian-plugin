@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "command": "install",
+  "dryRun": true,
+  "result": "refused",
+  "exitCode": 2,
+  "expect": null,
+  "files": [],
+  "launcher": null,
+  "server": null,
+  "claude": null,
+  "error": {
+    "kind": "refusal",
+    "code": "duplicate-set",
+    "message": "modularOS entries (13) are also in /HOME/.claude/settings.local.json, so Claude Code would send every event and decision twice. First run: dockd hooks uninstall --only claude --claude-settings /HOME/.claude/settings.local.json",
+    "path": "/HOME/.claude/settings.local.json",
+    "hint": [
+      "hooks",
+      "uninstall",
+      "--only",
+      "claude",
+      "--claude-settings",
+      "/HOME/.claude/settings.local.json"
+    ]
+  },
+  "summary": "modularOS entries (13) are also in /HOME/.claude/settings.local.json, so Claude Code would send every event and decision twice. First run: dockd hooks uninstall --only claude --claude-settings /HOME/.claude/settings.local.json",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false
+}

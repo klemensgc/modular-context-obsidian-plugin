@@ -1,0 +1,88 @@
+{
+  "v": 1,
+  "about": "GLAUKA-AUTOPILOT etap 1, pakiet F2-CORE (projekt §13): wzorzec odpowiedzi tras szkicu Glauki. Wszystkie trasy POST, X-MC-Dock: 1, JSON, strzeżone (agent = 403). Dane zmyślone (Deck, Docs, Invoices, Forms). glauka-routes.test.ts porównuje z tym plikiem ZESTAW KLUCZY i TYPY (pierwszy element tablic), nie bajty.",
+  "capabilities": { "commander": { "glauka": { "v": 1, "journal": "on", "thread": true, "suggestions": true, "did": true, "prompt": 1, "draft": 1, "look": "image" } } },
+  "requests": {
+    "draft": { "message": "Tell Invoices to fix the VAT rounding", "conversationId": "c_0123456789ab", "surface": "widget" },
+    "draft-look": { "message": "", "surface": "widget", "look": { "shot": "20300115-123000-demo01", "text": "× totals.test.ts expected 42 received 41", "frontApp": "md.obsidian", "noImage": false } },
+    "draft-revision": { "draftId": "d_0123456789ab", "message": "add a test too" },
+    "target": { "draftId": "d_0123456789ab", "agentId": "p:0:2" },
+    "undo": { "draftId": "d_0123456789ab" },
+    "send": { "draftId": "d_0123456789ab", "rev": 1 },
+    "close": { "draftId": "d_0123456789ab", "why": "esc" },
+    "get": {},
+    "sent": { "limit": 20 }
+  },
+  "responses": {
+    "draft": {
+      "ok": true,
+      "draft": {
+        "id": "d_0123456789ab", "rev": 1, "lang": "en", "origin": "talk", "look": null,
+        "say": "Asks Invoices to fix the VAT rounding.",
+        "prompt": "Fix the VAT rounding in src/totals.ts, then run npm test.",
+        "to": { "agentId": "p:0:3", "name": "Invoices", "reason": "named", "reasonText": "You named it." },
+        "rows": [
+          { "agentId": "p:0:2", "name": "Docs", "group": "done", "reach": "ok", "reachText": "Docs is ready." },
+          { "agentId": "p:0:3", "name": "Invoices", "group": "done", "reach": "ok", "reachText": "Invoices is ready." },
+          { "agentId": "p:0:1", "name": "Deck", "group": "working", "reach": "working", "reachText": "Deck is working. I'll light Send when it stops." }
+        ],
+        "flags": [],
+        "marks": [[48, 56]],
+        "expiresAt": 1894707000000
+      }
+    },
+    "draft-revision": {
+      "ok": true,
+      "draft": {
+        "id": "d_0123456789ab", "rev": 2, "lang": "en", "origin": "talk", "look": null,
+        "say": "Asks Invoices to fix the VAT rounding.",
+        "prompt": "Fix the VAT rounding in src/totals.ts and add a test, then run npm test.",
+        "changed": [[38, 52]],
+        "to": { "agentId": "p:0:2", "name": "Docs", "reason": "picked", "reasonText": "You picked it." },
+        "rows": [
+          { "agentId": "p:0:2", "name": "Docs", "group": "done", "reach": "ok", "reachText": "Docs is ready." }
+        ],
+        "flags": [],
+        "marks": [[63, 71]],
+        "expiresAt": 1894707000000
+      }
+    },
+    "draft-get-empty": { "ok": true, "draft": null },
+    "send-sent": { "ok": true, "outcome": "sent", "text": "Sent to Docs." },
+    "send-refused": { "ok": true, "outcome": "refused", "reason": "not-sent", "text": "Docs didn't take the prompt. Check its terminal before you try again." },
+    "close": { "ok": true },
+    "sent": {
+      "ok": true,
+      "entries": [
+        { "at": 1894705200000, "to": "Docs", "toId": "p:0:2", "origin": "talk", "outcome": "sent", "edits": 0, "text": "Fix the VAT rounding in src/totals.ts, then run npm test." }
+      ]
+    }
+  },
+  "errors": {
+    "400": { "ok": false, "error": "empty" },
+    "403": "peer guard (agent-caller): odpowiedź serwera jak przy /api/glauka/did",
+    "404": { "ok": false, "error": "no-agent" },
+    "409": { "ok": false, "error": "busy" },
+    "409-rev": { "ok": false, "error": "rev", "rev": 2 },
+    "409-max": { "ok": false, "error": "max-versions", "max": 8 },
+    "410": { "ok": false, "error": "gone" },
+    "422": { "ok": false, "error": "bad-shot", "reason": "stale" },
+    "502": { "ok": false, "error": "prompt-too-long", "max": 4000 },
+    "503": { "ok": false, "error": "model-unavailable" },
+    "503-no-claude": { "ok": false, "error": "no-claude" },
+    "501": { "ok": false, "error": "glauka-draft-unavailable" },
+    "403-unknown": { "ok": false, "error": "peer-unknown" },
+    "429": { "ok": false, "error": "calls-limit", "text": "Glauka reached her limit of 60 model calls this hour. Try again after 12:00." },
+    "notices": "Z7: Draft ma opcjonalne notices: [\"layer-changed\"], gdy warstwa 2 lub 3 zmieniła się poza biurkiem"
+  },
+  "reach": {
+    "ok": "<Name> is ready.",
+    "working": "<Name> is working. I'll light Send when it stops.",
+    "pending": "<Name> is waiting for your answer. Answer it first.",
+    "has-draft": "<Name> has text typed in its prompt. Clear it, then send.",
+    "terminal-app": "<Name> runs in Terminal. Sending to Terminal is off: turn on Settings › Agents › \"Type into Terminal.app windows\" or copy and paste there. | <Name> runs in Terminal, which takes one line up to 200 characters. This prompt is <N>. Copy and paste there.",
+    "other-terminal": "<Name> runs in iTerm. Copy and paste there.",
+    "codex": "<Name> is a Codex session. Glauka does not type into Codex. Copy the prompt and paste it there.",
+    "background": "<Name> runs in the background. Copy only."
+  }
+}

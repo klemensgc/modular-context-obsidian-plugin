@@ -1,0 +1,9 @@
+#!/bin/bash
+# Atrapa security: tożsamości podpisu tego konta z pliku stanu „identities” (domyślnie modularOS Local Signing).
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1" in
+  find-identity|find-certificate) _log READ "$@"
+    if [ -f "$S/identities" ]; then /bin/cat "$S/identities"; else echo '  1) ABCDEF "modularOS Local Signing"'; fi
+    echo "     1 valid identities found";;
+  *) _log CHANGE "$@";;
+esac

@@ -1,0 +1,4 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _n=app-node; _log READ "$@"
+if [ "$2 $3 $4" = "hooks status --json" ]; then printf '{\n  "schema": 1,\n  "result": "%s"\n}\n' "$(_stv hooks_result not-installed)"; exit 0; fi
+exit 0

@@ -1,0 +1,12 @@
+{
+  "key": "routines.enabled",
+  "source": "Tekst zgody na rozpoznawanie rutyn (K0-27, K0-13a)",
+  "pl": {
+    "title": "Rozpoznawaj rutyny.",
+    "body": "moduleONE zapamiętuje na tym Macu pierwsze polecenie każdej sesji Claude Code uruchomionej w terminalu oraz zadania zlecone z tablicy (przez 45 dni). Raz lub dwa razy dziennie wysyła je do Claude z prośbą o znalezienie powtarzalnych zadań — treść poleceń trafia wtedy do Anthropic, tak jak w zwykłej sesji. Wymaga internetu i zalogowanego Claude Code. Wyłączysz to jednym stuknięciem w Ustawieniach; odinstalowanie usuwa historię."
+  },
+  "en": {
+    "title": "Detect routines.",
+    "body": "moduleONE keeps, on this Mac, the first prompt of every Claude Code session started in a terminal and the tasks you start from the board (for 45 days). Once or twice a day it sends them to Claude to find repeated tasks — the prompts then go to Anthropic, just like in a regular session. Needs internet and a signed-in Claude Code. Turn it off with one tap in Settings; uninstalling deletes the history."
+  }
+}

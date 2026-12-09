@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "command": "status",
+  "dryRun": false,
+  "result": "outdated",
+  "exitCode": 1,
+  "expect": "6bdabee2f520e16e3479917d0f814167880108add90597d1ee90ac4d934f9a82",
+  "files": [
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "change",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "02dc3e13d963a158a330782827ffc467b10618219a05764f10de737f181a6616",
+        "ours": 13,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "01d0b4dc1c6ea9065b96d891ef4524eaffe47893cb16826fab832ee3cd524d64",
+        "ours": 13
+      },
+      "changes": {
+        "added": [],
+        "removed": [],
+        "replaced": [
+          "SessionStart"
+        ],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "unchanged",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": {
+    "ok": true,
+    "url": "http://127.0.0.1:47823",
+    "state": "ok"
+  },
+  "claude": {
+    "path": "/HOME/.local/bin/claude",
+    "version": "2.1.310",
+    "minOk": true
+  },
+  "summary": "The hooks are out of date. Claude: update 1 entry (SessionStart); your own hook stays unchanged.",
+  "backups": [],
+  "warnings": [
+    {
+      "code": "legacy-python-shim",
+      "message": "the hooks use the Python shim (/HOME/.modular-context/dock/dock-hook.py); dockd hooks install switches them to node"
+    }
+  ],
+  "restartSessions": false,
+  "codexTrustInvalidated": false,
+  "health": {
+    "shim": {
+      "observed": 3,
+      "lastAt": 1761400000000
+    },
+    "http": {
+      "observed": 41,
+      "lastAt": 1761400090000,
+      "unknownSids": 0
+    }
+  },
+  "legacyPythonShim": {
+    "present": true,
+    "referenced": true
+  }
+}

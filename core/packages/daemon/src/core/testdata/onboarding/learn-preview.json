@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "empty": false,
+  "sources": [
+    {
+      "id": "claude",
+      "path": "/Users/test/.claude",
+      "files": 6,
+      "bytes": 35841
+    },
+    {
+      "id": "codex",
+      "path": "/Users/test/.codex",
+      "files": 5,
+      "bytes": 25403
+    }
+  ],
+  "oldest": 1763424000000,
+  "newest": 1763424000000,
+  "historyLines": 13,
+  "projects": [
+    {
+      "name": "landing",
+      "path": "/Users/test/landing",
+      "count": 7,
+      "privateHint": true
+    },
+    {
+      "name": "docs",
+      "path": "/Users/test/docs",
+      "count": 4,
+      "privateHint": true
+    },
+    {
+      "name": "private-notes",
+      "path": "/Users/test/private-notes",
+      "count": 2,
+      "privateHint": true
+    }
+  ]
+}

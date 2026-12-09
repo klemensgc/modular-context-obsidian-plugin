@@ -1,0 +1,18 @@
+# _schemas/spotkanie.yaml — MC 2.0 starter (meetings and other raw sources)
+spotkanie:
+  version: 1
+  extends: core
+  kontrakt: write-once
+  location: "_transcripts/**"
+  frontmatter-location: summary-only # a raw transcript keeps whatever its exporter wrote; fields live in -summary.md
+  fields:
+    date:     { required: true, type: date }
+    category: { required: true, type: enum, stamped-from: path,
+                values-from: map.yaml/transcript-categories }
+    tags:     { required: false, type: list }
+    uczestnicy-nierozpoznani: { required: false, type: string-list }
+  edges:
+    uczestnicy: { type: link-list, target-type: osoba, required: false,
+                  note: "WARN when both uczestnicy: and uczestnicy-nierozpoznani: are missing" }
+  sources: { allowed-only-in: summary }
+  staleness: excluded

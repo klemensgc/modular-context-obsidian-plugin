@@ -1,0 +1,37 @@
+{
+  "ok": true,
+  "master": {
+    "judge": false,
+    "nudges": false
+  },
+  "settings": {
+    "ambientAfterMs": 1800000,
+    "fluxAmbient": true,
+    "theme": "dark",
+    "accent": "#eb670f",
+    "tone": "warm",
+    "watermark": true,
+    "companion": "supervisor",
+    "pet": null,
+    "list": {
+      "sort": "recent",
+      "layout": "scroll",
+      "showClosed": true,
+      "showTerminals": true
+    },
+    "laneWindow": "3h",
+    "clock": "minimal",
+    "notify": false,
+    "terminalAppSend": true,
+    "alarmSound": false,
+    "attentionMinTurnMs": 45000,
+    "glauka": true,
+    "mineHideAfterMs": 14400000,
+    "awayAfterMs": 600000,
+    "tidy": {},
+    "dotsSource": "agents"
+  },
+  "glauka": {
+    "journal": false
+  }
+}

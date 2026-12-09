@@ -1,0 +1,56 @@
+/* modularOS remote — service worker (plan §9, §10). Bez pamięci podręcznej: powłoka strony i API zawsze z sieci.
+   Tylko powiadomienia: `push` (zawsze pokazuje powiadomienie — wymóg iOS; tag = agent, więc nowe zastępuje stare)
+   i `notificationclick` (fokus otwartej strony albo nowe okno na /r/#/a/<id>). Treść powiadomienia przychodzi
+   z Maca bez tekstu pytania: {v:1, agentId, kind, title, body}.
+   Prośba od osoby (kind `peer-question` / `peer-agent`): tag = para (`peer-<id>`), stuknięcie otwiera /r/, gdzie
+   strona mówi „Answer on your Mac” (z telefonu nie da się odpowiedzieć). Pole `open` każdej wysyłki to pary, od których
+   coś jeszcze czeka: powiadomienia pozostałych par są zdejmowane (prośba już nie czeka). */
+"use strict";
+self.addEventListener("install", function () { self.skipWaiting(); });
+self.addEventListener("activate", function (event) { event.waitUntil(self.clients.claim()); });
+
+var PEER_RE = /^peer_[0-9a-f]{16}$/;
+
+/** Zdejmuje powiadomienia par spoza listy `open` (null = lista nieznana, nic nie zdejmujemy). */
+function withdrawPeers(open) {
+  if (!Array.isArray(open) || !self.registration.getNotifications) return Promise.resolve();
+  var keep = {};
+  for (var i = 0; i < open.length && i < 64; i++) if (typeof open[i] === "string" && PEER_RE.test(open[i])) keep["peer-" + open[i]] = true;
+  return self.registration.getNotifications().then(function (list) {
+    for (var j = 0; j < list.length; j++) {
+      var t = list[j].tag || "";
+      if (t.indexOf("peer-") === 0 && !keep[t]) list[j].close();
+    }
+  }).catch(function () {});
+}
+
+self.addEventListener("push", function (event) {
+  var d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
+  if (!d || typeof d !== "object") d = {};
+  var title = typeof d.title === "string" && d.title ? d.title.slice(0, 80) : "modularOS";
+  var body = typeof d.body === "string" ? d.body.slice(0, 160) : "";
+  var agentId = typeof d.agentId === "string" ? d.agentId.slice(0, 160) : "";
+  var peer = typeof d.peer === "string" && PEER_RE.test(d.peer) ? d.peer : "";
+  var tag = peer ? "peer-" + peer : (agentId || "modularos");
+  event.waitUntil(withdrawPeers(d.open === undefined ? [] : d.open).then(function () {
+    return self.registration.showNotification(title, {
+      body: body, tag: tag, data: { agentId: peer ? "" : agentId, peer: peer }, icon: "icon-192.png", badge: "icon-192.png"
+    });
+  }));
+});
+
+self.addEventListener("notificationclick", function (event) {
+  event.notification.close();
+  var id = event.notification.data && event.notification.data.agentId;
+  var url = new URL(id ? "/r/#/a/" + encodeURIComponent(id) : "/r/", self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (new URL(c.url).pathname.indexOf("/r/") === 0) {
+        return c.focus().then(function (fc) { return fc && fc.navigate ? fc.navigate(url).catch(function () { return fc; }) : fc; });
+      }
+    }
+    return self.clients.openWindow(url);
+  }));
+});

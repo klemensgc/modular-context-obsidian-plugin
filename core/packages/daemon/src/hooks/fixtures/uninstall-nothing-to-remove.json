@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "command": "uninstall",
+  "dryRun": false,
+  "result": "nothing-to-remove",
+  "exitCode": 0,
+  "expect": "922cadd5a0a85481c6a13de7370857f24f87d52dcecfd2d4c5d0cd38989a9c1c",
+  "files": [
+    {
+      "target": "claude",
+      "path": "/HOME/.claude/settings.json",
+      "status": "unchanged",
+      "diff": null,
+      "before": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0,
+        "legacy": 0
+      },
+      "after": {
+        "exists": true,
+        "sha256": "bcfa926e4f59a141c410a84451f00f6047cfed13eb95c149142ff7772fe4f464",
+        "ours": 0
+      },
+      "changes": {
+        "added": [],
+        "removed": [],
+        "replaced": [],
+        "legacyRemoved": 0,
+        "foreignKept": 1
+      },
+      "reformat": false
+    }
+  ],
+  "launcher": {
+    "path": "/HOME/.modular-context/dock/dock-hook.sh",
+    "status": "unchanged",
+    "node": "/HOME/Applications/moduleONE.app/Contents/Helpers/node",
+    "nodeOk": true,
+    "shim": "/HOME/Applications/moduleONE.app/Contents/Resources/daemon/dock-hook.cjs",
+    "shimOk": true
+  },
+  "server": null,
+  "claude": null,
+  "summary": "No modularOS hooks to remove. Nothing changed.",
+  "backups": [],
+  "warnings": [],
+  "restartSessions": false,
+  "codexTrustInvalidated": false
+}

@@ -1,0 +1,89 @@
+{
+  "_comment": "Wzorzec kontraktu core ↔ widget, runda 2 (D2–D9). GET /api/agents?monitor=1 zyskuje pole najwyższego poziomu `mine` (liczone w demonie, jeden zbiór dla listy, kropek, licznika i powiadomień): visible = przypięci + żywi w terminalach pluginu (wiersze `p:`), others = reszta żywych (Terminal.app, w tle, zamknięty terminal Obsidiana z żywym procesem) oraz nieprzypięci z pluginu bez ruchu od hideAfterMs (domyślnie 4 h = 14400000, ustawienie `mineHideAfterMs`, 0 = nigdy; wracają sami, gdy pracują albo pytają). Zamknięte, puste i zwykłe powłoki nie trafiają nigdzie. Kolejność obu list i `pinned`: najpilniejszy pierwszy — czeka > skończył > pracuje > bezczynny; wśród czekających najdłużej czekający, w pozostałych najświeższy; remis: przypięty pierwszy. `pinned` = przypięci (podzbiór visible; lewe skrzydło bierze pierwszego, przy 2–5 przypiętych reszta jako kropki). `pins` tylko dla wierszy z pinezką albo dzwonkiem; trzymane w demonie po sessionId (`dockPins`), więc przeżywają przeładowanie pluginu i zmianę id wiersza. Dzwonek bez jawnego wpisu = obserwacja (`watched`) z modułu/tablicy. Per agent opcjonalnie `question` (oczekujące AskUserQuestion: pierwsze pytanie, opcje pod sobą, multi, steps = liczba pytań decyzji) i `permission` (oczekująca zgoda: narzędzie i pełne polecenie; Edit: angielski nagłówek + cały diff -/+ i `diff` {file, added, removed}; truncated: true powyżej 8000 znaków). Plan nie ma karty (zawsze w terminalu). Akcje: `routes` niżej; każda z requestId nieaktualnym albo do agenta, który już nie czeka, NIE jest wysyłana (409, jeden kod). Reguła przerywania D6 (karta/dźwięk/rozwinięcie i baner macOS): dzwonek albo workflow (biegnący lub zakończony ≤ 5 min temu) i tura ≥ 60 s (dla workflowu: cały przebieg) — widget czyta ją z `alarms[].quiet`. Stary demon: brak `mine`, `question`, `permission` i `capabilities.widget` — widget jak dziś. Plik pilnuje test `mine-fixture.test.ts` (porównanie z computeMine / rowQuestion / rowPermission).",
+  "mine": {
+    "visible": ["p:0:1", "p:0:2", "p:0:10", "p:0:3", "p:0:4"],
+    "others": ["c:aaaaaaaa-1111-4222-8333-000000000006", "c:aaaaaaaa-1111-4222-8333-000000000007", "p:0:5"],
+    "pinned": ["p:0:1"],
+    "pins": {
+      "p:0:1": { "pinned": true, "bell": true },
+      "p:0:3": { "pinned": false, "bell": true }
+    },
+    "hideAfterMs": 14400000,
+    "othersWaiting": [],
+    "autoBell": []
+  },
+  "agents": [
+    {
+      "id": "p:0:1",
+      "question": {
+        "requestId": "11111111-2222-4333-8444-555555555555",
+        "text": "Which layout should the card use?",
+        "header": "Layout",
+        "options": [
+          { "label": "Stacked rows (Recommended)", "description": "Answers under each other, number badges" },
+          { "label": "Two columns" },
+          { "label": "Keep today's card" }
+        ],
+        "multi": false,
+        "steps": 1
+      }
+    },
+    {
+      "id": "p:0:2",
+      "permission": {
+        "requestId": "22222222-2222-4333-8444-555555555555",
+        "tool": "Bash",
+        "command": "rm -rf build && npm run build -- --verbose"
+      }
+    },
+    {
+      "id": "p:0:10",
+      "permission": {
+        "requestId": "33333333-2222-4333-8444-555555555555",
+        "tool": "Edit",
+        "command": "Edit: /w/card.swift · one occurrence\n-let gap = 8\n+let gap = 6\n+let rowHeight = 28",
+        "diff": { "file": "/w/card.swift", "added": 2, "removed": 1 }
+      }
+    }
+  ],
+  "routes": {
+    "POST /api/pin": {
+      "request": { "id": "p:0:3", "pinned": true, "bell": true },
+      "response": { "ok": true, "id": "p:0:3", "sessionId": "aaaaaaaa-1111-4222-8333-000000000003", "pinned": true, "bell": true },
+      "errors": { "400": "bad request (pinned/bell nie boolean albo oba brak)", "404": "unknown", "409": "no-session | limit (6. żywy przypięty; najwyżej 5 — pinezki zamkniętych sesji to pamięć na wznowienie i limitu nie zajmują)", "501": "pin unavailable" }
+    },
+    "POST /api/answer": {
+      "request": { "id": "p:0:1", "option": 0, "requestId": "11111111-2222-4333-8444-555555555555", "viewerId": "widget-notch-0123456789abcdef" },
+      "viewerId": "opcjonalny (16–128 znaków [A-Za-z0-9_-]); odnawia jawny lease widza widgetu jak POST /api/viewer {ready:true}, także gdy akcja zostanie odrzucona",
+      "variants": "dokładnie jedno z: option (indeks od 0; tablica indeksów przy multi), text (dyktowanie: odpowiedź własna na pytanie albo — bez pytania — wiadomość do agenta przez InputService jak POST /api/terminal/send), answers[] (pytanie wieloczęściowe, wartość per pytanie)",
+      "response": { "ok": true, "via": "decision" },
+      "responseText": { "ok": true, "via": "terminal", "outcome": "sent", "requestId": "<input request id>" },
+      "errors": { "400": "bad request | bad text | bad requestId | bad viewerId | bad-option | bad-answer | not-multi", "404": "unknown", "409": "changed | multi-part | not-waiting | not-a-question | plan-in-terminal", "501": "terminal send unavailable" }
+    },
+    "POST /api/permission": {
+      "request": { "id": "p:0:2", "allow": true, "requestId": "22222222-2222-4333-8444-555555555555", "viewerId": "widget-notch-0123456789abcdef" },
+      "response": { "ok": true, "via": "decision", "allow": true },
+      "errors": { "400": "bad allow | bad requestId | bad viewerId", "404": "unknown", "409": "changed | not-waiting | plan-in-terminal" }
+    },
+    "POST /api/focus": {
+      "request": { "id": "p:0:1", "open": false, "resume": true },
+      "response": { "ok": true, "result": "focused", "app": "obsidian", "reason": "terminal" },
+      "rule": "KLIK 16.11: resume:true = zamknięta sesja wznawia się w nowym terminalu Obsidiana (open:false = bez okna Terminal.app); host w karencji = ponowienie do 3 s; rozmowa aplikacji Codex = codex://threads/<id> (app: codex). reason: terminal | resumed | codex-thread | codex-app | background | terminal-closed | automation | reconnecting | transcript-gone | no-terminal",
+      "errors": { "400": "bad id", "404": "gone (reason: no-terminal | reconnecting | transcript-gone)" }
+    },
+    "POST /api/focus-tab": {
+      "request": { "tabId": "t_aaaaaaa1" },
+      "response": { "ok": true, "result": "focused", "id": "p:0:1", "app": "obsidian" },
+      "rule": "najpilniejszy agent taba (czeka > skończył > pracuje), bez agentów — terminal aktywny albo pierwszy; plugin przełącza tab w switchTo; bez nowych okien (open: false)",
+      "errors": { "400": "bad tabId", "404": "no-tabs | unknown-tab | gone" }
+    },
+    "GET /api/capabilities": {
+      "widget": { "mine": true, "pin": true, "answer": true, "permission": true, "focusTab": true, "viewer": true, "leaseMs": 20000 }
+    },
+    "POST /api/viewer": {
+      "request": { "viewerId": "widget-notch-0123456789abcdef", "ready": true },
+      "response": { "ok": true, "leaseMs": 20000 },
+      "rule": "jawny widz (istniejąca trasa, jak okno Maca i moduł): pytanie albo zgoda sesji BEZ okna w terminalu (claude -p, sesja w tle) czeka na kartę tylko przy żywym lease; bez widza i bez Notification permission_prompt demon po 15 s zwalnia decyzję jako unattended (agent dostaje {}). Odnawiać co < leaseMs; ready:false przy chowaniu."
+    }
+  }
+}

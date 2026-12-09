@@ -1,0 +1,20 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"
+case "$1" in
+  -l) _log READ "$@"
+      echo "Software Update Tool"; echo; echo "Finding available software"
+      if _st clt_label_none; then echo "No new software available."; exit 0; fi
+      echo "Software Update found the following new or updated software:"
+      echo "* Label: Command Line Tools for Xcode-15.3"
+      echo "	Title: Command Line Tools for Xcode, Version: 15.3, Size: 700000KiB, Recommended: YES, "
+      echo "* Label: Command Line Tools for Xcode-16.4"
+      echo "	Title: Command Line Tools for Xcode, Version: 16.4, Size: 900000KiB, Recommended: YES, "
+      exit 0;;
+  -i) _log CHANGE "$@"
+      _wyjscie_wrogie
+      _st su_fail && { echo "Error installing updates." >&2; exit 1; }
+      d="$R/Library/Developer/CommandLineTools/usr/bin"; /bin/mkdir -p "$d"
+      /bin/cp "$MO_STUB_DIR/git" "$d/git"; /bin/cp "$MO_STUB_DIR/python3" "$d/python3"
+      echo "Downloading $2"; echo "Installing $2"; echo "Done with $2"; exit 0;;
+  *) _log READ "$@"; exit 0;;
+esac

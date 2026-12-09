@@ -1,0 +1,3 @@
+#!/bin/bash
+. "$MO_STUB_DIR/_wspolne.sh"; _log READ "$@"
+case "$1" in --version) echo "v$(_stv node_version 22.11.0)";; *) exit 0;; esac

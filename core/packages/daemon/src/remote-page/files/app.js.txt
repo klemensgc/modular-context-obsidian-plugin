@@ -1,0 +1,2808 @@
+/* modularOS remote — strona telefonu (WP-REMOTE, plan §6–§9; nowy wygląd: TELEFON-K1 pakiet 1B). Jeden klasyczny skrypt bez bibliotek.
+   CSP (plan §4): bez eval, bez stylów i skryptów w HTML; style dynamiczne tylko przez CSSOM (el.style.x).
+   Treść z usługi (nazwy agentów, pytania, polecenia) wstawiana WYŁĄCZNIE przez textContent.
+   Transport: jedna funkcja call(kind, body) — jedyne miejsce do podmiany na przyszły przekaźnik (plan §7). */
+(function () {
+  "use strict";
+
+  /* ── Teksty błędów: każdy kod z planu §4, §6, §7, §8 (test statyczny sprawdza kompletność) ── */
+  /*ERRORS*/
+  var ERRORS = {
+    // §6 logowanie
+    "bad-request": "Something went wrong. Try again.",
+    "bad-proof": "This browser couldn't prove its key. Reload the page and try again.",
+    "nonce-expired": "Sign-in took too long. Try again.",
+    "bad-credentials": "Wrong password.",
+    "no-password": "No password is set yet. Set one on your Mac: Settings › Plugins › Phone.",
+    "locked": "Sign-in is locked after too many tries. Unlock it on your Mac.",
+    "rate-limited": "Too many tries. Wait a moment and try again.",
+    "busy": "Your Mac is busy. Try again in a second.",
+    "device-revoked": "This phone was removed on your Mac. Sign in with the password to add it again.",
+    "too-many-devices": "Too many devices. Remove one on your Mac first.",
+    "no-passkey": "No passkey is set up yet. Use the password.",
+    // §7 koperta
+    "bad-envelope": "Your Mac couldn't read that request. Try again.",
+    "unsupported-enc": "This page is out of date. Reload it.",
+    "wrong-mac": "This page belongs to a different Mac. Sign in again.",
+    "unknown-device": "Your Mac doesn't know this phone. Sign in again.",
+    "bad-signature": "Your Mac couldn't verify this phone. Sign in again.",
+    "clock-skew": "Your phone's clock is off. Check the time and try again.",
+    "replay": "That request was already sent. Try again.",
+    "no-session": "You were signed out. Sign in again.",
+    "unknown-kind": "Your Mac doesn't support this yet. Update modularOS.",
+    // §8 rodzaje
+    "unknown": "This agent isn’t on the list anymore. It closed or went back to the background.",
+    "changed": "This question changed.",
+    "not-waiting": "The agent isn't waiting anymore.",
+    "plan-in-terminal": "Answer this one on your Mac.",
+    "not-a-question": "This isn't a question anymore.",
+    "multi-part": "This question has several parts. Answer them one by one.",
+    "bad-option": "That option isn't there anymore.",
+    "bad-answer": "That answer doesn't fit this question.",
+    "not-multi": "Pick one option.",
+    "truncated": "Too long to review here. Answer this one on your Mac.",
+    "pending-question": "The agent is waiting for an answer first.",
+    "cant-reach": "Can't reach this agent right now.",
+    "queue-full": "Too many messages are waiting. Cancel one first.",
+    "bad-text": "Type a message first.",
+    "unavailable": "Your Mac's agents service is starting. Try again in a moment.",
+    "internal": "Something went wrong on your Mac. Try again.",
+    "too-long": "That message is too long.",
+    "multiline-unsupported": "This terminal takes one line, up to 200 characters.",
+    "already-sent": "Already sent.",
+    "not-working": "The agent isn't working right now.",
+    "no-terminal": "This agent has no terminal to stop.",
+    "host-error": "Your Mac couldn't stop the turn. Try again.",
+    "too-many": "Too many passkeys. Remove one on your Mac.",
+    "bad-credential": "The passkey didn't work. Try again.",
+    "push-off": "Notifications are off on your Mac.",
+    "bad-endpoint": "This browser can't receive notifications.",
+    "no-subscription": "Notifications aren't set up on this phone.",
+    "push-failed": "The test notification didn't go through.",
+    "pending-denied": "Your Mac said no to this phone.",
+    "pending-expired": "The request expired. Try again.",
+    "passkey-canceled": "Passkey sign-in was canceled.",
+    "passkey-unsupported": "This browser can't use passkeys here. Use the password.",
+    "passkey-exists": "This passkey is already set up.",
+    // §4 furtka
+    "wrong-host": "This address doesn't match your Mac's settings.",
+    "bad-origin": "This address doesn't match your Mac's settings.",
+    "unsupported-media-type": "Your Mac couldn't read that request. Try again.",
+    "too-large": "That's too long to send.",
+    "not-tailnet": "Open this page through your private network.",
+    // TELEFON-K1 (kontrakt §7)
+    "transcript-unavailable": "Transcript isn’t available for Codex yet.",
+    "cursor-stale": "The transcript changed. Loading the end again.",
+    "unknown-item": "That step isn’t available anymore.",
+    "masked": "Part of this command is hidden. Allow it on your Mac, or deny it here.",
+    // Telefon, etap I: Hide, Close, „Close all done”, Undo (kontrakt §9)
+    "needs-confirm": "This agent is busy. Confirm to close it.",
+    "no-process": "Couldn’t find this agent’s process. Close it on your Mac.",
+    "unsupported": "Close isn’t available for Codex yet.",
+    "already-closing": "Already closing.",
+    "nothing-to-close": "Nothing to close.",
+    "too-late": "Too late. Resume it on your Mac.",
+    "followed": "Followed agents stay on the list.",
+    "working": "Still working — nothing was hidden.",
+    "needs-you": "Waiting for you — nothing was hidden.",
+    "cant-hide": "This agent can’t be hidden yet.",
+    // strona
+    "network": "Can't reach your Mac.",
+    "offline": "You're offline.",
+    "signout-unconfirmed": "Signed out on this phone only. Your Mac didn't confirm it and may still send notifications here. Sign in and sign out again, or remove this phone in Settings › Plugins › Phone on your Mac.",
+    "no-crypto": "This browser can't keep a device key. Open the page over HTTPS in Safari or Chrome."
+  };
+  /*END-ERRORS*/
+
+  /* ── Powody, dla których prompt nie wychodzi od razu (plan §8.5) ── */
+  /*REASONS*/
+  var QUEUED_TEXT = "Queued. Sends when the agent stops.";
+  var REASONS = {
+    "not-idle": QUEUED_TEXT, "pending": QUEUED_TEXT, "unstable": QUEUED_TEXT, "busy": QUEUED_TEXT,
+    "rate-limited": QUEUED_TEXT, "stale-cli": QUEUED_TEXT, "not-ready": QUEUED_TEXT,
+    "draft": "Queued. There is unsent text in the terminal on your Mac.",
+    "unsupported": "Can’t reach this agent: Codex doesn’t take prompts from outside yet.",
+    "unsupported-terminal": "Can’t reach this agent: it runs in a terminal modularOS can’t type into.",
+    "no-session": "Can’t reach this agent: it runs in a terminal modularOS can’t type into.",
+    "terminal-app-disabled": "Can’t reach this agent: typing into Terminal is turned off on your Mac.",
+    "too-long": "This terminal takes one line, up to 200 characters.",
+    "multiline-unsupported": "This terminal takes one line, up to 200 characters.",
+    "restarted": "the Mac service restarted.",
+    "expired": "it waited too long.",
+    "not-submitted": "it was typed but not sent. Check your Mac."
+  };
+  /*END-REASONS*/
+  var GENERIC_CANT = "Can’t reach this agent right now.";
+  function reasonText(code) {
+    if (!code) return GENERIC_CANT;
+    if (REASONS[code]) return REASONS[code];
+    return GENERIC_CANT; // restored, unknown-target, disabled, error, tcc, osascript*, host-* (+ kod drobnym drukiem)
+  }
+  function errorText(code, extra) {
+    if (code === "too-long" && extra && extra.max) return "That message is too long. The limit is " + extra.max + " characters.";
+    if (code === "cant-reach" && extra && extra.reason) return reasonText(extra.reason);
+    return ERRORS[code] || "Something went wrong (" + String(code).slice(0, 40) + ").";
+  }
+
+  var POLL_WAIT_MS = 25000;
+  var BACKOFF = [2000, 4000, 8000, 15000];
+  var RETRY_MS = 9 * 60000;   // Retry, póki Mac pamięta clientId (10 min)
+  var ARM_MS = 600;            // zgoda zwykłym przyciskiem: nieczynna 600 ms od pojawienia się karty (kontrakt §5)
+  var SLEEP_HINT = "It may be asleep, or Tailscale is off on this phone.";
+  var DB_NAME = "mo-remote";
+
+  /* ── Stan strony ── */
+  var S = {
+    hello: null, macId: null, keys: null, device: null, token: null, seq: 0, skew: 0,
+    state: null, asks: 0, stateAsk: 0, lastOkAt: 0, link: "connecting", fails: 0, polling: false, pollAbort: null, pollTimer: null, pollGen: 0,
+    idleOpen: false, detail: null, stopConfirm: false, busy: false,
+    // TELEFON-K1: karty w wątku, szuflada, arkusz plusa, adresat, historia (wszystko tylko w pamięci tego otwarcia)
+    cards: {}, qs: {}, armed: {}, shownKey: {}, changedFor: {}, done: [], sent: [], to: null, toMode: "prompt", drawer: false, sheet: false,
+    drawerHist: false, homeHist: false, hist: null, scrollMem: {}, deferred: false,
+    // Etap I: odsłonięty wiersz, zamykane z tego telefonu, schowane rozwinięte, zwijanie wiadomości, dotyk i przewijanie
+    openRow: null, gone: {}, hiddenOpen: false, expanded: {}, measured: {}, bigOnce: {}, foldNow: {}, miniShow: false,
+    touchOn: false, touchEnd: 0, scrollAt: 0, heldDirty: false, swallow: 0, confirmFor: null, actsFor: null, folding: false
+  };
+
+  /* ── Pomocnicze ── */
+  function $(sel) { return document.querySelector(sel); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
+  function add(parent) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) parent.appendChild(arguments[i]); return parent; }
+  function button(cls, text, onClick) {
+    var b = el("button", cls, text); b.type = "button";
+    // Obsługa w polu `_h`: przerysowanie w miejscu (etap I §6) podmienia ją w zachowanym węźle.
+    b._h = onClick || null;
+    b.addEventListener("click", tap);
+    return b;
+  }
+  function tap(e) { if (this._h) this._h.call(this, e); }
+  /** Węzeł na ekranie: po przerysowaniu w miejscu nowy węzeł wskazuje zachowany (`_real`). */
+  function live(n) { return (n && n._real) || n; }
+  function online() { return S.link === "online"; }
+  function now() { return Date.now(); }
+  function ago(ms) {
+    if (ms == null || !(ms >= 0)) return "";
+    var s = Math.floor(ms / 1000);
+    if (s < 60) return s + "s";
+    var m = Math.floor(s / 60);
+    if (m < 60) return m + "m";
+    var h = Math.floor(m / 60);
+    if (h < 48) return h + "h";
+    return Math.floor(h / 24) + "d";
+  }
+  function hhmm(t) { var d = new Date(t); return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
+  var toastTimer = null;
+  function toast(text) {
+    var t = $("#toast"); if (!t) return;
+    t.textContent = text; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 2600);
+  }
+  function RemoteError(code, status, extra) { this.code = code; this.status = status; this.extra = extra || {}; }
+
+  /* ── base64url i SHA-256 ── */
+  function b64u(bytes) {
+    var u = new Uint8Array(bytes), s = "";
+    for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function unb64u(str) {
+    var s = atob(str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4));
+    var u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  var enc = new TextEncoder();
+  function sha256b64(bytes) { return crypto.subtle.digest("SHA-256", bytes).then(b64u); }
+
+  /* ── IndexedDB `mo-remote`: klucze z przedrostkiem mac.id (plan §9; drugi Mac = drugi przedrostek) ── */
+  var dbp = null, memory = {};
+  function db() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (resolve) {
+      try {
+        var r = indexedDB.open(DB_NAME, 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore("kv"); };
+        r.onsuccess = function () { resolve(r.result); };
+        r.onerror = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return dbp;
+  }
+  function kget(key, global) {
+    var k = global ? key : S.macId + ":" + key;
+    return db().then(function (d) {
+      if (!d) return memory[k];
+      return new Promise(function (resolve) {
+        try {
+          var r = d.transaction("kv").objectStore("kv").get(k);
+          r.onsuccess = function () { resolve(r.result); };
+          r.onerror = function () { resolve(memory[k]); };
+        } catch (e) { resolve(memory[k]); }
+      });
+    });
+  }
+  function kset(key, value, global) {
+    var k = global ? key : S.macId + ":" + key;
+    memory[k] = value;
+    return db().then(function (d) {
+      if (!d) return;
+      return new Promise(function (resolve) {
+        try {
+          var t = d.transaction("kv", "readwrite");
+          if (value === undefined) t.objectStore("kv").delete(k); else t.objectStore("kv").put(value, k);
+          t.oncomplete = function () { resolve(); };
+          t.onerror = function () { resolve(); };
+        } catch (e) { resolve(); }
+      });
+    });
+  }
+
+  /* ── Klucze urządzenia: dwie pary P-256, extractable:false (ECDSA do podpisu, ECDH pod szyfrowanie w przekaźniku) ── */
+  function pubJwk(key) {
+    return crypto.subtle.exportKey("jwk", key).then(function (j) { return { kty: "EC", crv: "P-256", x: j.x, y: j.y }; });
+  }
+  function ensureKeys() {
+    if (S.keys) return Promise.resolve(S.keys);
+    if (!window.crypto || !crypto.subtle) return Promise.reject(new RemoteError("no-crypto"));
+    return kget("keys").then(function (k) {
+      if (k && k.sign && k.ecdh && k.signPub && k.ecdhPub) { S.keys = k; return k; }
+      return Promise.all([
+        crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]),
+        crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+      ]).then(function (pairs) {
+        return Promise.all([pubJwk(pairs[0].publicKey), pubJwk(pairs[1].publicKey)]).then(function (pubs) {
+          var keys = { sign: pairs[0].privateKey, ecdh: pairs[1].privateKey, signPub: pubs[0], ecdhPub: pubs[1] };
+          S.keys = keys;
+          return kset("keys", keys).then(function () { return keys; });
+        });
+      });
+    });
+  }
+  function sign(text) {
+    return crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, S.keys.sign, enc.encode(text)).then(b64u);
+  }
+  /** Dowód przy zapisie urządzenia (plan §6): `mo-remote-enroll-v1\n<mac.id>\n<nonce>\n<b64url SHA-256(x‖y)>`. */
+  function enrollProof(nonce) {
+    var x = unb64u(S.keys.signPub.x), y = unb64u(S.keys.signPub.y), xy = new Uint8Array(x.length + y.length);
+    xy.set(x, 0); xy.set(y, x.length);
+    return sha256b64(xy).then(function (h) { return sign("mo-remote-enroll-v1\n" + S.macId + "\n" + nonce + "\n" + h); });
+  }
+  function deviceGuess() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone/.test(ua)) return { name: "iPhone", kind: "iphone" };
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && !/Chrome/.test(ua) && navigator.maxTouchPoints > 1)) return { name: "iPad", kind: "ipad" };
+    if (/Android/.test(ua)) return { name: "Android phone", kind: "android" };
+    if (/Macintosh|Windows|Linux|CrOS/.test(ua)) return { name: "Browser", kind: "desktop" };
+    return { name: "Phone", kind: "other" };
+  }
+
+  /* ── HTTP ── */
+  function postJson(path, obj, signal) {
+    return fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj),
+      credentials: "omit", cache: "no-store", signal: signal
+    });
+  }
+  function readJson(res) {
+    return res.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return null; } });
+  }
+
+  /* ── Transport: jedna funkcja call(kind, body) (plan §7, §9) ── */
+  function call(kind, body, opts) {
+    opts = opts || {};
+    if (!S.token || !S.device || !S.keys) return Promise.reject(new RemoteError("no-session", 401));
+    var bodyStr = JSON.stringify(body || {});
+    var seq = ++S.seq;
+    var ts = now() + S.skew;
+    var env = { v: 1, mac: S.macId, dev: S.device.id, sess: S.token, seq: seq, ts: ts, enc: "none", kind: kind, body: bodyStr, sig: "" };
+    var saved = kset("seq", seq);
+    return sha256b64(enc.encode(bodyStr)).then(function (h) {
+      return sign("mo-remote-v1\n" + env.mac + "\n" + env.dev + "\n" + seq + "\n" + ts + "\nnone\n" + kind + "\n" + h);
+    }).then(function (sig) {
+      env.sig = sig;
+      return saved;
+    }).then(function () {
+      return postJson("/r/api/call", env, opts.signal).catch(function (e) {
+        if (e && e.name === "AbortError") throw new RemoteError("aborted", 0);
+        throw new RemoteError(navigator.onLine === false ? "offline" : "network", 0);
+      });
+    }).then(function (res) {
+      return readJson(res).then(function (j) {
+        if (res.ok && j && j.ok) {
+          if (j.session && j.session.token) { S.token = j.session.token; kset("token", j.session.token); }
+          return j.body || {};
+        }
+        var code = j && j.error ? String(j.error) : (res.status >= 500 ? "network" : "bad-request");
+        if (code === "clock-skew" && j && typeof j.now === "number" && !opts.retried) {
+          S.skew = j.now - now();
+          kset("skew", S.skew);
+          return call(kind, body, { signal: opts.signal, retried: true });
+        }
+        // Furtka po restarcie odrzuca koperty sprzed otwarcia (409 replay): jedno ponowienie z nowym seq i ts (szlif 6).
+        if (code === "replay" && !opts.retried) return call(kind, body, { signal: opts.signal, retried: true });
+        if (code === "no-session" || code === "device-revoked" || code === "unknown-device" || code === "wrong-mac" || code === "bad-signature") {
+          signedOut(code);
+        }
+        throw new RemoteError(code, res.status, j || {});
+      });
+    });
+  }
+
+  function signedOut(code) {
+    S.token = null;
+    S.pet = null; S.petAsked = 0;
+    stopPolling();
+    kset("token", undefined);
+    S.loginNote = code ? errorText(code) : "";
+    if (code === "device-revoked" || code === "unknown-device" || code === "wrong-mac") { S.device = null; kset("device", undefined); }
+    // Odwołany klucz jest spalony: następne logowanie hasłem zapisuje nowe urządzenie z nową parą kluczy (zlecenie 2 szlifu).
+    if (code === "device-revoked") { S.keys = null; kset("keys", undefined); S.seq = 0; kset("seq", undefined); }
+    go("#/login");
+  }
+
+  /* ── Start ── */
+  function hello() {
+    return fetch("/r/api/hello", { credentials: "omit", cache: "no-store" }).then(function (res) {
+      return readJson(res).then(function (j) {
+        if (!res.ok || !j || !j.ok) throw new RemoteError(j && j.error ? j.error : "network", res.status, j || {});
+        S.hello = j; S.macId = j.mac.id;
+        kset("last-mac", { id: j.mac.id, name: j.mac.name }, true);
+        if (typeof j.now === "number" && !S.skewKnown) S.skew = j.now - now();
+        return j;
+      });
+    });
+  }
+  function boot() {
+    renderLoading();
+    hello().then(function () {
+      return loadStored();
+    }).then(function () {
+      return ensureKeys().catch(function () { return null; });
+    }).then(function () {
+      if (!S.token) { if (location.hash === "#/pending") route(); else go("#/login"); return; }
+      if (!location.hash || location.hash === "#/login") go("#/"); else route();
+      startPolling(); if (GL) GL.open();
+    }).catch(function (e) {
+      S.bootError = e && e.code ? e.code : "network";
+      // Mac nieosiągalny przy starcie (plan §8.6): ostatni znany stan ostatniego Maca, akcje nieczynne, odpytywanie wraca samo.
+      kget("last-mac", true).then(function (m) {
+        if (!m || !m.id || S.bootError !== "network") return null;
+        S.macId = m.id;
+        return loadStored().then(function () { return kget("keys"); }).then(function (k) {
+          if (!S.token || !k) return null;
+          S.keys = k;
+          S.hello = { mac: m, methods: {} };
+          return true;
+        });
+      }).then(function (ok) {
+        S.link = navigator.onLine === false ? "offline" : "asleep";
+        S.fails = 2;
+        if (ok) { route(); startPolling(); return; }
+        renderUnreachable();
+        setTimeout(boot, 5000);
+      });
+    });
+  }
+  function loadStored() {
+    return Promise.all([kget("device"), kget("token"), kget("seq"), kget("skew"), kget("state"), kget("lastOkAt"), kget("to")]).then(function (v) {
+      S.device = v[0] || null; S.token = v[1] || null; S.seq = typeof v[2] === "number" ? v[2] : 0;
+      S.to = typeof v[6] === "string" ? v[6] : null;
+      if (typeof v[3] === "number") { S.skew = v[3]; S.skewKnown = true; }
+      S.state = v[4] || null; S.lastOkAt = v[5] || 0;
+    });
+  }
+
+  /* ── Router ── */
+  function go(hash) { if (hash != null && location.hash !== hash) location.hash = hash; else route(); }
+  function route() {
+    var h = location.hash || "#/";
+    if (!S.hello) return;
+    if (!S.token && h !== "#/pending") { renderLogin(); return; }
+    if (h === "#/login") { if (S.token) { location.hash = "#/"; return; } renderLogin(); return; }
+    if (h === "#/pending") { renderPending(); return; }
+    if (h === "#/me") { renderMe(); return; }
+    var m = /^#\/a\/(.+)$/.exec(h);
+    if (m) { openDetail(decodeURIComponent(m[1])); return; }
+    var hm = /^#\/h\/(.+)$/.exec(h);
+    if (hm) { S.detail = null; renderEnded(decodeURIComponent(hm[1])); return; }
+    S.detail = null;
+    renderHome();
+  }
+  window.addEventListener("hashchange", function () {
+    var t = $("#toast"); if (t && !S.keepToast) t.hidden = true; S.keepToast = false;
+    S.drawer = false; S.sheet = false; S.deferred = false; S.openRow = null; closeActs();
+    route();
+  });
+
+  /** Nowy ekran: zapamiętuje przewinięcie poprzedniego (ten sam adres = ta sama pozycja po przerysowaniu). */
+  function screen() {
+    var app = $("#app"), route = location.hash || "#/";
+    // Ten sam adres (start albo sesja agenta): budowa obok i przerysowanie w miejscu (etap I §6).
+    if (S.token && app.firstChild && app.getAttribute("data-route") === route && (route === "#/" || /^#\/a\//.test(route))) {
+      var v = document.createElement("main"); v.setAttribute("data-route", route); v._real = app;
+      return v;
+    }
+    var old = app.querySelector(".scroll");
+    if (old && app.getAttribute("data-route") && !S.folding) S.scrollMem[app.getAttribute("data-route")] = old.scrollTop;
+    var dsc = app.querySelector(".drawer .dsc, .sheet .dsc");
+    S.drawerScroll = dsc ? dsc.scrollTop : 0;
+    while (app.firstChild) app.removeChild(app.firstChild);
+    app.className = "";
+    app.setAttribute("data-route", location.hash || "#/");
+    return app;
+  }
+  function restoreScroll(app) {
+    var sc = app.querySelector(".scroll"), key = app.getAttribute("data-route");
+    if (sc && S.scrollMem[key] != null) sc.scrollTop = S.scrollMem[key];
+    // Po wysłaniu: wątek przewija się do Twojego dymka i jego stanu.
+    if (sc && S.toBottom) { S.toBottom = false; sc.scrollTop = sc.scrollHeight; }
+    var dsc = app.querySelector(".drawer .dsc, .sheet .dsc");
+    if (dsc && S.drawerScroll) dsc.scrollTop = S.drawerScroll;
+  }
+  /* ── Glauka: ta sama sowa co w aplikacji — klatki z arkusza peta (8 kolumn, komórka 192×208, wiersz 0 = spoczynek).
+     Arkusz podaje furtka tylko zalogowanemu urządzeniu (koperta pet.get → bilet → GET /r/pet/glauka). Brak arkusza,
+     błąd albo wolne łącze = w miejscu sowy nie ma nic. Pobierany raz; obraz trzyma pamięć podręczna przeglądarki. */
+  function loadPet() {
+    if (!S.token || S.pet || (S.petAsked && now() - S.petAsked < 60000)) return;
+    S.petAsked = now();
+    call("pet.get", {}).then(function (b) {
+      var p = b && b.pet;
+      if (!p || typeof p.url !== "string" || p.url.indexOf("/r/pet/glauka?") !== 0) { S.petAsked = now() + 3600000; return; }
+      var img = new Image();
+      img.onload = function () {
+        if (!img.naturalWidth || !S.token) return;
+        S.pet = { url: p.url }; refresh();
+      };
+      img.src = p.url;
+    }, function () { /* ponowienie najwcześniej za minutę */ });
+  }
+  function glauka(cls) {
+    var g = el("i", "glauka" + (cls ? " " + cls : ""));
+    g.setAttribute("aria-hidden", "true"); g.setAttribute("data-k", "glauka-" + (cls || "hero"));
+    if (S.pet) g.style.backgroundImage = "url(\"" + S.pet.url + "\")";
+    return g;
+  }
+  function icon(name) { var i = el("i", "ic i-" + name); i.setAttribute("aria-hidden", "true"); return i; }
+  function renderLoading() { add(screen(), el("div", "sign"), null); }
+  function renderUnreachable() {
+    var app = screen();
+    var box = add(el("div", "sign"), el("h1", null, "modularOS"),
+      el("p", null, S.link === "offline" ? "You’re offline." : S.bootError && S.bootError !== "network" ? errorText(S.bootError) : "Mac asleep. Can’t reach your Mac. " + SLEEP_HINT),
+      el("p", null, "This page tries again on its own."));
+    app.appendChild(box);
+  }
+
+  /* ── #/login ── */
+  function renderLogin() {
+    stopPolling();
+    var app = screen();
+    var form = el("form", "sign");
+    form.noValidate = true;
+    var h = S.hello || {};
+    add(form, el("h1", null, "modularOS"), el("p", null, h.mac ? "Sign in to " + h.mac.name + "." : "Sign in to your Mac."));
+    var err = el("div", "err"); err.id = "login-err"; err.setAttribute("role", "alert");
+    if (S.loginNote) err.textContent = S.loginNote;
+    var pw = el("input", "input"); pw.id = "password"; pw.type = "password"; pw.name = "password";
+    pw.autocomplete = "current-password"; pw.placeholder = "Password"; pw.setAttribute("aria-label", "Password");
+    pw.autocapitalize = "off"; pw.spellcheck = false;
+    var submit = el("button", "btn pri", "Sign in"); submit.type = "submit"; submit.id = "signin";
+    add(form, pw, submit);
+    // Logowanie passkeyem (plan §6) — przycisk tylko, gdy Mac je oferuje i przeglądarka umie.
+    if (h.methods && h.methods.passkey && window.PublicKeyCredential) {
+      var pk = button("btn", "Use a passkey", function () { passkeyLogin(err); });
+      pk.id = "passkey";
+      form.appendChild(pk);
+    }
+    add(form, err, el("p", "hint2", "The password is set on your Mac: Settings › Plugins › Phone."));
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (S.busy) return;
+      if (!pw.value) { err.textContent = "Type the password from your Mac."; return; }
+      S.busy = true; submit.disabled = true; err.textContent = "";
+      loginPassword(pw.value).then(function () {
+        S.busy = false; S.loginNote = ""; pw.value = "";
+        go("#/"); startPolling();
+      }, function (e2) {
+        S.busy = false; submit.disabled = false;
+        var code = e2 && e2.code ? e2.code : "network";
+        var msg = errorText(code, e2 && e2.extra);
+        if (code === "rate-limited" && e2.extra && e2.extra.retryAfterMs) msg = "Too many tries. Try again in " + Math.ceil(e2.extra.retryAfterMs / 60000) + " min.";
+        err.textContent = msg;
+        pw.focus();
+      });
+    });
+    app.appendChild(form);
+  }
+  /* ── Passkey (plan §6): logowanie; nowe urządzenie czeka na zgodę na Macu (#/pending) ── */
+  function webauthnError(e) {
+    var n = e && e.name;
+    if (n === "NotAllowedError" || n === "AbortError") return "passkey-canceled";
+    if (n === "InvalidStateError") return "passkey-exists";
+    if (n === "SecurityError" || n === "NotSupportedError") return "passkey-unsupported";
+    return e && e.code ? e.code : "network";
+  }
+  function postOrThrow(path, obj) {
+    return postJson(path, obj).catch(function () { throw new RemoteError(navigator.onLine === false ? "offline" : "network", 0); }).then(function (res) {
+      return readJson(res).then(function (j) {
+        if (!res.ok || !j || !j.ok) throw new RemoteError(j && j.error ? j.error : "network", res.status, j || {});
+        return { status: res.status, body: j };
+      });
+    });
+  }
+  function myDevice() {
+    var g = deviceGuess();
+    var d = { name: S.device && S.device.name ? S.device.name : g.name, kind: g.kind, signPub: S.keys.signPub, ecdhPub: S.keys.ecdhPub };
+    if (S.device && S.device.id) d.id = S.device.id;
+    return d;
+  }
+  function signedIn(j) {
+    S.device = { id: j.device.id, name: j.device.name };
+    S.token = j.session.token;
+    S.loginNote = "";
+    return Promise.all([kset("device", S.device), kset("token", S.token), kset("pending", undefined)]);
+  }
+  function passkeyLogin(err) {
+    if (S.busy) return;
+    S.busy = true; err.textContent = "";
+    var nonce;
+    ensureKeys().then(function () { return hello(); }).then(function (h) {
+      nonce = h.nonce;
+      return postOrThrow("/r/api/login/passkey/begin", { nonce: nonce });
+    }).then(function (r) {
+      var b = r.body;
+      return navigator.credentials.get({ publicKey: {
+        challenge: unb64u(b.challenge), rpId: b.rpId, userVerification: "required", timeout: b.timeoutMs,
+        allowCredentials: (b.allowCredentials || []).map(function (c) { return { type: "public-key", id: unb64u(c.id) }; })
+      } });
+    }).then(function (cred) {
+      if (!cred || !cred.response) throw new RemoteError("bad-credential", 0);
+      var credential = { id: b64u(cred.rawId), authenticatorData: b64u(cred.response.authenticatorData),
+        clientDataJSON: b64u(cred.response.clientDataJSON), signature: b64u(cred.response.signature) };
+      return enrollProof(nonce).then(function (proof) {
+        return postOrThrow("/r/api/login/passkey/finish", { nonce: nonce, credential: credential, device: myDevice(), proof: proof });
+      });
+    }).then(function (r) {
+      S.busy = false;
+      if (r.status === 202 && r.body.pending) {
+        S.pending = { id: r.body.pending.id, words: r.body.pending.words, expiresAt: r.body.pending.expiresAt, result: null };
+        kset("pending", S.pending);
+        go("#/pending");
+        return;
+      }
+      return signedIn(r.body).then(function () { go("#/"); startPolling(); });
+    }).catch(function (e) {
+      S.busy = false;
+      var code = webauthnError(e);
+      if (code === "bad-credentials") code = "bad-credential"; // „Wrong password.” nie pasuje do passkeya
+      var msg = errorText(code, e && e.extra);
+      if (code === "rate-limited" && e.extra && e.extra.retryAfterMs) msg = "Too many tries. Try again in " + Math.ceil(e.extra.retryAfterMs / 60000) + " min.";
+      err.textContent = msg;
+    });
+  }
+
+  function loginPassword(password) {
+    return ensureKeys().then(function () { return hello(); }).then(function (h) {
+      return enrollProof(h.nonce).then(function (proof) {
+        var g = deviceGuess();
+        var device = { name: S.device && S.device.name ? S.device.name : g.name, kind: g.kind, signPub: S.keys.signPub, ecdhPub: S.keys.ecdhPub };
+        if (S.device && S.device.id) device.id = S.device.id;
+        return postJson("/r/api/login/password", { nonce: h.nonce, password: password, device: device, proof: proof })
+          .catch(function () { throw new RemoteError(navigator.onLine === false ? "offline" : "network", 0); });
+      });
+    }).then(function (res) {
+      return readJson(res).then(function (j) {
+        if (!res.ok || !j || !j.ok) throw new RemoteError(j && j.error ? j.error : "network", res.status, j || {});
+        S.device = { id: j.device.id, name: j.device.name };
+        S.token = j.session.token;
+        return Promise.all([kset("device", S.device), kset("token", S.token)]);
+      });
+    });
+  }
+
+  /* ── #/pending (plan §6): nowe urządzenie czeka na zgodę na Macu; odpytanie co 2 s z dowodem klucza ── */
+  function renderPending() {
+    stopPolling();
+    var p = S.pending;
+    if (!p) { kget("pending").then(function (v) { if (v && v.id) { S.pending = v; renderPending(); } else go("#/login"); }); return; }
+    var app = screen();
+    var box = el("div", "sign"); box.id = "pending";
+    var err = el("div", "err"); err.id = "pending-err"; err.setAttribute("role", "alert");
+    var left = Math.max(0, Math.ceil((p.expiresAt - now() - S.skew) / 1000));
+    if (p.result === "denied" || p.result === "expired" || (!p.result && left === 0)) {
+      err.textContent = errorText(p.result === "denied" ? "pending-denied" : "pending-expired");
+      add(box, el("h1", null, p.result === "denied" ? "Not allowed" : "Request expired"), err,
+        button("btn pri", "Try again", function () { S.pending = null; kset("pending", undefined); go("#/login"); }),
+        button("btn", "Use the password instead", function () { S.pending = null; kset("pending", undefined); go("#/login"); }));
+      app.appendChild(box);
+      return;
+    }
+    var words = el("div", "words", p.words); words.id = "pending-words";
+    var timer = el("p", "hint2", "Waiting for your Mac · " + Math.floor(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + (left % 60)); timer.id = "pending-timer";
+    add(box, el("h1", null, "Now check your Mac"),
+      el("p", null, "Allow this phone on your Mac. Check that the same code shows on both screens."),
+      words, timer, err,
+      button("btn", "Use the password instead", function () { S.pending = null; kset("pending", undefined); go("#/login"); }));
+    app.appendChild(box);
+    schedulePending();
+  }
+  function schedulePending() {
+    if (S.pendingTimer) return;
+    S.pendingTimer = setTimeout(function () { S.pendingTimer = null; pendingOnce(); }, 2000);
+  }
+  function pendingOnce() {
+    var p = S.pending;
+    if (!p || p.result || location.hash !== "#/pending") return;
+    if (document.visibilityState === "hidden") { schedulePending(); return; }
+    ensureKeys().then(function () {
+      return sign("mo-remote-pending-v1\n" + S.macId + "\n" + p.id);
+    }).then(function (proof) {
+      return postOrThrow("/r/api/login/pending", { pendingId: p.id, proof: proof });
+    }).then(function (r) {
+      if (S.pending !== p) return;
+      var st = r.body.state;
+      if (st === "approved") {
+        S.pending = null;
+        return signedIn(r.body).then(function () { go("#/"); startPolling(); });
+      }
+      if (st === "denied" || st === "expired") { p.result = st; kset("pending", undefined); }
+      if (location.hash === "#/pending") renderPending();
+    }, function (e) {
+      var err = $("#pending-err");
+      if (err) err.textContent = errorText(e && e.code ? e.code : "network");
+      schedulePending();
+    });
+  }
+
+  /* ── Odpytywanie (plan §8.4): tylko gdy strona widoczna; 2/4/8/15 s po błędzie ── */
+  function startPolling() {
+    if (S.polling || !S.token) return;
+    if (document.visibilityState === "hidden") return;
+    S.polling = true;
+    var gen = ++S.pollGen;
+    pollOnce(gen);
+  }
+  function stopPolling() {
+    S.polling = false; S.pollGen++;
+    clearTimeout(S.pollTimer); S.pollTimer = null;
+    if (S.pollAbort) { try { S.pollAbort.abort(); } catch (e) {} S.pollAbort = null; }
+  }
+  function pollOnce(gen) {
+    if (gen !== S.pollGen || !S.polling) return;
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    S.pollAbort = ctrl;
+    var guard = setTimeout(function () { if (ctrl) ctrl.abort(); }, POLL_WAIT_MS + 10000);
+    var since = S.link === "online" && S.state ? S.state.rev : undefined;
+    var body = since ? { since: since, waitMs: POLL_WAIT_MS } : { waitMs: 0 };
+    var ask = ++S.asks;
+    call("state.get", body, { signal: ctrl ? ctrl.signal : undefined }).then(function (b) {
+      clearTimeout(guard);
+      if (gen !== S.pollGen) return;
+      S.fails = 0; S.soft = 0;
+      S.stateAsk = ask;
+      S.lastOkAt = now(); kset("lastOkAt", S.lastOkAt);
+      var wasOnline = online();
+      setLink("online");
+      if (b && b.state) {
+        S.state = b.state; kset("state", b.state);
+        withdrawPeerNotices(b.state);
+        if (GL) GL.state(b.state);
+        refresh();
+      } else if (!wasOnline) refresh();
+      settle();
+      S.pollTimer = setTimeout(function () { pollOnce(gen); }, 50);
+    }, function (e) {
+      clearTimeout(guard);
+      if (gen !== S.pollGen) return;
+      if (e && (e.code === "no-session" || e.code === "device-revoked" || e.code === "unknown-device" || e.code === "wrong-mac" || e.code === "bad-signature")) return;
+      if (e && e.code === "aborted" && !S.polling) return;
+      // Do „Mac asleep” liczy się tylko brak odpowiedzi (sieć, przekroczony czas). Odpowiedź HTTP z błędem
+      // (rate-limited, unavailable, internal, busy) znaczy, że Mac odpowiada: „Connecting…” i ponowienie (szlif 10).
+      var silent = !e || e.code === "network" || e.code === "offline" || e.code === "aborted";
+      if (silent) S.fails++;
+      else { S.soft = (S.soft || 0) + 1; setLink("connecting"); }
+      if (navigator.onLine === false) setLink("offline");
+      else if (silent && S.fails >= 2) setLink("asleep");
+      var tries = silent ? S.fails : S.soft;
+      var wait = BACKOFF[Math.min(Math.max(tries, 1) - 1, BACKOFF.length - 1)];
+      S.pollTimer = setTimeout(function () { pollOnce(gen); }, wait);
+    });
+  }
+  /** Szybkie odświeżenie po akcji: przerywa długie odpytanie i pyta od razu. */
+  function pollNow() {
+    if (!S.token) return;
+    stopPolling();
+    startPolling();
+  }
+  function setLink(link) {
+    if (S.link === link) return;
+    S.link = link;
+    refresh();
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") { stopPolling(); if (GL) GL.hidden(); }
+    else { S.fails = 0; startPolling(); if (GL) GL.visible(); }
+  });
+  window.addEventListener("online", function () { if (S.link === "offline") setLink("connecting"); S.fails = 0; pollNow(); });
+  window.addEventListener("offline", function () { setLink("offline"); });
+
+  function refresh() {
+    var h = location.hash || "#/";
+    if (!S.token) return;
+    overlaysOutside();
+    if (typing()) { S.deferred = true; partial(); return; }
+    S.deferred = false;
+    if (h === "#/" || h === "") renderHome();
+    else if (/^#\/a\//.test(h) && S.detail) refreshDetail();
+    else if (/^#\/h\//.test(h)) route();
+    else if (h === "#/me") renderMe(true);
+  }
+  /** Pole wiadomości ma fokus: nie przerysowujemy całości (klawiatura by zniknęła), tylko wątek i kolejkę. */
+  function typing() { var a = document.activeElement; return !!(a && a.id === "message"); }
+  function flushDeferred() { if (S.deferred && !typing()) setTimeout(function () { if (S.deferred && !typing()) refresh(); }, 0); }
+
+  /* ── Zdanie startowe (kontrakt §2.4): czysta funkcja stanu, bez modelu i bez usługi. Test: remote-page.static.test.ts ── */
+  /*SENTENCE*/
+  function sentence(st, link, lastOkAt) {
+    var WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+    function word(n) { return n >= 2 && n <= 12 ? WORDS[n] : String(n); }
+    function hm(t) { var d = new Date(t); return (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes(); }
+    var agents = (st && st.agents) || [];
+    var n = { needs: 0, working: 0, done: 0, idle: 0 }, first = null;
+    for (var i = 0; i < agents.length; i++) {
+      var g = agents[i].group;
+      if (n[g] != null) n[g]++;
+      if (g === "needs" && !first) first = agents[i];
+    }
+    if ((link === "asleep" || link === "offline") && lastOkAt && agents.length) {
+      if (n.needs === 0) return { text: "All was quiet at " + hm(lastOkAt) + ".", sub: null };
+      return { text: (n.needs === 1 ? "One was" : word(n.needs) + " were") + " waiting at " + hm(lastOkAt) + ".", sub: null };
+    }
+    if (!agents.length) return { text: "No agents are running.", sub: null };
+    var bits = [];
+    if (n.working) bits.push(n.working + " working");
+    if (n.done) bits.push(n.done + " done");
+    if (n.needs === 0) {
+      if (n.working === 0) return { text: "All quiet.", sub: n.done ? n.done + " done" : null };
+      return { text: "All quiet. " + (n.working === 1 ? "One is" : word(n.working) + " are") + " working.", sub: null };
+    }
+    var name = first && first.name ? String(first.name) : "";
+    if (n.needs === 1) return { text: name && name.length <= 24 ? name + " is waiting for you." : "One is waiting for you.", sub: bits.join(" · ") || null };
+    return { text: word(n.needs) + " are waiting for you.", sub: bits.join(" · ") || null };
+  }
+  /*END-SENTENCE*/
+
+  /* ── Prośba od osoby (Multiplayer): jedno zdanie nad listą, bez przycisków. Na prośbę odpowiada się na Macu; ta strona
+     nie ma żadnej drogi do zgody, odmowy ani odpowiedzi. Czysta funkcja stanu. Test: remote-page.static.test.ts ── */
+  /*PEOPLE*/
+  function peopleLine(st, macNow) {
+    var list = (st && st.people) || [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (!p || (p.kind !== "agent" && p.kind !== "question") || typeof p.expiresAt !== "number") continue;
+      var left = p.expiresAt - macNow;
+      if (!(left > 0)) continue;
+      var name = typeof p.name === "string" && p.name ? p.name : "Someone";
+      return { text: name + (p.kind === "agent" ? " asks your agent." : " asks you."), sub: "Answer on your Mac.",
+        expires: "expires in " + Math.max(1, Math.ceil(left / 60000)) + " min", left: left };
+    }
+    return null;
+  }
+  /*END-PEOPLE*/
+  /** Powiadomienia o osobach, od których nic już nie czeka, znikają z ekranu telefonu (tylko przy świeżym stanie). */
+  function withdrawPeerNotices(st) {
+    if (!st || !navigator.serviceWorker || !window.isSecureContext) return;
+    var keep = {};
+    ((st && st.people) || []).forEach(function (p) { if (p && typeof p.peerId === "string") keep["peer-" + p.peerId] = true; });
+    try {
+      navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.getNotifications ? reg.getNotifications() : []; })
+        .then(function (list) { (list || []).forEach(function (n) { var t = n.tag || ""; if (t.indexOf("peer-") === 0 && !keep[t]) n.close(); }); })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
+  /** Przegląd pod zdaniem (kontrakt §2.4): czekający + pas widgetu, kolejność stanu, najwyżej 7. */
+  function overview(st) {
+    var agents = (st && st.agents) || [];
+    // Pas widgetu jest, gdy usługa naprawdę go podała (strip "main"/"recent"); null u wszystkich = brak pasa → porządek kolejki.
+    var hasStrip = agents.some(function (a) { return a.strip === "main" || a.strip === "recent"; });
+    var pick = hasStrip ? agents.filter(function (a) { return a.group === "needs" || a.strip === "main"; }) : agents;
+    return { rows: pick.slice(0, 7), more: agents.length - Math.min(pick.length, 7) };
+  }
+  function stale() { return !online() && S.link !== "connecting"; }
+  /** Wiersze z usługi bez zamykanych z tego telefonu (pasek Undo). */
+  function liveAgents() { return S.state ? (S.state.agents || []).filter(function (a) { return !S.gone[a.id]; }) : []; }
+  /** Lista na ekranie: bez schowanych (etap I §3) i zamykanych. */
+  function agentsOf() { return liveAgents().filter(function (a) { return !a.tidied; }); }
+  function hiddenRows() { return liveAgents().filter(function (a) { return a.tidied; }); }
+  function rowById(id) { return liveAgents().filter(function (a) { return a.id === id; })[0] || null; }
+  function shownState(st) {
+    var o = {}; for (var k in st) o[k] = st[k];
+    o.agents = agentsOf();
+    return o;
+  }
+  function elapsed(a) { return a.elapsedMs != null ? a.elapsedMs : (a.at ? Math.max(0, ((S.state && S.state.now) || now()) - a.at) : null); }
+  function dot(group) { return el("i", "d " + (group || "idle")); }
+
+  /* ── Pasek górny: kropki (szuflada) i Mac (to urządzenie) ── */
+  var LINK_TEXT = { online: "Mac online", asleep: "Mac asleep", offline: "You’re offline", connecting: "Connecting…" };
+  function topBar(app, mini) {
+    var tb = el("header", "tb");
+    var dots = button("dots", null, function () { openDrawer(); });
+    dots.id = "dots"; dots.setAttribute("aria-label", "Agents"); dots.setAttribute("aria-expanded", S.drawer ? "true" : "false");
+    var list = agentsOf();
+    if (!list.length) dots.appendChild(dot("idle"));
+    list.slice(0, 5).forEach(function (a) { dots.appendChild(dot(a.group)); });
+    if (list.length > 5) dots.appendChild(el("span", "n", "+" + (list.length - 5)));
+    var mac = button("macb", null, function () { go("#/me"); });
+    mac.id = "mac";
+    var macName = S.hello && S.hello.mac ? S.hello.mac.name : "Mac";
+    mac.setAttribute("aria-label", macName + ": " + (LINK_TEXT[S.link] || "") + ". This device");
+    var lt = el("span", "vh", LINK_TEXT[S.link] || ""); lt.id = "link";
+    add(mac, icon("mac"), el("i", "d " + (online() ? "online" : "idle")), lt);
+    add(tb, dots, el("span", "grow"), mac);
+    if (mini) tb.appendChild(mini);
+    app.appendChild(tb);
+    return tb;
+  }
+  function staleBanner() {
+    if (!stale()) return null;
+    var b = el("div", "banner"); b.id = "stale"; b.setAttribute("role", "status");
+    add(b, el("b", null, S.link === "offline" ? "You’re offline." : "Can’t reach your Mac."),
+      document.createTextNode((S.link === "offline" ? "" : SLEEP_HINT + " ") + (S.lastOkAt ? "Last seen " + hhmm(S.lastOkAt) + ". Showing the last known state." : "Showing the last known state.")));
+    return b;
+  }
+  function isIosSafari() {
+    var ua = navigator.userAgent || "";
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    var safari = /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    var standalone = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    return ios && safari && !standalone;
+  }
+
+  /* ── #/ ekran po otwarciu: sowa, zdanie, przegląd, historia, wątek z kartami, pigułka ── */
+  function renderHome() {
+    var app = screen();
+    if (stale()) app.className = "stale";
+    var st = S.state ? shownState(S.state) : S.state;
+    var sen = sentence(st, S.link, S.lastOkAt);
+    // Prośba od osoby tylko przy świeżym stanie: stan sprzed uśpienia Maca mógłby mówić o prośbie, która już nie czeka.
+    var pl = st && online() ? peopleLine(st, now() + S.skew) : null;
+    clearTimeout(S.peopleTimer); S.peopleTimer = null;
+    if (pl) S.peopleTimer = setTimeout(function () { var hh = location.hash || "#/"; if (hh === "#/") refresh(); }, Math.min(60000, (pl.left % 60000 || 60000) + 50));
+    var mini = button("mini", null, function () { var sc = $(".scroll"); if (sc) sc.scrollTop = 0; });
+    mini.id = "mini"; mini.hidden = !S.miniShow;
+    if (S.pet) mini.appendChild(glauka("sm"));
+    add(mini, el("span", null, pl ? pl.text : st ? sen.text : "Loading your agents…"));
+    topBar(app, mini);
+    var sc = el("div", "scroll"); sc.id = "home";
+    var banner = staleBanner(); if (banner) sc.appendChild(banner);
+    if (isIosSafari()) {
+      var hint = add(el("div", "hint"), el("span", null, "Add to Home Screen to get notifications: tap Share, then “Add to Home Screen”."));
+      hint.id = "a2hs";
+      sc.appendChild(hint);
+    }
+    var agents = agentsOf();
+    // Duża sowa, gdy nic nie czeka; gdy ktoś czeka: mniejsza sowa z bursztynową poświatą, karty niżej w wątku.
+    var waiting = !!st && agents.some(function (a) { return a.group === "needs"; });
+    loadPet();
+    var hero = el("section", "hero" + (waiting && !pl ? "" : " big") + (waiting && !pl && !stale() ? " glow" : "") + (S.pet ? " pet" : "") + (pl ? " person" : ""));
+    hero.id = "hero";
+    var h1 = el("h1", null, pl ? pl.text : st ? sen.text : "Loading your agents…"); h1.id = "sentence";
+    h1.setAttribute("aria-live", "polite");
+    if (S.pet) hero.appendChild(glauka());
+    hero.appendChild(h1);
+    if (pl) {
+      var ps = el("p", "ps", pl.sub); ps.id = "person-sub"; hero.appendChild(ps);
+      var pe = el("p", "m", pl.expires); pe.id = "person-expires"; hero.appendChild(pe);
+    } else if (st && sen.sub) { var sub = el("p", "m", sen.sub); sub.id = "sentence-sub"; hero.appendChild(sub); }
+    if (GL && st) GL.brief(hero);
+    sc.appendChild(hero);
+    if (st) {
+      sc.appendChild(overviewBlock(st));
+      sc.appendChild(threadBlock());
+    }
+    app.appendChild(sc);
+    app.appendChild(pillBlock(null));
+    overlays(app);
+    var morphed = !!app._real;
+    app = commit(app);
+    hero = app.querySelector("#hero"); mini = app.querySelector("#mini"); sc = app.querySelector(".scroll");
+    if (!morphed) restoreScroll(app); else if (S.toBottom && sc) { S.toBottom = false; sc.scrollTop = sc.scrollHeight; }
+    watchHero(hero, mini);
+    if (/\bglow\b/.test(hero.className)) placeGlow(app, hero, sc);
+    else { var og = app.querySelector(".glowbg"); if (og) og.parentNode.removeChild(og); }
+    if (st) agents.forEach(function (a) { if (a.ask === "question" || a.ask === "permission") ensureCard(a); });
+    if (S.keepFocus) { S.keepFocus = false; var t = $("#message"); if (t) t.focus(); }
+  }
+  /** Poświata pod sową na kontenerze ekranu (nie w .scroll, który by ją uciął); jedzie razem z przewijaniem. */
+  function placeGlow(app, hero, sc) {
+    var o = hero.querySelector(".glauka") || hero;
+    var g = app.querySelector(".glowbg");
+    if (!g) { g = el("div", "glowbg"); g.setAttribute("aria-hidden", "true"); g._keep = true; app.insertBefore(g, app.firstChild); }
+    var tb = app.querySelector(".tb"); if (tb) tb.classList.add("clear");
+    function pos() {
+      var ar = app.getBoundingClientRect(), r = o.getBoundingClientRect();
+      g.style.top = Math.round(r.top + r.height / 2 - ar.top + sc.scrollTop - 120) + "px";
+      g.style.transform = "translateY(" + (-sc.scrollTop) + "px)";
+    }
+    // Zachowany węzeł przewijania: jeden słuchacz na węzeł (przerysowanie w miejscu go nie dubluje).
+    if (!sc._glow) {
+      sc._glow = true;
+      sc.addEventListener("scroll", function () { var gg = $("#app .glowbg"); if (gg) gg.style.transform = "translateY(" + (-sc.scrollTop) + "px)"; }, { passive: true });
+    }
+    pos(); setTimeout(pos, 0);
+  }
+  var heroObs = null;
+  function watchHero(hero, mini) {
+    var target = hero.querySelector("h1") || hero;
+    if (heroObs && heroObs._t === target) return;
+    if (heroObs) { heroObs.disconnect(); heroObs = null; }
+    if (typeof IntersectionObserver !== "function") return;
+    heroObs = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { S.miniShow = !e.isIntersecting; var m = $("#mini"); if (m) m.hidden = e.isIntersecting; });
+    }, { threshold: 0 });
+    heroObs._t = target;
+    heroObs.observe(target);
+  }
+
+  function overviewBlock(st) {
+    var box = el("div", "ov"); box.id = "ov";
+    var ov = overview(st);
+    var rows = el("div", "rows"); rows.id = "ov-rows"; rows.setAttribute("data-list", "1");
+    ov.rows.forEach(function (a) { rows.appendChild(swipeRow(a, ovRow(a))); });
+    box.appendChild(rows);
+    if (ov.more > 0) {
+      var more = button("r more", null, function () { openDrawer(); });
+      more.id = "ov-more";
+      add(more, el("i"), el("b", null, "+" + ov.more + " more"));
+      box.appendChild(more);
+    }
+    var cad = closeDoneRows();
+    if (cad.length >= 2) {
+      var cb = button("r cad", null, function () { closeAllDone(); });
+      cb.id = "close-done"; cb.disabled = !online();
+      add(cb, el("i"), el("b", null, "Close all done"), el("span"), el("time", null, String(cad.length)));
+      box.appendChild(cb);
+    }
+    var count = st.history && typeof st.history.count === "number" ? st.history.count : null;
+    if (count != null) {
+      var hb = button("r hist", null, function () {
+        S.homeHist = !S.homeHist;
+        if (S.homeHist) loadHistory(false);
+        refresh();
+      });
+      hb.id = "hist-toggle"; hb.setAttribute("aria-expanded", S.homeHist ? "true" : "false");
+      add(hb, icon("right"), el("b", null, "History"), el("span"), el("time", null, String(count)));
+      box.appendChild(hb);
+      if (S.homeHist) {
+        var hs = S.hist;
+        if (!hs || (hs.loading && !hs.items.length)) box.appendChild(el("p", "empty", "Loading…"));
+        else if (hs.error) box.appendChild(el("p", "empty", hs.error));
+        else if (!hs.items.length) box.appendChild(el("p", "empty", "No earlier sessions yet. Sessions you close stay here for 7 days."));
+        else {
+          hs.items.slice(0, 3).forEach(function (h) {
+            var r = button("r sub", null, function () { go("#/h/" + encodeURIComponent(h.id)); });
+            r.setAttribute("data-hist", h.id);
+            add(r, dot("ended"), el("b", null, h.name || "Session"), el("span", null, h.line || ""), el("time", null, dayTime(h.endedAt, true)));
+            box.appendChild(r);
+          });
+          var all = button("r all", null, function () { S.drawerHist = true; openDrawer(); });
+          all.id = "hist-all";
+          add(all, el("i"), el("b", null, "Show all " + (hs.total != null ? hs.total : count)));
+          box.appendChild(all);
+        }
+      }
+    }
+    if (!agentsOf().length && count == null) box.hidden = true;
+    return box;
+  }
+  function ovRow(a) {
+    var r = button("r" + (a.group === "needs" ? " hot" : ""), null, function () { go("#/a/" + encodeURIComponent(a.id)); });
+    r.setAttribute("data-id", a.id);
+    add(r, dot(a.group), el("b", null, a.name || "Agent"), el("span", null, a.line || ""), el("time", null, ago(elapsed(a))));
+    return r;
+  }
+  /** Godzina dzisiaj, dzień tygodnia w tym tygodniu, data dalej. */
+  function dayTime(t, short) {
+    if (!t) return "";
+    var d = new Date(t), today = new Date();
+    if (d.toDateString() === today.toDateString()) return hhmm(t);
+    if (now() - t < 6 * 86400000) return d.toLocaleDateString("en-US", { weekday: "short" }) + (short ? "" : " " + hhmm(t));
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+  function dayLabel(t) {
+    var d = new Date(t), today = new Date(), y = new Date(now() - 86400000);
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString("en-US", { weekday: "short" }) + " " + d.getDate() + " " + d.toLocaleDateString("en-US", { month: "short" });
+  }
+
+  /* ── Historia (history.get, kontrakt §4): wspólna pamięć dla startu i szuflady ── */
+  function loadHistory(more) {
+    var hs = S.hist;
+    if (hs && hs.loading) return;
+    if (!more && hs && hs.loaded && !hs.error && hs.rev === histRev()) return;
+    if (!hs || !more) hs = S.hist = { items: [], total: null, next: null, loading: false, loaded: false, error: null, rev: histRev() };
+    if (!online() && S.link !== "connecting") { hs.error = "Can’t reach your Mac."; return; }
+    hs.loading = true;
+    var body = { limit: 10 };
+    if (more && hs.next) body.before = hs.next;
+    call("history.get", body).then(function (b) {
+      hs.loading = false; hs.loaded = true; hs.error = null;
+      (b.sessions || []).forEach(function (x) { if (!hs.items.some(function (y) { return y.id === x.id; })) hs.items.push(x); });
+      hs.total = typeof b.total === "number" ? b.total : hs.items.length;
+      hs.next = b.next || null;
+      refresh();
+    }, function (e) {
+      hs.loading = false; hs.loaded = true;
+      hs.error = e && e.code === "unknown-kind" ? "History isn’t available on this Mac yet. Update modularOS." : errorText(e && e.code, e && e.extra);
+      refresh();
+    });
+  }
+  function histRev() { return S.state && S.state.history ? S.state.history.count : null; }
+
+  /* ── Wątek: zwinięte linie, Twoje wiadomości, karty pytań i zgód ── */
+  function threadBlock() {
+    var th = el("div", "th"); th.id = "thread";
+    S.done.forEach(function (d) {
+      var r = button("did" + (d.ok ? "" : " no"), null, function () { if (rowById(d.agentId)) go("#/a/" + encodeURIComponent(d.agentId)); });
+      r.setAttribute("data-done", d.agentId);
+      add(r, icon(d.ok ? "check" : "x"), el("b", null, d.name), el("span", null, d.text), el("time", null, ago(now() - d.at) === "0s" ? "now" : ago(now() - d.at)));
+      th.appendChild(r);
+    });
+    var sent = bubbles(null);
+    if (sent) th.appendChild(sent);
+    agentsOf().forEach(function (a) {
+      if (!a.ask) return;
+      th.appendChild(card(a, false));
+    });
+    if (GL) GL.thread(th);
+    return th;
+  }
+
+  /** Karta czekającej sprawy. `inSession` = ekran sesji (identyfikatory elementów dla testów i czytnika). */
+  function card(a, inSession) {
+    var c = el("section", "card ask");
+    c.setAttribute("data-card", a.id);
+    if (inSession) c.id = "ask";
+    var cached = S.cards[a.id];
+    var agent = cached && cached.key === cardKey(a) ? cached.agent : null;
+    var kind = a.ask;
+    var meta = kind === "permission" ? "wants to run" : kind === "question" ? "asks" : "waiting";
+    var head = el("header");
+    var who = inSession ? add(el("span"), dot("needs"), el("b", null, kind === "question" ? "Question" : kind === "permission" ? "Permission" : a.name || "Agent"))
+      : add(button(null, null, function () { go("#/a/" + encodeURIComponent(a.id)); }), dot("needs"), el("b", null, a.name || "Agent"));
+    var qs = S.qs[a.id];
+    var parts = agent && agent.question ? agent.question.parts || [] : [];
+    var partInfo = parts.length > 1 && qs ? " · " + (Math.min(qs.step, parts.length - 1) + 1) + " of " + parts.length : "";
+    add(head, who, el("span", "m", meta + partInfo + " · " + ago(elapsed(a))));
+    c.appendChild(head);
+    S.shownKey[a.id] = cardKey(a);
+    if (S.changedFor[a.id]) {
+      var ch = el("p", "note warn", "This question changed. Here is the new one."); if (inSession) ch.id = "changed";
+      ch.setAttribute("role", "status");
+      c.appendChild(ch);
+    }
+    if (kind === "question" && agent && agent.question) renderQuestion(c, a, agent, inSession);
+    else if (kind === "permission" && agent && agent.permission) renderPermission(c, a, agent, inSession);
+    else {
+      var q = el("p", "q", a.line || ""); c.appendChild(q);
+      if (kind === "question" || kind === "permission") {
+        var l = el("p", "note", stale() ? "Showing the last known state." : "Loading…"); c.appendChild(l);
+      } else {
+        var m = el("p", "note", "Answer this one on your Mac."); if (inSession) m.id = "on-mac"; c.appendChild(m);
+      }
+    }
+    return c;
+  }
+  function cardKey(a) { return a.id + "|" + (a.ask || "") + "|" + (a.requestId || ""); }
+  /** Treść karty: agent.get raz na parę (id, requestId) (kontrakt §2.3). */
+  function ensureCard(a, force) {
+    var key = cardKey(a), c = S.cards[a.id];
+    if (!force && c && (c.key === key || c.loading === key)) return;
+    if (!online() && S.link !== "connecting") return;
+    S.cards[a.id] = { key: c ? c.key : null, agent: c ? c.agent : null, loading: key };
+    call("agent.get", { id: a.id }).then(function (b) {
+      var ag = b.agent;
+      var k = ag ? cardKey({ id: ag.id, ask: ag.ask, requestId: ag.question ? ag.question.requestId : ag.permission ? ag.permission.requestId : ag.requestId }) : null;
+      S.cards[a.id] = { key: k, agent: ag, loading: null };
+      if (S.detail && S.detail.id === a.id) { S.detail.agent = ag; S.detail.error = null; }
+      refresh();
+    }, function (e) {
+      var cur = S.cards[a.id];
+      if (cur && cur.loading === key) cur.loading = null;
+      if (e && e.code === "unknown") { delete S.cards[a.id]; if (S.detail && S.detail.id === a.id) { S.detail.agent = null; S.detail.error = "unknown"; } refresh(); }
+    });
+  }
+
+  function qstate(a, agent) {
+    var key = cardKey(a), qs = S.qs[a.id];
+    if (!qs || qs.key !== key) {
+      qs = S.qs[a.id] = { key: key, step: 0, answers: [], selected: [], changed: !!(qs && qs.changedNext), shown: false };
+    }
+    return qs;
+  }
+  function renderQuestion(box, a, agent, ids) {
+    var q = agent.question, parts = q.parts || [];
+    var qs = qstate(a, agent);
+    qs.shown = true;
+    var step = Math.min(qs.step, parts.length - 1), part = parts[step];
+    if (!part) return;
+    if (parts.length > 1 && step > 0) {
+      var prev = button("lnk", "Back", function () {
+        if (S.busy) return;
+        qs.step = step - 1;
+        var was = qs.answers[step - 1];
+        qs.selected = Array.isArray(was) ? was.slice() : [];
+        refreshNow();
+      });
+      if (ids) prev.id = "part-back";
+      box.appendChild(prev);
+    }
+    if (part.header) box.appendChild(el("p", "qhead", part.header));
+    var qt = el("p", "q", part.text || ""); if (ids) qt.id = "question";
+    box.appendChild(qt);
+    var opts = el("div", "opts"); if (ids) opts.id = "opts";
+    (part.options || []).forEach(function (o, i) {
+      var b = button("opt", null, function () {
+        if (busyGuard()) return;
+        if (part.multi) {
+          var k = qs.selected.indexOf(i);
+          if (k >= 0) qs.selected.splice(k, 1); else qs.selected.push(i);
+          live(b).setAttribute("aria-pressed", qs.selected.indexOf(i) >= 0 ? "true" : "false");
+          var send = live(box).querySelector("[data-multi-send]"); if (send) send.disabled = !qs.selected.length;
+          return;
+        }
+        answerPart(a, agent, i, o.label || "");
+      });
+      b.setAttribute("data-opt", String(i));
+      if (part.multi) b.setAttribute("aria-pressed", qs.selected.indexOf(i) >= 0 ? "true" : "false");
+      b.disabled = !online();
+      var lab = add(el("span"), document.createTextNode(o.label || ""));
+      if (o.description) lab.appendChild(el("small", null, o.description));
+      add(b, el("i", null, String(i + 1)), lab);
+      opts.appendChild(b);
+    });
+    box.appendChild(opts);
+    if (part.multi) {
+      box.appendChild(el("p", "note", "Pick one or more."));
+      var send = button("btn pri", parts.length > 1 && step < parts.length - 1 ? "Next" : "Send", function () {
+        if (busyGuard() || !qs.selected.length) return;
+        var pick = qs.selected.slice().sort(function (x, y) { return x - y; });
+        answerPart(a, agent, pick, pick.map(function (k) { return (part.options[k] || {}).label || ""; }).join(", "));
+      });
+      if (ids) send.id = "multi-send";
+      send.setAttribute("data-multi-send", "1");
+      send.disabled = !qs.selected.length || !online();
+      box.appendChild(add(el("div", "acts"), send));
+    }
+    var own = button("lnk", "Type your own answer", function () { setAddressee(a.id, "answer", true); });
+    own.setAttribute("data-own", a.id);
+    box.appendChild(own);
+  }
+  /** Jedna część odpowiedzi; przy pytaniu wieloczęściowym zbiera kroki i wysyła `answers` po ostatnim. */
+  function answerPart(a, agent, value, label) {
+    var q = agent.question, parts = q.parts || [], qs = qstate(a, agent);
+    if (parts.length <= 1) { sendAnswer(a, agent, typeof value === "string" ? { text: value } : { option: value }, label); return; }
+    qs.changed = false;
+    qs.answers[qs.step] = value;
+    qs.labels = qs.labels || [];
+    qs.labels[qs.step] = label;
+    qs.selected = [];
+    if (qs.step < parts.length - 1) { qs.step++; refreshNow(); return; }
+    sendAnswer(a, agent, { answers: qs.answers.slice(0, parts.length) }, qs.labels.slice(0, parts.length).join(" · "));
+  }
+  function sendAnswer(a, agent, choice, label) {
+    var q = agent.question;
+    var body = { id: a.id, requestId: q.requestId };
+    for (var k in choice) body[k] = choice[k];
+    S.busy = true;
+    return call("answer", body).then(function () {
+      S.busy = false;
+      delete S.qs[a.id]; delete S.cards[a.id]; delete S.changedFor[a.id];
+      S.done.push({ agentId: a.id, name: a.name || "Agent", ok: true, at: now(),
+        text: choice.text != null ? "you answered in your own words" : "you picked " + label });
+      S.afterAct = "Answer sent";
+      if (S.detail && S.detail.id === a.id) S.detail.agent = null;
+      pollNow(); if (S.detail) loadDetail(); else refreshNow();
+      return true;
+    }, function (e) {
+      S.busy = false;
+      var code = e && e.code;
+      if (code === "changed" || code === "not-waiting" || code === "not-a-question") {
+        S.qs[a.id] = { key: null, step: 0, answers: [], selected: [] };
+        if (code === "changed") { S.changedFor[a.id] = true; refreshNow(); }
+        if (code !== "changed") toast(errorText(code));
+        markChanged(a, code === "changed");
+        return false;
+      }
+      toast(errorText(code, e && e.extra));
+      return false;
+    });
+  }
+  /** 409 changed: świeża treść karty i zdanie „This question changed.” nad nią. */
+  function markChanged(a, changed) {
+    var old = S.cards[a.id];
+    if (old) old.key = null;
+    call("agent.get", { id: a.id }).then(function (b) {
+      var ag = b.agent;
+      var r2 = { id: ag.id, ask: ag.ask, requestId: ag.question ? ag.question.requestId : ag.permission ? ag.permission.requestId : ag.requestId };
+      var k = cardKey(r2);
+      S.cards[a.id] = { key: k, agent: ag, loading: null };
+      S.qs[a.id] = { key: k, step: 0, answers: [], selected: [], changed: changed, shown: false };
+      if (S.detail && S.detail.id === a.id) S.detail.agent = ag;
+      pollNow(); refreshNow();
+    }, function () { pollNow(); refreshNow(); });
+  }
+
+  function renderPermission(box, a, agent, ids) {
+    var p = agent.permission;
+    var why = el("p", "why", p.description || ("Allow " + (p.tool || "this") + "?")); if (ids) why.id = "perm-tool";
+    box.appendChild(why);
+    if (p.command) { var c = withMarks(el("pre", "cmd"), p.command); if (ids) c.id = "perm-cmd"; box.appendChild(c); }
+    if (p.diff && p.diff.file) box.appendChild(el("p", "note", p.diff.file + "  +" + (p.diff.added || 0) + " −" + (p.diff.removed || 0)));
+    var key = cardKey(a);
+    var acts = el("div", "acts");
+    var allow = button("btn pri", "Allow", function () {
+      if (busyGuard() || !armed(key)) return;
+      decide(a, agent, true, live(allow), live(deny));
+    });
+    var deny = button("btn", "Deny", function () {
+      if (busyGuard() || !armed(key)) return;
+      decide(a, agent, false, live(allow), live(deny));
+    });
+    allow.setAttribute("data-arm", key); deny.setAttribute("data-arm", key);
+    allow.setAttribute("data-allow", a.id); deny.setAttribute("data-deny", a.id);
+    if (ids) { allow.id = "allow"; deny.id = "deny"; }
+    var blocked = p.truncated ? "truncated" : p.masked ? "masked" : null;
+    allow.disabled = !!blocked || !online() || !armed(key);
+    deny.disabled = !online() || !armed(key);
+    if (blocked) allow.setAttribute("data-blocked", blocked);
+    add(acts, allow, deny);
+    box.appendChild(acts);
+    if (blocked) {
+      var tr = el("p", "note", errorText(blocked)); if (ids) tr.id = blocked === "truncated" ? "truncated" : "masked-note";
+      box.appendChild(tr);
+    }
+    arm(box, key);
+  }
+  /** Ochrona przed przypadkiem (kontrakt §5): przyciski budzą się 600 ms po tym, jak karta stanęła na ekranie w ≥ 60 %. */
+  function armed(key) { var t = S.armed[key]; return t != null && now() >= t; }
+  function arm(box, key) {
+    if (S.armed[key] != null) { if (!armed(key)) setTimeout(wake, S.armed[key] - now() + 10); return; }
+    function start() {
+      if (S.armed[key] != null) return;
+      S.armed[key] = now() + ARM_MS;
+      setTimeout(wake, ARM_MS + 10);
+    }
+    if (typeof IntersectionObserver !== "function") { start(); return; }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.intersectionRatio >= 0.6 || (e.isIntersecting && e.boundingClientRect.height > window.innerHeight * 0.9)) { io.disconnect(); start(); } });
+    }, { threshold: [0, 0.6, 1] });
+    setTimeout(function () { var b = live(box); if (b.isConnected) io.observe(b); }, 0);
+  }
+  function wake() {
+    var list = document.querySelectorAll("[data-arm]");
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (armed(b.getAttribute("data-arm")) && !b.getAttribute("data-blocked") && online() && !S.busy) b.disabled = false;
+    }
+  }
+  function decide(a, agent, allow, allowBtn, denyBtn) {
+    S.busy = true;
+    allowBtn.disabled = true; denyBtn.disabled = true;     // jedna koperta na stuknięcie
+    var cmd = agent.permission.command ? String(agent.permission.command).split("\n")[0].slice(0, 60) : (agent.permission.tool || "it");
+    call("permission", { id: a.id, requestId: agent.permission.requestId, allow: allow }).then(function () {
+      S.busy = false;
+      delete S.cards[a.id]; delete S.changedFor[a.id];
+      S.done.push({ agentId: a.id, name: a.name || "Agent", ok: allow, at: now(), text: (allow ? "you allowed " : "you denied ") + cmd });
+      S.afterAct = allow ? "Allowed" : "Denied";
+      if (S.detail && S.detail.id === a.id) S.detail.agent = null;
+      pollNow(); if (S.detail) loadDetail(); else refreshNow();
+    }, function (e) {
+      S.busy = false;
+      var code = e && e.code;
+      if (code === "changed") { S.changedFor[a.id] = true; refreshNow(); markChanged(a, true); return; }
+      toast(errorText(code, e && e.extra));
+      if (code === "not-waiting") { delete S.cards[a.id]; pollNow(); if (S.detail) loadDetail(); }
+      refreshNow();
+    });
+  }
+  function refreshNow() { S.deferred = false; if (typing()) partial(); else refresh(); }
+  function busyGuard() { return S.busy || !online(); }
+
+  /* ── Twoje wiadomości: dymek, adresat nad nim, stan pod nim (pamięć bieżącego otwarcia, kontrakt §5) ── */
+  /** Stan wiadomości z każdej migawki (kontrakt §5): „sent” tylko z jawnego wyniku; brak wpisu w migawce pobranej po
+   *  przyjęciu, bez wyniku = niepotwierdzona. */
+  function settle() {
+    var byId = {};
+    (S.state && S.state.queue || []).forEach(function (q) { byId[q.id] = q; });
+    S.sent.forEach(function (m) {
+      var srv = m.queueId ? byId[m.queueId] : null;
+      if (srv) { m.state = srv.state; if (srv.reason) m.reason = srv.reason; }
+      else if ((m.state === "queued" || m.state === "sending") && m.queueId && S.state && S.stateAsk > m.ask) m.state = "unconfirmed";
+    });
+  }
+  function bubbles(agentId) {
+    settle();
+    var server = S.state ? (S.state.queue || []) : [];
+    var byId = {};
+    server.forEach(function (q) { byId[q.id] = q; });
+    var mine = S.sent.filter(function (m) { return agentId == null || m.agentId === agentId; });
+    var known = {};
+    mine.forEach(function (m) { if (m.queueId) known[m.queueId] = true; });
+    // Wiadomości z kolejki na Macu wysłane wcześniej (inne otwarcie): tylko na ekranie sesji.
+    var extra = agentId == null ? [] : server.filter(function (q) { return q.agentId === agentId && !known[q.id] && q.state !== "canceled" && q.state !== "sent"; });
+    if (!mine.length && !extra.length) return null;
+    var box = el("div", "qitems-th"); box.id = agentId == null ? "sent" : "queue";
+    var sameAgent = {};
+    mine.concat(extra.map(function (q) { return { agentId: q.agentId, name: (rowById(q.agentId) || {}).name, text: q.preview, queueId: q.id, state: q.state, mode: "prompt", fromMac: true }; }))
+      .forEach(function (m) {
+        var srv = m.queueId ? byId[m.queueId] : null;
+        var state = m.state;
+        if (state === "canceled") return;
+        var row = el("div", "me qi"); row.setAttribute("data-state", state); if (m.queueId) row.setAttribute("data-q", m.queueId);
+        row.appendChild(el("span", "to", "to " + (m.name || "agent")));
+        row.appendChild(el("p", null, m.text));
+        var stl = el("span", "st");
+        if (state === "sending") add(stl, el("i", "spin"), el("span", null, "Sending…"));
+        else if (state === "sent") add(stl, icon("check"), el("span", null, m.mode === "answer" ? "Sent as your answer" : "Sent " + hhmm(m.at)));
+        else if (state === "queued") {
+          sameAgent[m.agentId] = (sameAgent[m.agentId] || 0) + 1;
+          var pos = sameAgent[m.agentId];
+          add(stl, el("i", "d working"), el("span", null, pos > 1 ? "Queued · " + ordinal(pos) + " in line ·" : "Queued · sends when " + (m.name || "the agent") + " stops ·"));
+          var c = button(null, "Cancel", function () {
+            if (!online()) return;
+            c.disabled = true;
+            call("queue.cancel", { queueId: m.queueId }).then(function () {
+              m.state = "canceled";
+              if (S.state) S.state.queue = (S.state.queue || []).filter(function (x) { return x.id !== m.queueId; });
+              refreshNow(); pollNow();
+            }, function (e) { c.disabled = false; toast(errorText(e && e.code)); pollNow(); });
+          });
+          c.setAttribute("data-cancel", m.queueId); c.disabled = !online() || (srv && srv.mine === false);
+          stl.appendChild(c);
+        } else if (state === "unconfirmed") {
+          stl.className = "st bad";
+          add(stl, el("i", "d err"), el("span", null, !m.lost ? "Not confirmed by your Mac." : "Not confirmed. " + errorText(m.lost === "offline" || m.lost === "no-session" ? m.lost : "network")));
+          row.className = "me qi failed";
+          // Retry pyta kolejkę o ten sam gest: po cichej dostawie wraca prawdziwe „sent”, bez drugiej dostawy.
+          if ((m.lost || m.clientId) && now() - m.first < RETRY_MS) {
+            var rt = button(null, "Retry", function () { if (busyGuard()) return; sendPrompt(m, null); });
+            rt.setAttribute("data-retry", "1"); rt.disabled = !online();
+            stl.appendChild(rt);
+          }
+          copyButton(stl, m);
+        } else {
+          stl.className = "st bad";
+          var why = state === "expired" ? REASONS.expired : m.reason === "restarted" ? REASONS.restarted
+            : m.reason === "not-submitted" ? REASONS["not-submitted"]
+            : ERRORS[m.reason] && !REASONS[m.reason] ? errorText(m.reason, m.extra) : reasonText(m.reason);
+          if (m.reason === "pending-question") why = (m.name || "The agent") + " needs an answer first.";
+          add(stl, el("i", "d err"), el("span", null, "Not sent. " + why.charAt(0).toUpperCase() + why.slice(1)));
+          row.className = "me qi failed";
+          if (m.reason === "pending-question" && rowById(m.agentId)) {
+            stl.appendChild(button(null, "Show the question", function () { go("#/a/" + encodeURIComponent(m.agentId)); }));
+          } else copyButton(stl, m);
+        }
+        row.appendChild(stl);
+        box.appendChild(row);
+      });
+    return box.childNodes.length ? box : null;
+  }
+  function copyButton(stl, m) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    stl.appendChild(button(null, "Copy text", function () {
+      navigator.clipboard.writeText(m.text).then(function () { toast("Copied"); }, function () {});
+    }));
+  }
+  function ordinal(n) { return n + (n === 2 ? "nd" : n === 3 ? "rd" : "th"); }
+
+  /* ── Pigułka wejścia: plus (adresat), znaczek adresata, pole, wysyłka ── */
+  function addressee() {
+    var a = S.to && S.to !== "glauka" ? rowById(S.to) : null;
+    return a || (GL && GL.on() ? GL.who() : null);
+  }
+  function setAddressee(id, mode, focus) {
+    S.to = id; S.toMode = mode || "prompt";
+    kset("to", id);
+    S.sheet = false;
+    if (location.hash !== "#/" && location.hash !== "") { S.keepFocus = !!focus; go("#/"); return; }
+    S.deferred = false;
+    renderHome();
+    if (focus) { var t = $("#message"); if (t) t.focus(); }
+  }
+  /** Tryb pigułki dla adresata: odpowiedź na pytanie albo zwykły prompt. */
+  function modeFor(a) { return a && a.ask === "question" && (S.toMode === "answer" || S.detail) ? "answer" : "prompt"; }
+  function pillBlock(fixed) {
+    var w = el("div", "pillw"); w.id = "composer";
+    var agents = agentsOf();
+    var a = fixed || addressee();
+    function say(text, id) { var p = add(el("div", "pill say"), el("p", "pht", text)); if (id) p.id = id; w.appendChild(p); return w; }
+    if (stale()) return say("Waiting for your Mac…", "pill-wait");
+    if (!fixed && S.state && !agents.length && !(a && a.glauka)) return say("Start an agent on your Mac to talk to it.", "pill-empty");
+    if (fixed && fixed.ask === "permission") return say("Allow or deny the request above.", "pill-perm");
+    if (fixed && fixed.prompt === "no" && fixed.ask !== "question" && fixed.promptReason !== "pending") {
+      var cr = add(el("div", "pill say"), el("p", "pht", reasonText(fixed.promptReason))); cr.id = "cant-reach";
+      w.appendChild(cr); return w;
+    }
+    var pill = el("div", "pill");
+    {
+      var plus = button("plus", null, function () { openSheet(); });
+      plus.id = "plus"; plus.setAttribute("aria-label", "Choose who to talk to"); plus.setAttribute("aria-haspopup", "dialog");
+      plus.appendChild(icon("plus"));
+      pill.appendChild(plus);
+    }
+    if (!a) {
+      var ph = button("pht", "Choose an agent", function () { openSheet(); }); ph.id = "choose";
+      var off = button("send", null, null); off.disabled = true; off.setAttribute("aria-label", "Send"); off.appendChild(icon("up"));
+      add(pill, ph, off);
+      w.appendChild(pill);
+      return w;
+    }
+    var mode = fixed ? (a.ask === "question" ? "answer" : "prompt") : modeFor(a);
+    var chip = fixed ? el("span", "chip") : button("chip", null, function () { openSheet(); });
+    chip.id = "to";
+    if (!fixed) chip.setAttribute("aria-label", "Talking to " + (a.name || "agent") + ". Change");
+    add(chip, a.glauka ? GL.mark() : dot(a.group), el("b", null, a.name || "Agent"));
+    if (!fixed) chip.appendChild(icon("down"));
+    var input = composeInput(a.id);
+    input.placeholder = mode === "answer" ? "Your answer" : "Message";
+    input.setAttribute("aria-label", mode === "answer" ? "Answer " + (a.name || "the agent") : "Message " + (a.name || "the agent"));
+    var lim = limits(a);
+    input.maxLength = mode === "answer" ? 4000 : lim.maxChars;
+    input.disabled = !online();
+    var send = button("send" + (input.value.trim() ? " on" : ""), null, function () { submitCompose(a, input, live(send), mode); });
+    send.id = "send"; send.setAttribute("aria-label", mode === "answer" ? "Send answer" : "Send"); send.appendChild(icon("up"));
+    send.disabled = !online() || !input.value.trim();
+    input.__send = send;
+    add(pill, chip, input, send);
+    if (input.value.indexOf("\n") >= 0 || input.value.length > 28) setTimeout(function () { grow(input); }, 0);
+    if (lim.oneLine && mode !== "answer") { var ol = el("p", "note", "This terminal takes one line, up to " + lim.maxChars + " characters."); ol.id = "one-line"; w.appendChild(ol); }
+    w.appendChild(pill);
+    return w;
+  }
+  /** Powód bez wstępu „Can’t reach this agent: ” (w pigułce i arkuszu nazwa agenta stoi obok). */
+  function shortReason(code) {
+    var t = reasonText(code), p = "Can’t reach this agent: ";
+    if (t.indexOf(p) !== 0) return t;
+    t = t.slice(p.length);
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function limits(a) {
+    var src = S.cards[a.id] && S.cards[a.id].agent ? S.cards[a.id].agent : S.detail && S.detail.agent && S.detail.agent.id === a.id ? S.detail.agent : a;
+    var inp = src && src.input;
+    var max = inp && typeof inp.maxChars === "number" && inp.maxChars > 0 ? inp.maxChars : 4000;
+    return { maxChars: max, oneLine: !!inp && inp.multiline === false };
+  }
+  /** Jedno pole tekstowe trzymane między przerysowaniami (szkic nie znika przy odświeżeniu stanu). */
+  var composeEl = null;
+  function composeInput(id) {
+    var t = composeEl;
+    if (!t) {
+      t = composeEl = el("textarea", "field"); t.rows = 1; t.id = "message"; t.maxLength = 4000; t.setAttribute("enterkeyhint", "send");
+      t.autocapitalize = "sentences";
+      t.addEventListener("input", function () {
+        grow(t);
+        if (t.__send) { t.__send.disabled = !online() || !t.value.trim(); t.__send.className = "send" + (t.value.trim() ? " on" : ""); }
+        var pill = t.parentNode;
+      });
+      t.addEventListener("blur", function () { setTimeout(flushDeferred, 150); });
+      t.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && t.__send) { e.preventDefault(); t.__send.click(); }
+      });
+    }
+    t.__for = id;
+    setTimeout(function () { grow(t); }, 0);
+    return t;
+  }
+  function grow(t) {
+    t.style.height = "auto";
+    t.style.height = Math.min(t.scrollHeight, 24 * 6 + 20) + "px";
+    var pill = t.parentNode;
+    if (pill && pill.classList) {
+      // Próg „tall” = faktyczne zawinięcie; w trybie „tall” pole jest szersze, więc wyjście z niego sprawdzamy bez klasy.
+      var was = pill.classList.contains("tall");
+      if (was) { pill.classList.remove("tall"); t.style.height = "auto"; }
+      var wrap = t.value.indexOf("\n") >= 0 || t.scrollHeight > 44;
+      pill.classList.toggle("tall", wrap);
+      t.style.height = "auto";
+      t.style.height = Math.min(t.scrollHeight, 24 * 6 + 20) + "px";
+    }
+    pillHeight();
+  }
+  function submitCompose(a, input, send, mode) {
+    var text = input.value.trim();
+    if (!text || busyGuard()) return;
+    if (a.glauka) return GL.ask(input, send);
+    var row = rowById(a.id) || a;
+    if (mode === "answer") {
+      var c = S.cards[a.id], ag = c && c.agent && c.agent.question ? c.agent : S.detail && S.detail.agent && S.detail.agent.question ? S.detail.agent : null;
+      if (!ag || S.shownKey[a.id] !== cardKey({ id: ag.id, ask: "question", requestId: ag.question.requestId }) || cardKey(row) !== S.shownKey[a.id]) {
+        // Odpowiedź może trafić tylko do pytania, które było na ekranie. Inne w tle: nic nie wysyłamy, tekst zostaje.
+        S.changedFor[a.id] = true;
+        input.blur();
+        S.deferred = false;
+        refresh();
+        markChanged(row, true);
+        return;
+      }
+      var parts = ag.question.parts || [];
+      if (parts.length > 1) {
+        input.value = ""; grow(input);
+        answerPart(row, ag, text, text);
+        return;
+      }
+      var m0 = { agentId: a.id, name: a.name, text: text, state: "sending", mode: "answer", at: now() };
+      var forId = input.__for;
+      S.sent.push(m0);
+      input.value = ""; grow(input); send.disabled = true;
+      partial();
+      sendAnswer(row, ag, { text: text }, text).then(function (ok) {
+        m0.state = ok ? "sent" : "failed"; if (!ok) m0.reason = "changed";
+        if (ok) { S.toMode = "prompt"; }
+        // Do pola tylko, gdy puste i tego samego adresata.
+        else if (!input.value.trim() && input.__for === forId) { input.value = text; grow(input); S.sent.splice(S.sent.indexOf(m0), 1); }
+        refreshNow();
+      });
+      return;
+    }
+    var m = { agentId: a.id, name: a.name, row: row, text: text, state: "sending", mode: "prompt", at: now(), first: now(), clientId: uuid() };
+    S.sent.push(m);
+    input.value = ""; grow(input);
+    sendPrompt(m, send);
+  }
+  /** Pierwsza wysyłka i Retry: ten sam clientId (jedna dostawa), pole nietknięte. */
+  function sendPrompt(m, send) {
+    S.busy = true; if (send) send.disabled = true;
+    m.state = "sending"; m.lost = null; S.toBottom = true;
+    partial();
+    call("prompt", { id: m.agentId, text: m.text, clientId: m.clientId }).then(function (r) {
+      S.busy = false;
+      m.queueId = r.queueId || null;
+      m.state = r.result === "queued" ? "queued" : r.result === "sent" ? "sent" : "unconfirmed";
+      m.at = now(); m.ask = S.asks; S.toBottom = true;
+      pollNow(); refreshNow();
+    }, function (e) {
+      S.busy = false;
+      var code = e && e.code;
+      if (code === "network" || code === "offline" || code === "aborted" || code === "no-session" || code === "replay") {
+        // Mac mógł przyjąć (replay: przeglądarka powtórzyła zerwane żądanie): karta z Retry.
+        m.state = "unconfirmed"; m.lost = code;
+        refreshNow(); return;
+      }
+      m.state = "failed"; m.reason = code === "cant-reach" && e.extra && e.extra.reason ? e.extra.reason : code; m.extra = e && e.extra;
+      if (code === "pending-question") ensureCard(rowById(m.agentId) || m.row, true);
+      S.toBottom = true;
+      refreshNow();
+    });
+  }
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    var b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+  /** Przerysowanie pod klawiaturą: tylko wątek / kolejka / karta, pole i jego węzeł zostają. */
+  function partial() {
+    var app = $("#app"); if (!app) return;
+    // Pod klawiaturą zmieniają się tylko dymki; karta zostaje ta, którą widać (odpowiedź idzie do pytania z ekranu).
+    var host = S.detail ? $("#sess") : $("#thread");
+    if (host) {
+      var old = $(S.detail ? "#queue" : "#sent"), fresh = bubbles(S.detail ? S.detail.id : null);
+      if (old && fresh) host.replaceChild(fresh, old);
+      else if (old) host.removeChild(old);
+      else if (fresh) host.insertBefore(fresh, host.querySelector(".card"));
+    }
+    if (GL && !S.detail) GL.partial();
+    if (S.toBottom) { var sc = $(".scroll"); if (sc) { S.toBottom = false; sc.scrollTop = sc.scrollHeight; } }
+    var t = composeEl;
+    if (t && t.__send) { t.__send.disabled = !online() || !t.value.trim(); t.__send.className = "send" + (t.value.trim() ? " on" : ""); }
+  }
+
+  /* ── Nakładki: szuflada z lewej i arkusz plusa; systemowe „wstecz” zamyka ── */
+  function openDrawer() { if (S.drawer) return; shutRow(); S.drawer = true; S.sheet = false; pushOverlay(); if (S.drawerHist) loadHistory(false); refreshNow(); }
+  function openSheet() { if (S.sheet) return; S.sheet = true; S.drawer = false; pushOverlay(); var f = document.activeElement; if (f && f.blur) f.blur(); refreshNow(); }
+  function closeOverlay() { if (!S.drawer && !S.sheet) return; if (history.state && history.state.moOverlay) history.back(); else overlayOut(function () { S.drawer = false; S.sheet = false; refreshNow(); }); }
+  /** Zamykanie szuflady/arkusza tą samą drogą co wejście: klasa wyjścia, usunięcie po animationend (zapas 200 ms). */
+  function overlayOut(done) {
+    var els = [].slice.call(document.querySelectorAll("#drawer, #sheet, #scrim"));
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!els.length || reduce || S.closing) { S.closing = false; done(); return; }
+    S.closing = true;
+    var fin = false, go = function () { if (fin) return; fin = true; S.closing = false; done(); };
+    els.forEach(function (n) { n.classList.add("out"); });
+    els[0].addEventListener("animationend", go, { once: true });
+    setTimeout(go, 200);
+  }
+  function pushOverlay() { try { if (!(history.state && history.state.moOverlay)) history.pushState({ moOverlay: 1 }, "", location.href); } catch (e) {} }
+  window.addEventListener("popstate", function () { if (S.drawer || S.sheet) overlayOut(function () { S.drawer = false; S.sheet = false; refreshNow(); }); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeOverlay(); });
+  function overlays(app) {
+    var kind = S.drawer ? "drawer" : S.sheet ? "sheet" : null;
+    // Wjazd tylko przy otwarciu: przerysowanie po zmianie stanu (np. linia pracującego agenta co ~0,5 s)
+    // buduje nakładkę od nowa i bez tego co chwilę odtwarzało animację „szuflada wjeżdża z lewej”.
+    var again = !!kind && S.overlayShown === kind;
+    S.overlayShown = kind;
+    if (!kind) return;
+    var scrim = button("scrim", null, function () { closeOverlay(); });
+    scrim.setAttribute("aria-label", "Close"); scrim.tabIndex = -1; scrim.id = "scrim";
+    var panel = S.drawer ? drawer() : sheet();
+    if (again) { scrim.classList.add("still"); panel.classList.add("still"); }
+    app.appendChild(scrim);
+    app.appendChild(panel);
+    if (again) return;   // fokus tylko przy otwarciu, nie przy każdym przerysowaniu
+    setTimeout(function () { var f = $("#app").querySelector(S.drawer ? "#drawer .x" : "#sheet h2"); if (f && f.focus && !typing()) { try { f.focus({ preventScroll: true }); } catch (x) {} } }, 0);
+  }
+  var DRAWER_GROUPS = [["needs", "Needs you"], ["working", "Working"], ["done", "Done"]];
+  function drawer() {
+    var d = el("nav", "drawer"); d.id = "drawer"; d.setAttribute("aria-label", "Agents");
+    var x = button("x", null, function () { closeOverlay(); }); x.setAttribute("aria-label", "Close"); x.appendChild(icon("x"));
+    d.appendChild(add(el("header"), el("h2", null, "Agents"), x));
+    var sc = el("div", "dsc"); sc.setAttribute("data-list", "1");
+    var agents = agentsOf();
+    var folded = S.drawerHist && agents.length > 0;   // historia rozwinięta: żywa lista zwija się do „Needs you” i jednej linii
+    DRAWER_GROUPS.forEach(function (g) {
+      var list = agents.filter(function (a) { return a.group === g[0]; });
+      if (!list.length || (folded && g[0] !== "needs")) return;
+      var gh = add(el("div", "gh"), el("span", null, g[1]), el("i", null, String(list.length))); gh.setAttribute("data-sec", g[0]);
+      if (g[0] === "done" && closeDoneRows().length >= 2) {
+        // Liczba na przycisku = ilu naprawdę zamknie (bez śledzonych, Codexa, schowanych), nie liczność grupy Done.
+        var dcb = button("ghb", "Close all done · " + closeDoneRows().length, function () { closeAllDone(); }); dcb.id = "drawer-close-done"; dcb.disabled = !online();
+        gh.insertBefore(dcb, gh.lastChild);
+      }
+      sc.appendChild(gh);
+      list.forEach(function (a) { sc.appendChild(swipeRow(a, drawerRow(a))); });
+    });
+    var idle = agents.filter(function (a) { return a.group === "idle"; });
+    var hidden = S.state && S.state.counts && S.state.counts.hidden ? S.state.counts.hidden : 0;
+    if (idle.length && S.idleOpen && !folded) {
+      var gi = add(el("div", "gh"), el("span", null, "Idle"), el("i", null, String(idle.length))); gi.setAttribute("data-sec", "idle");
+      sc.appendChild(gi);
+      idle.forEach(function (a) { sc.appendChild(swipeRow(a, drawerRow(a))); });
+    }
+    var tidied = hiddenRows();
+    if (tidied.length && !folded) {
+      var ht = button("dmore hid", "Hidden · " + tidied.length, function () { S.hiddenOpen = !S.hiddenOpen; refreshNow(); });
+      ht.id = "hidden-toggle"; ht.setAttribute("aria-expanded", S.hiddenOpen ? "true" : "false");
+      sc.appendChild(ht);
+      if (S.hiddenOpen) tidied.forEach(function (a) { sc.appendChild(swipeRow(a, drawerRow(a))); });
+    }
+    var bits = [];
+    if (folded) {
+      var liveMore = agents.filter(function (a) { return a.group !== "needs" && a.group !== "idle"; }).length;
+      if (liveMore) bits.push("+" + liveMore + " live");
+    }
+    if (idle.length && (!S.idleOpen || folded)) bits.push("+" + idle.length + " idle");
+    if (hidden) bits.push(hidden + " background");
+    if (bits.length) {
+      var more = folded ? button("dmore", bits.join(" · "), function () { S.drawerHist = false; S.idleOpen = true; refreshNow(); })
+        : idle.length && !S.idleOpen ? button("dmore", bits.join(" · "), function () { S.idleOpen = true; refreshNow(); }) : el("p", "dmore", bits.join(" · "));
+      more.id = "idle-more";
+      sc.appendChild(more);
+    }
+    if (!agents.length) sc.appendChild(el("p", "dempty", "No agents are open on your Mac."));
+    var count = S.state && S.state.history && typeof S.state.history.count === "number" ? S.state.history.count : null;
+    var hb = button("dhist", null, function () { S.drawerHist = !S.drawerHist; if (S.drawerHist) loadHistory(false); refreshNow(); });
+    hb.id = "dhist"; hb.setAttribute("aria-expanded", S.drawerHist ? "true" : "false");
+    add(hb, icon(S.drawerHist ? "down" : "right"), el("b", null, "History"), el("i", null, count != null ? String(count) : ""));
+    sc.appendChild(hb);
+    if (S.drawerHist) sc.appendChild(historyList());
+    d.appendChild(sc);
+    var foot = el("footer", "dfoot");
+    var lk = add(el("span"), el("i", "d " + (online() ? "online" : "idle")), el("span", null, (S.hello && S.hello.mac ? S.hello.mac.name : "Mac") + (online() ? "" : " · " + (LINK_TEXT[S.link] || ""))));
+    lk.id = "drawer-link";
+    var me = button(null, "This phone", function () { go("#/me"); }); me.id = "me";
+    add(foot, lk, me);
+    d.appendChild(foot);
+    return d;
+  }
+  function drawerRow(a) {
+    var r = button("dr", null, function () { go("#/a/" + encodeURIComponent(a.id)); });
+    r.setAttribute("data-id", a.id);
+    add(r, dot(a.group), add(el("span"), el("b", null, a.name || "Agent"), el("span", null, a.line || "")), el("time", null, ago(elapsed(a))));
+    return r;
+  }
+  function historyList() {
+    var box = el("div"); box.id = "hist";
+    var hs = S.hist;
+    if (!hs || (hs.loading && !hs.items.length)) { box.appendChild(el("p", "dempty", "Loading…")); return box; }
+    if (hs.error && !hs.items.length) { box.appendChild(el("p", "dempty", hs.error)); return box; }
+    if (!hs.items.length) { box.appendChild(el("p", "dempty", "No earlier sessions yet. Sessions you close stay here for 7 days.")); return box; }
+    var day = null;
+    hs.items.forEach(function (h) {
+      var lab = dayLabel(h.endedAt);
+      if (lab !== day) { day = lab; box.appendChild(el("p", "dday", lab)); }
+      var r = button("dr old", null, function () { go("#/h/" + encodeURIComponent(h.id)); });
+      r.setAttribute("data-hist", h.id);
+      add(r, dot("ended"), add(el("span"), el("b", null, h.name || "Session"), el("span", null, h.line || "")), el("time", null, hhmm(h.endedAt)));
+      box.appendChild(r);
+    });
+    if (hs.next) {
+      var left = hs.total != null ? Math.max(0, hs.total - hs.items.length) : 0;
+      var more = button("dmore", hs.loading ? "Loading…" : "Show " + Math.min(10, left || 10) + " more", function () { loadHistory(true); refreshNow(); });
+      more.id = "hist-more";
+      box.appendChild(more);
+    }
+    return box;
+  }
+  function sheet() {
+    var s = el("section", "sheet"); s.id = "sheet"; s.setAttribute("role", "dialog"); s.setAttribute("aria-label", "Talk to");
+    s.appendChild(el("i", "grab"));
+    var h = el("h2", null, "Talk to"); h.tabIndex = -1;
+    s.appendChild(h);
+    var sc = el("div", "dsc");
+    var agents = agentsOf();
+    if (GL) GL.sheetRow(sc);
+    if (!agents.length) sc.appendChild(el("p", "dempty", "No agents are open on your Mac."));
+    agents.forEach(function (a) {
+      var why, ok = true, mode = "prompt";
+      if (a.ask === "question") { why = "Waiting for your answer"; mode = "answer"; }
+      else if (a.ask === "permission") { why = "Waiting for Allow or Deny"; ok = false; }
+      else if (a.ask === "plan") { why = "Plan is waiting on your Mac"; ok = false; }
+      else if (a.prompt === "now") why = "Ready now";
+      else if (a.prompt === "queue") why = "Working · your message will wait";
+      else { why = shortReason(a.promptReason).replace(/\.$/, ""); ok = false; }
+      var r = button("sr" + (S.to === a.id ? " sel" : ""), null, function () {
+        if (!ok) { if (a.ask === "permission") go("#/a/" + encodeURIComponent(a.id)); return; }
+        setAddressee(a.id, mode, true);
+      });
+      r.setAttribute("data-to", a.id);
+      if (!ok) r.setAttribute("aria-disabled", "true");
+      add(r, dot(a.group), add(el("span"), el("b", null, a.name || "Agent"), el("span", null, why)));
+      if (S.to === a.id) r.appendChild(icon("check"));
+      sc.appendChild(r);
+    });
+    sc.appendChild(el("h3", null, "More"));
+    var look = button("sr", null, null);
+    look.id = "look"; look.setAttribute("aria-disabled", "true");
+    add(look, icon("screen"), add(el("span"), el("b", null, "Look at my Mac"), el("span", null, "A screenshot of your Mac")), el("span", "soon", "Soon"));
+    sc.appendChild(look);
+    s.appendChild(sc);
+    return s;
+  }
+
+  /* ── #/a/<id> sesja agenta: nagłówek, blok „Now”, karta, pole (transkrypt: fala 2) ── */
+  function openDetail(id) {
+    if (!S.detail || S.detail.id !== id) {
+      S.detail = { id: id, agent: null, error: null };
+      S.stopConfirm = false;
+      S.scrollMem[location.hash] = null;
+    }
+    renderDetail();
+    loadDetail();
+  }
+  function loadDetail() {
+    var d = S.detail; if (!d) return;
+    if (!online() && S.link !== "connecting") return;
+    var id = d.id;
+    call("agent.get", { id: id }).then(function (b) {
+      if (!S.detail || S.detail.id !== id) return;
+      S.afterAct = null;
+      S.detail.agent = b.agent; S.detail.error = null;
+      var ag = b.agent;
+      if (ag) S.cards[id] = { key: cardKey({ id: ag.id, ask: ag.ask, requestId: ag.question ? ag.question.requestId : ag.permission ? ag.permission.requestId : ag.requestId }), agent: ag, loading: null };
+      refreshNow();
+    }, function (e) {
+      if (!S.detail || S.detail.id !== id) return;
+      if (e && e.code === "unknown") {
+        // Po udanej odpowiedzi, zgodzie albo przerwaniu agent zniknął z listy: wracamy na start, toast zostaje (szlif 8).
+        if (S.afterAct) { S.afterAct = null; go("#/"); return; }   // potwierdzeniem jest zwinięta linia w wątku (bez toastu)
+        S.detail.agent = null; S.detail.error = "unknown"; refreshNow();
+      }
+    });
+  }
+  function refreshDetail() {
+    var d = S.detail; if (!d) return;
+    var row = rowById(d.id);
+    var sig = row ? JSON.stringify([row.group, row.line, row.ask, row.requestId, row.prompt, row.promptReason, row.canInterrupt, row.queued, row.progress]) : "gone";
+    if (sig !== d.sig) { d.sig = sig; if (trOf(d.id).loaded) trLoad(d.id, "after"); loadDetail(); return; }
+    renderDetail();
+  }
+  function renderDetail() {
+    var d = S.detail; if (!d) return;
+    if (typing()) { S.deferred = true; partial(); return; }
+    S.deferred = false;
+    var a = d.agent || rowById(d.id);
+    var app = screen();
+    if (stale()) app.className = "stale";
+    var nav = el("header", "nav");
+    var back = button("back", null, function () { go("#/"); }); back.setAttribute("aria-label", "Back"); back.id = "back"; back.appendChild(icon("back"));
+    nav.appendChild(back);
+    if (a) {
+      var row = rowById(d.id) || a;
+      var meta = [a.provider === "codex" ? "Codex" : "Claude"];
+      if (a.project) meta.push(a.project);
+      add(nav, dot(row.group), el("h1", null, a.name || "Agent"), el("span", "m", meta.join(" · ")));
+      if (rowById(d.id)) {
+        var mb = button("moreb", null, function () { openActs(d.id); });
+        mb.id = "more-acts"; mb.setAttribute("aria-label", "More"); mb.setAttribute("aria-haspopup", "dialog");
+        add(mb, el("i"), el("i"), el("i"));
+        nav.appendChild(mb);
+      }
+    } else add(nav, el("h1", null, d.error === "unknown" ? "Not on the list" : "Loading…"));
+    app.appendChild(nav);
+    var sc = el("div", "scroll");
+    var banner = staleBanner(); if (banner) sc.appendChild(banner);
+    if (!a) {
+      if (d.error === "unknown") { var u = el("p", "plain", ERRORS.unknown); u.id = "unknown"; sc.appendChild(add(el("div", "sess"), u)); }
+      app.appendChild(sc);
+      commit(app);
+      return;
+    }
+    if (GL && a.card) GL.card(app, a);
+    app.appendChild(nowBlock(a));
+    sc.appendChild(sessionBody(a));
+    app.appendChild(sc);
+    app.appendChild(pillBlock(rowById(d.id) || a));
+    var morphed = !!app._real;
+    app = commit(app);
+    if (!morphed) restoreScroll(app); else { var sc2 = app.querySelector(".scroll"); if (S.toBottom && sc2) { S.toBottom = false; sc2.scrollTop = sc2.scrollHeight; } }
+    jumpButton(app, d.id);
+    trLive();
+    foldPass(app);
+  }
+  /** Blok „Now”: stały pasek między nagłówkiem a transkryptem (decyzja „najpierw streszczenie”). Miejsce na streszczenie
+   *  Glauki (krok 2); dziś to, co usługa wie bez modelu: jedna linia, pasek postępu, „Stop turn” po prawej. */
+  function nowBlock(a) {
+    var row = rowById(a.id) || a;
+    var nowB = el("section", "now"); nowB.id = "now";
+    var top = el("div", "nl");
+    var line = row.line || (row.group === "idle" ? "Waiting for a prompt" : "");
+    var feed = a.feed && a.feed.length ? a.feed[a.feed.length - 1] : null;
+    if (!line && feed && feed.text) line = feed.text;
+    var txt = el("p", null, line); txt.title = line;
+    if (row.progress && row.progress.total > 0) txt.insertBefore(el("span", "m", row.progress.done + "/" + row.progress.total + " "), txt.firstChild);
+    top.appendChild(txt);
+    if (row.canInterrupt && !S.stopConfirm) top.appendChild(stopBlock(row));
+    nowB.appendChild(top);
+    if (row.progress && row.progress.total > 0) {
+      var bar = el("span", "bar"), fill = el("i");
+      fill.style.width = Math.max(0, Math.min(100, Math.round(100 * row.progress.done / row.progress.total))) + "%";
+      bar.appendChild(fill); nowB.appendChild(bar);
+    }
+    if (row.canInterrupt && S.stopConfirm) nowB.appendChild(stopBlock(row));
+    return nowB;
+  }
+  function sessionBody(a) {
+    var box = el("div", "sess"); box.id = "sess";
+    var row = rowById(a.id) || a;
+    // Transkrypt (kontrakt §3). Codex i brak pliku mówią to wprost.
+    box.appendChild(trList(a.id, a, false));
+    var q = bubbles(a.id); if (q) box.appendChild(q);
+    if (row.ask) {
+      if (row.ask === "question" || row.ask === "permission") ensureCard(row);
+      box.appendChild(card(row, true));
+    }
+    return box;
+  }
+  function stopBlock(a) {
+    var box = el("div"); box.id = "stop";
+    if (!S.stopConfirm) {
+      var b = button("stopb", null, function () { if (busyGuard()) return; S.stopConfirm = true; refreshNow(); });
+      b.id = "stop-turn"; b.disabled = !online();
+      add(b, el("i"), document.createTextNode("Stop turn"));
+      box.appendChild(b);
+      return box;
+    }
+    var yes = button("btn pri", "Stop", function () {
+      if (busyGuard()) return;
+      S.busy = true;
+      call("interrupt", { id: a.id }).then(function () {
+        S.busy = false; S.stopConfirm = false; toast("Turn stopped"); S.afterAct = "Turn stopped"; pollNow(); loadDetail();
+      }, function (e) { S.busy = false; S.stopConfirm = false; toast(errorText(e && e.code, e && e.extra)); refreshNow(); });
+    });
+    yes.id = "stop-yes";
+    var no = button("btn", "Keep going", function () { S.stopConfirm = false; refreshNow(); });
+    no.id = "stop-no";
+    add(box, el("p", "note", "Stop this turn? The agent stops what it's doing now."), add(el("div", "acts"), yes, no));
+    return box;
+  }
+
+  /* ── Transkrypt sesji (kontrakt §3, fala 2): od końca po 20 wiadomości, „Earlier”, godziny, skok na koniec ──
+     Wszystko tylko w pamięci tego otwarcia (S14: nic z rozmowy na dysku telefonu). */
+  var TR_GAP_MS = 30 * 60000, TR_LIVE_MS = 4000, TR_AFTER_MIN_MS = 2000;
+  S.trs = {};
+  function trOf(id) {
+    var t = S.trs[id];
+    if (!t) t = S.trs[id] = { id: id, items: [], first: null, last: null, more: false, earlier: null, loaded: false, loading: null,
+      error: null, reason: null, open: {}, out: {}, full: {}, newCount: 0, auto: 0, afterAt: 0 };
+    return t;
+  }
+  function trMerge(t, items, where) {
+    var idx = {};
+    t.items.forEach(function (x, i) { idx[x.id] = i; });
+    var add_ = [];
+    items.forEach(function (x) { if (idx[x.id] != null) t.items[idx[x.id]] = x; else add_.push(x); });
+    t.items = where === "before" ? add_.concat(t.items) : t.items.concat(add_);
+    return add_.filter(function (x) { return x.t === "user" || x.t === "agent"; }).length;
+  }
+  function scrollEl() { return $("#app .scroll"); }
+  function nearBottom() { var sc = scrollEl(); return !sc || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120; }
+  /** Pierwszy widoczny element listy i jego odległość od góry przewijania (zakotwiczenie przy „Earlier”). */
+  function trAnchor() {
+    var sc = scrollEl(); if (!sc) return null;
+    var top = sc.getBoundingClientRect().top, rows = sc.querySelectorAll("#tlist [data-i]");
+    for (var i = 0; i < rows.length; i++) { var r = rows[i].getBoundingClientRect(); if (r.bottom > top) return { id: rows[i].getAttribute("data-i"), off: r.top - top }; }
+    return null;
+  }
+  function trRestore(an) {
+    var sc = scrollEl(); if (!sc || !an) return;
+    var e = sc.querySelector('#tlist [data-i="' + an.id.replace(/[^\w.:-]/g, "") + '"]'); if (!e) return;
+    sc.scrollTop += (e.getBoundingClientRect().top - sc.getBoundingClientRect().top) - an.off;
+  }
+  function trLoad(id, mode) {
+    var t = trOf(id);
+    if (t.loading || (!online() && S.link !== "connecting")) return;
+    if (mode === "after") {
+      if (!t.loaded || !t.last) return;
+      if (now() - t.afterAt < TR_AFTER_MIN_MS) return;
+      t.afterAt = now();
+    }
+    if (mode === "earlier" && (!t.more || !t.first)) return;
+    var body = { id: id, limit: 20 };
+    if (mode === "earlier") body.before = t.first;
+    if (mode === "after") body.after = t.last;
+    var wasBottom = nearBottom();
+    var anchor = mode === "earlier" ? trAnchor() : null;
+    t.loading = mode;
+    if (mode !== "after") refreshNow();
+    call("transcript.get", body).then(function (b) {
+      t.loading = null; t.error = null;
+      if (mode === "tail") { t.items = []; trMerge(t, b.items || [], "after"); t.loaded = true; t.first = b.first; t.more = !!b.more; t.earlier = b.earlier; S.toBottom = true; t.newCount = 0; }
+      else if (mode === "earlier") { trMerge(t, b.items || [], "before"); t.first = b.first; t.more = !!b.more; t.earlier = b.earlier; }
+      else { var n = trMerge(t, b.items || [], "after"); if (n && !wasBottom) t.newCount += n; else if (n) S.toBottom = true; }
+      // `last` przesuwa tylko koniec i `after`; strona „Earlier” niesie koniec swojego wycinka, nie pliku.
+      if (mode !== "earlier") t.last = b.last || t.last;
+      if (b.session && b.session.ended) t.ended = true;
+      var mine = S.detail ? S.detail.id === id : location.hash === "#/h/" + encodeURIComponent(id);
+      if (!mine) return;
+      // partial: strona sama ponawia „Earlier” najwyżej 3 razy z rzędu (kontrakt §3.2).
+      var again = b.partial && b.more && t.auto < 3 && (b.items || []).filter(function (x) { return x.t === "user" || x.t === "agent"; }).length < 20;
+      t.auto = again ? t.auto + 1 : 0;
+      if (mode === "after" && !n && !(b.items || []).length) return;
+      refreshNow();
+      if (anchor) trRestore(anchor);
+      if (again) trLoad(id, "earlier");
+    }, function (e) {
+      t.loading = null;
+      var code = e && e.code;
+      if (code === "cursor-stale") { t.loaded = false; trLoad(id, "tail"); return; }
+      if (code === "busy" || code === "rate-limited") { setTimeout(function () { if (!t.loaded || mode !== "tail") trLoad(id, mode); }, (e.extra && e.extra.retryAfterMs) || 1000); return; }
+      if (code === "transcript-unavailable") { t.reason = (e.extra && e.extra.reason) || "no-file"; t.loaded = true; }
+      else if (mode !== "after") t.error = code || "network";
+      refreshNow();
+    });
+  }
+  function trLoadMore(t, it, key) {
+    if (t.full[key] && t.full[key].loading) return;
+    t.full[key] = { loading: true };
+    refreshNow();
+    call("transcript.item", { id: t.id, item: it.id }).then(function (b) { t.full[key] = { text: b.text, cut: b.cut }; refreshNow(); },
+      function (e) { t.full[key] = null; toast(errorText(e && e.code)); refreshNow(); });
+  }
+  function trTool(t, ref) {
+    var o = t.out[ref];
+    if (o && !o.loading) { o.shown = !o.shown; refreshNow(); return; }
+    if (o) return;
+    t.out[ref] = { loading: true, shown: true };
+    refreshNow();
+    call("transcript.tool", { id: t.id, ref: ref }).then(function (b) { t.out[ref] = { res: b, shown: true }; refreshNow(); },
+      function (e) { t.out[ref] = { err: e && e.code, shown: true }; refreshNow(); });
+  }
+  function timeMark(at, prev) {
+    if (!at) return null;
+    var d = new Date(at), p = prev ? new Date(prev) : null;
+    if (p && d.toDateString() === p.toDateString() && at - prev < TR_GAP_MS) return null;
+    var e = el("p", "tm", (d.toDateString() === new Date().toDateString() ? "Today · " : dayLabel(at) + " · ") + hhmm(at));
+    e.setAttribute("role", "separator");
+    return e;
+  }
+  function stepLine(t, s, i) {
+    var li = el("li", s.state === "error" ? "bad" : s.state === "running" ? "run" : null);
+    var open = s.ref && t.out[s.ref] && t.out[s.ref].shown;
+    if (open) li.className = (li.className ? li.className + " " : "") + "open";
+    var b = button("stp", null, s.ref ? function () { trTool(t, s.ref); } : null);
+    b.disabled = !s.ref;
+    if (s.ref) b.setAttribute("aria-expanded", open ? "true" : "false");
+    b.setAttribute("data-ref", s.ref || "");
+    add(b, s.state === "running" ? el("i", "run") : icon(s.state === "error" ? "warn" : "check"), el("span", null, s.label || "Step"), el("time", null, s.at ? hhmm(s.at) : ""));
+    li.appendChild(b);
+    if (open) li.appendChild(toolOut(t.out[s.ref]));
+    return li;
+  }
+  /** Zasłonięte sekrety ([redacted:…], [hidden]) jako znacznik „hidden”; reszta tekstu węzłami tekstowymi. */
+  var HIDDEN_RE = /\[redacted:[a-z0-9-]{1,32}\]|\[hidden\]/g;
+  function withMarks(parent, text) {
+    text = String(text == null ? "" : text);
+    var last = 0, m; HIDDEN_RE.lastIndex = 0;
+    while ((m = HIDDEN_RE.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var k = el("mark", "hid", "hidden"); k.title = "Hidden on your Mac";
+      parent.appendChild(k);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+    return parent;
+  }
+  function toolOut(o) {
+    var box = el("div", "outw");
+    if (o.loading) { box.appendChild(el("p", "outn", "Loading…")); return box; }
+    if (o.err) { box.appendChild(el("p", "outn", errorText(o.err))); return box; }
+    var r = o.res || {}, out = r.output || {};
+    if (out.text) box.appendChild(withMarks(el("pre", "out"), out.text));
+    var bits = [];
+    var cutOut = out.lines != null && out.shown < out.lines;
+    if (out.lines != null) bits.push(cutOut ? out.shown + " of " + out.lines + " lines" : out.lines + (out.lines === 1 ? " line" : " lines"));
+    if (r.masked) bits.push(r.masked + (r.masked === 1 ? " secret hidden" : " secrets hidden"));
+    if (out.images) bits.push(out.images + (out.images === 1 ? " image stays" : " images stay") + " on your Mac");
+    if (cutOut) bits.push("the rest stays on your Mac");
+    if (r.error) bits.push("ended with an error");
+    if (!out.text && !out.images) bits.unshift("No output");
+    var n = el("p", "outn", bits.join(" · ")); n.className = "outn" + (r.masked ? " masked" : "");
+    box.appendChild(n);
+    return box;
+  }
+  function msgText(t, it) {
+    var f = t.full[it.id];
+    var frag = el("div", "mt");
+    var body = f && f.text != null ? f.text : it.text || "";
+    frag.appendChild(it.t === "agent" ? mdBlock(body) : withMarks(el("p"), body));
+    if (it.images) frag.appendChild(el("span", "mi", it.images + (it.images === 1 ? " image stays" : " images stay") + " on your Mac"));
+    var cut = f && f.text != null ? f.cut : it.cut;
+    if (cut && !(f && f.text != null)) {
+      var sa = button("more", f && f.loading ? "Loading…" : "Show all", function () { trLoadMore(t, it, it.id); });
+      sa.setAttribute("data-show-all", it.id);
+      frag.appendChild(sa);
+    } else if (cut) frag.appendChild(el("span", "mi", "The rest stays on your Mac."));
+    return frag;
+  }
+  /** Lekki markdown dla odpowiedzi agenta, tylko węzły i textContent: nagłówki, **pogrubienie**, `kod`, bloki ```, listy, tabele.
+   *  Prompty właściciela idą dosłownie (msgText). */
+  function mdInline(parent, text) {
+    var re = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) withMarks(parent, text.slice(last, m.index));
+      var tok = m[0];
+      parent.appendChild(tok.charAt(0) === "`" ? el("code", null, tok.slice(1, -1)) : el("b", null, tok.slice(2, -2)));
+      last = m.index + tok.length;
+    }
+    if (last < text.length) withMarks(parent, text.slice(last));
+    return parent;
+  }
+  function mdBlock(text) {
+    var box = el("div", "md");
+    var lines = String(text).split("\n"), i = 0, para = [];
+    function flush() { if (para.length) { box.appendChild(mdInline(el("p"), para.join("\n"))); para = []; } }
+    while (i < lines.length) {
+      var ln = lines[i];
+      if (/^\s*```/.test(ln)) {
+        flush(); var code = []; i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) { code.push(lines[i]); i++; }
+        i++; box.appendChild(el("pre", "out", code.join("\n"))); continue;
+      }
+      var hm = /^\s{0,3}#{1,6}\s+(.*)$/.exec(ln);
+      if (hm) { flush(); box.appendChild(mdInline(el("p", "mh"), hm[1].replace(/\s+#+\s*$/, ""))); i++; continue; }
+      if (/^\s*\|.*\|\s*$/.test(ln)) {
+        flush(); var tb = [];
+        while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { tb.push(lines[i]); i++; }
+        box.appendChild(el("pre", "out", tb.join("\n"))); continue;
+      }
+      var ul = /^\s*[-*]\s+/.test(ln), ol = /^\s*\d{1,3}[.)]\s+/.test(ln);
+      if (ul || ol) {
+        flush(); var list = el(ul ? "ul" : "ol");
+        while (i < lines.length && (ul ? /^\s*[-*]\s+/ : /^\s*\d{1,3}[.)]\s+/).test(lines[i])) {
+          list.appendChild(mdInline(el("li"), lines[i].replace(ul ? /^\s*[-*]\s+/ : /^\s*\d{1,3}[.)]\s+/, ""))); i++;
+        }
+        box.appendChild(list); continue;
+      }
+      if (!ln.trim()) { flush(); i++; continue; }
+      para.push(ln); i++;
+    }
+    flush();
+    return box;
+  }
+  /** Lista transkryptu. `readOnly` = sesja z historii. Zwraca węzeł #transcript. */
+  function trList(id, a, readOnly) {
+    var t = trOf(id);
+    var box = el("div", "tlist"); box.id = "transcript";
+    if (a && (a.provider === "codex" || t.reason === "codex" || (a.transcript && a.transcript.reason === "codex"))) {
+      box.className = "plain";
+      add(box, el("b", null, "Transcript isn’t available for Codex yet."), document.createTextNode("You can still see what " + (a.name || "the agent") + " is doing above, and answer its questions here."));
+      return box;
+    }
+    var reason = t.reason || (a && a.transcript && a.transcript.available === false ? a.transcript.reason : null);
+    if (reason) { box.className = "plain"; box.textContent = reason === "no-file" ? "The transcript is no longer on your Mac." : "This agent has no transcript yet."; return box; }
+    if (!t.loaded && !t.loading && !t.error) trLoad(id, "tail");
+    if (t.error && !t.items.length) {
+      box.className = "plain";
+      add(box, document.createTextNode(errorText(t.error) + " "), button("more", "Try again", function () { t.error = null; trLoad(id, "tail"); }));
+      return box;
+    }
+    if (!t.loaded) { var l = el("p", "endl", "Loading the conversation…"); l.id = "tr-loading"; box.appendChild(l); return box; }
+    var list = el("div"); list.id = "tlist"; list.className = "tl-list";
+    if (t.more) {
+      var ear = button("earlier", null, function () { trLoad(id, "earlier"); });
+      ear.id = "earlier"; ear.disabled = t.loading === "earlier";
+      add(ear, icon("up"), document.createTextNode(t.loading === "earlier" ? "Loading…" : "Earlier" + (t.earlier ? " · " + t.earlier + (t.earlier === 1 ? " message" : " messages") : "")));
+      list.appendChild(ear);
+    } else if (t.items.length) { var st = el("p", "endl", "Start of the session"); st.id = "tr-start"; list.appendChild(st); }
+    if (!t.items.length) { var em = el("p", "endl", "No messages yet."); em.id = "tr-empty"; list.appendChild(em); }
+    var prevAt = null;
+    for (var i = 0; i < t.items.length; i++) {
+      var it = t.items[i];
+      var tm = timeMark(it.at, prevAt); if (tm) list.appendChild(tm);
+      if (it.at) prevAt = it.at;
+      if (it.t === "user") {
+        var u = el("div", "me tu"); u.setAttribute("data-i", it.id); u.appendChild(msgText(t, it)); list.appendChild(foldable(u, it, false));
+      } else if (it.t === "agent") {
+        var g = el("div", "ag"); g.setAttribute("data-i", it.id); g.appendChild(msgText(t, it)); list.appendChild(foldable(g, it, it.id === lastAgentId(t)));
+      } else if (it.t === "tools") {
+        // Kolejne elementy narzędzi sklejają się w jedną linię (kontrakt §3.3).
+        var steps = [], first = it;
+        while (i < t.items.length && t.items[i].t === "tools") { steps = steps.concat(t.items[i].steps || []); i++; }
+        i--;
+        var key = first.id, open = !!t.open[key];
+        var wrap = el("div", "tlx" + (open ? " open" : "")); wrap.setAttribute("data-i", key);
+        var last = steps[steps.length - 1] || {};
+        var running = steps.some(function (s) { return s.state === "running"; }), bad = steps.some(function (s) { return s.state === "error"; });
+        var head = button("tl", null, (function (k) { return function () { t.open[k] = !t.open[k]; refreshNow(); }; })(key));
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+        add(head, icon(open ? "down" : "right"), el("b", null, steps.length + (steps.length === 1 ? " step" : " steps")), el("span", null, last.label || ""),
+          running ? el("i", "run") : icon(bad ? "warn" : "check"));
+        wrap.appendChild(head);
+        if (open) { var ul = el("ul", "steps"); steps.forEach(function (s, j) { ul.appendChild(stepLine(t, s, j)); }); wrap.appendChild(ul); }
+        list.appendChild(wrap);
+      } else if (it.t === "note") {
+        var nt = el("p", "endl", it.text || ""); nt.setAttribute("data-i", it.id); list.appendChild(nt);
+      }
+    }
+    box.appendChild(list);
+    return box;
+  }
+  /** Wysokość bloku pigułki → --mo-pill-h (przycisk skoku stoi 12 px nad nią, także przy wielu liniach tekstu). */
+  function pillHeight() {
+    var app = $("#app"), pw = app && app.querySelector(".pillw");
+    if (app) app.style.setProperty("--mo-pill-h", (pw ? pw.offsetHeight : 0) + "px");
+  }
+  /** Przycisk skoku na koniec: widoczny, gdy przewinięto w górę; licznik nowych wiadomości. */
+  function jumpButton(app, id) {
+    var sc = app.querySelector(".scroll"); if (!sc) return;
+    var t = trOf(id);
+    var j = app.querySelector("#jump");
+    var fresh = !j;
+    if (fresh) { j = button("jump", null, null); j.id = "jump"; j.setAttribute("aria-label", "Jump to the end"); j._keep = true; }
+    j._h = function () { t.newCount = 0; sc.scrollTop = sc.scrollHeight; j.hidden = true; };
+    function upd() {
+      var far = sc.scrollHeight - sc.scrollTop - sc.clientHeight > 400;
+      if (!far && t.newCount) t.newCount = 0;
+      j.hidden = !far;
+      while (j.firstChild) j.removeChild(j.firstChild);
+      j.appendChild(icon("down"));
+      if (t.newCount) j.appendChild(document.createTextNode(String(t.newCount) + " new"));
+    }
+    sc._upd = upd;
+    if (!sc._jumpOn) { sc._jumpOn = true; sc.addEventListener("scroll", function () { if (sc._upd) sc._upd(); }, { passive: true }); }
+    upd();
+    if (fresh) app.appendChild(j);
+    pillHeight();
+    setTimeout(upd, 0);
+  }
+  /** Żywa sesja: dociąganie `after` co 4 s, gdy agent pracuje albo czeka (kontrakt §3.2: nie częściej niż co 2 s). */
+  var trLiveTimer = null;
+  function trLive() {
+    clearTimeout(trLiveTimer); trLiveTimer = null;
+    var d = S.detail; if (!d) return;
+    var row = rowById(d.id);
+    if (!row || row.group === "idle" || row.group === "done") return;
+    trLiveTimer = setTimeout(function () { trLiveTimer = null; if (S.detail && S.detail.id === d.id && !document.hidden) trLoad(d.id, "after"); trLive(); }, TR_LIVE_MS);
+  }
+
+  /* ── #/h/<id> zakończona sesja z historii: tylko do czytania ── */
+  function renderEnded(id) {
+    var hs = S.hist, h = hs ? hs.items.filter(function (x) { return x.id === id; })[0] : null;
+    if (!h && (!hs || (!hs.loading && !hs.loaded))) loadHistory(false);
+    var app = screen();
+    if (stale()) app.className = "stale";
+    var back = button("back", null, function () { go("#/"); }); back.setAttribute("aria-label", "Back"); back.id = "back"; back.appendChild(icon("back"));
+    var nav = add(el("header", "nav"), back);
+    if (h) add(nav, dot("ended"), el("h1", null, h.name || "Session"), el("span", "m", "Claude · ended " + hhmm(h.endedAt)));
+    else add(nav, el("h1", null, hs && hs.loading ? "Loading…" : "Session"));
+    app.appendChild(nav);
+    var sc = el("div", "scroll"), box = el("div", "sess"); box.id = "sess";
+    if (h) {
+      if (h.line) box.appendChild(el("p", "plain", h.line));
+      if (h.transcript === false) { var tl = el("p", "plain", "The transcript is no longer on your Mac."); tl.id = "transcript"; box.appendChild(tl); }
+      else box.appendChild(trList(h.id, { name: h.name, provider: h.provider }, true));
+      var e = el("p", "endl", "Session ended " + (new Date(h.endedAt).toDateString() === new Date().toDateString() ? "today at " + hhmm(h.endedAt) : dayLabel(h.endedAt) + " at " + hhmm(h.endedAt)));
+      e.id = "ended";
+      box.appendChild(e);
+    } else if (hs && hs.loaded) box.appendChild(el("p", "plain", "This session isn’t on your Mac anymore."));
+    sc.appendChild(box);
+    app.appendChild(sc);
+    var w = el("div", "pillw"), p = add(el("div", "pill say"), el("p", "pht", "Ended. Resume it on your Mac.")); p.id = "pill-ended";
+    app.appendChild(add(w, p));
+    restoreScroll(app);
+    if (h) { jumpButton(app, h.id); foldPass(app); }
+  }
+
+  /* ── #/me ── */
+  /** `fetched` = rysowanie po odpowiedzi device.me (bez ponownego pytania — inaczej pętla żądań aż do 429). */
+  function renderMe(fetched) {
+    var app = screen();
+    var back = button("back", null, function () { go("#/"); }); back.setAttribute("aria-label", "Back"); back.id = "back"; back.appendChild(icon("back"));
+    var lk = add(el("span", "m"), document.createTextNode(LINK_TEXT[S.link] || "")); lk.id = "link";
+    app.appendChild(add(el("header", "nav"), back, el("h1", null, "This device"), lk));
+    var page = el("div", "scroll");
+    var me = S.me;
+    var list = el("div");
+    function kv(k, v, id) { var r = add(el("div", "kv"), el("span", null, k), el("b", null, v)); if (id) r.id = id; return r; }
+    add(list, kv("Name", (me && me.device && me.device.name) || (S.device && S.device.name) || "—", "me-name"),
+      kv("Mac", S.hello && S.hello.mac ? S.hello.mac.name : "—"),
+      kv("Added", me && me.device && me.device.createdAt ? new Date(me.device.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"),
+      kv("Passkey", me ? (me.passkeys > 0 ? (me.passkeys > 1 ? me.passkeys + " set up" : "Set up") : "Not set up") : "—", "me-passkey"));
+    page.appendChild(list);
+    // Passkey (plan §6): przycisk tylko, gdy przeglądarka umie WebAuthn.
+    var pkMsg = el("div", "err"); pkMsg.id = "passkey-msg"; pkMsg.setAttribute("role", "status");
+    if (window.PublicKeyCredential && navigator.credentials) {
+      var addPk = button("btn", me && me.passkeys > 0 ? "Add another passkey" : "Add a passkey", function () { addPasskey(addPk, pkMsg); });
+      addPk.id = "add-passkey"; addPk.disabled = !online();
+      page.appendChild(add(el("div", "pad"), addPk, pkMsg));
+    }
+    page.appendChild(notificationsBlock(me));
+    page.appendChild(add(el("div", "pad"), el("p", "note", "To remove this phone for good, use Settings › Plugins › Phone on your Mac.")));
+    var out = button("btn", "Sign out", function () {
+      out.disabled = true;
+      // Bez potwierdzenia z Maca żeton znika, a ekran logowania mówi, że Mac nie wylogował (sesję nieuznaną zamknął call()).
+      call("session.signout", {}).then(function () { signedOut(null); }, function () {
+        if (!S.token) { go("#/login"); return; }
+        signedOut("signout-unconfirmed");
+      });
+    });
+    out.id = "signout";
+    page.appendChild(add(el("div", "pad"), out));
+    app.appendChild(page);
+    if (!fetched && !S.meLoading && online()) {
+      S.meLoading = true;
+      // hello odświeża też `push.available` i klucz VAPID (właściciel mógł właśnie włączyć powiadomienia na Macu).
+      hello().catch(function () {}).then(function () { return call("device.me", {}); }).then(function (b) { S.me = b; S.meLoading = false; if (location.hash === "#/me") renderMe(true); },
+        function () { S.meLoading = false; });
+    }
+  }
+
+  function addPasskey(btn, msg) {
+    if (S.busy) return;
+    S.busy = true; btn.disabled = true; msg.textContent = "";
+    call("passkey.register.begin", {}).then(function (o) {
+      return navigator.credentials.create({ publicKey: {
+        challenge: unb64u(o.challenge), rp: o.rp,
+        user: { id: unb64u(o.user.id), name: o.user.name, displayName: o.user.displayName },
+        pubKeyCredParams: o.pubKeyCredParams, authenticatorSelection: o.authenticatorSelection, attestation: "none", timeout: o.timeoutMs,
+        excludeCredentials: (o.excludeCredentials || []).map(function (c) { return { type: "public-key", id: unb64u(c.id) }; })
+      } });
+    }).then(function (cred) {
+      if (!cred || !cred.response) throw new RemoteError("bad-credential", 0);
+      return call("passkey.register.finish", { name: deviceGuess().name, credential: { id: b64u(cred.rawId),
+        attestationObject: b64u(cred.response.attestationObject), clientDataJSON: b64u(cred.response.clientDataJSON) } });
+    }).then(function () {
+      S.busy = false;
+      toast("Passkey added. Next time, sign in with it.");
+      hello().catch(function () {});
+      S.me = null; S.meLoading = false;
+      if (location.hash === "#/me") renderMe();
+    }, function (e) {
+      S.busy = false; btn.disabled = false;
+      msg.textContent = errorText(webauthnError(e), e && e.extra);
+    });
+  }
+
+  /* ── Powiadomienia (plan §10): tylko w aplikacji z ekranu początkowego i gdy Mac je włączył ── */
+  function standalone() {
+    try { return navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches; } catch (e) { return false; }
+  }
+  function notificationsBlock(me) {
+    var box = el("div", "pad"); box.id = "notif";
+    var push = S.hello && S.hello.push;
+    if (!push || !push.available || (me && me.push && !me.push.enabled)) { box.appendChild(el("p", "note", "Notifications are off on your Mac.")); return box; }
+    if (!standalone()) { box.appendChild(el("p", "note", "Add modularOS to your Home Screen to get notifications.")); return box; }
+    if (!("PushManager" in window) || !("Notification" in window) || !navigator.serviceWorker) { box.appendChild(el("p", "note", errorText("bad-endpoint"))); return box; }
+    var on = !!(me && me.push && me.push.subscribed);
+    var msg = el("div", "err"); msg.setAttribute("role", "status");
+    var sw = button("switch", null, function () { toggleNotifications(!on, sw, msg); });
+    sw.id = "notif-switch"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", on ? "true" : "false");
+    sw.disabled = !online();
+    var row = add(el("div", "kv"), el("span", null, "Notifications"), sw);
+    box.appendChild(row);
+    if (Notification.permission === "denied") msg.textContent = "Notifications are blocked for this app in your phone’s settings.";
+    box.appendChild(msg);
+    box.appendChild(el("p", "note", "Only when an agent needs you or a followed agent finishes. The question itself stays on your Mac."));
+    if (on) {
+      var test = button("btn", "Send a test notification", function () {
+        test.disabled = true;
+        call("push.test", {}).then(function () { toast("Test sent."); test.disabled = false; },
+          function (e) { test.disabled = false; msg.textContent = errorText(e && e.code ? e.code : "network", e && e.extra); });
+      });
+      test.id = "notif-test";
+      box.appendChild(test);
+    }
+    return box;
+  }
+  function toggleNotifications(want, sw, msg) {
+    if (S.busy) return;
+    S.busy = true; sw.disabled = true; msg.textContent = "";
+    var done = function () { S.busy = false; S.me = null; S.meLoading = false; if (location.hash === "#/me") renderMe(); };
+    var fail = function (e) { S.busy = false; sw.disabled = false; msg.textContent = errorText(e && e.code ? e.code : "push-failed", e && e.extra); };
+    if (!want) {
+      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); })
+        .then(function (sub) { return sub ? sub.unsubscribe() : null; }).catch(function () {})
+        .then(function () { return call("push.unsubscribe", {}); }).then(done, fail);
+      return;
+    }
+    // Prośba o zgodę wyłącznie po stuknięciu (wymóg iOS i dobra praktyka).
+    Promise.resolve(Notification.requestPermission()).then(function (perm) {
+      if (perm !== "granted") throw new RemoteError("bad-endpoint", 0);
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(S.hello.push.vapidPub) });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return call("push.subscribe", { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
+    }).then(done, fail);
+  }
+
+  /* ── Etap I §6: przerysowanie w miejscu. Ekran budowany obok (`screen()` → węzeł poza dokumentem) i nakładany na
+     #app po kluczach (id, data-k, data-id, data-i, …): zmiana tekstu, klasy czy kropki podmienia tekst albo atrybut,
+     węzły zostają. Listy z `data-list` nie dodają, nie usuwają i nie przestawiają wierszy, gdy palec dotyka ekranu
+     (i 300 ms potem), lista się przewija (i 150 ms potem) albo wiersz jest odsłonięty — zmiana czeka do puszczenia. ── */
+  function keyOf(n) {
+    if (n.nodeType !== 1) return null;
+    if (n.id) return "#" + n.id;
+    var k = n.getAttribute("data-k"); if (k) return k;
+    var names = ["data-id", "data-i", "data-hist", "data-sec", "data-card", "data-opt", "data-done", "data-to"];
+    for (var i = 0; i < names.length; i++) { var v = n.getAttribute(names[i]); if (v != null) return names[i] + ":" + v; }
+    return null;
+  }
+  function held() { return S.touchOn || now() - S.touchEnd < 300 || now() - S.scrollAt < 150 || !!S.openRow; }
+  function morphAttrs(a, b) {
+    if (a._drag) return;                       // wiersz pod palcem: transformacja i klasy zostają
+    // Styl wyłącznie przez CSSOM (CSP style-src: atrybut style= z setAttribute jest blokowany).
+    if (a.style.cssText !== b.style.cssText) a.style.cssText = b.style.cssText;
+    for (var i = a.attributes.length - 1; i >= 0; i--) { var n = a.attributes[i].name; if (n !== "style" && !b.hasAttribute(n)) a.removeAttribute(n); }
+    for (var j = 0; j < b.attributes.length; j++) { var at = b.attributes[j]; if (at.name !== "style" && a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value); }
+  }
+  function morph(a, b) {
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a === b) return;
+    b._real = a;
+    morphAttrs(a, b);
+    if ("_h" in b) a._h = b._h;
+    if (a.tagName === "TEXTAREA" || a.tagName === "INPUT") return;
+    morphKids(a, b);
+  }
+  function morphKids(a, b) {
+    var olds = [].slice.call(a.childNodes), news = [].slice.call(b.childNodes), byKey = {};
+    olds.forEach(function (n) { var k = keyOf(n); if (k && !n._keep) byKey[k] = n; });
+    if (a.hasAttribute && a.hasAttribute("data-list") && held()) {
+      // Pod palcem: tylko treść istniejących wierszy, bez zmian struktury listy.
+      var dirty = false;
+      news.forEach(function (n) { var k = keyOf(n), o = k ? byKey[k] : null; if (o && o.nodeName === n.nodeName) morph(o, n); else dirty = true; });
+      if (dirty || news.length !== olds.filter(function (n) { return !n._keep; }).length) S.heldDirty = true;
+      return;
+    }
+    var used = [], keep = [], cur = 0;
+    news.forEach(function (n) {
+      var k = keyOf(n), o = null;
+      if (k) { o = byKey[k] || null; if (o && (o.nodeName !== n.nodeName || o._used)) o = null; }
+      else {
+        while (cur < olds.length && (olds[cur]._keep || olds[cur]._used || keyOf(olds[cur]))) cur++;
+        var c = olds[cur];
+        if (c && c.nodeName === n.nodeName) { o = c; cur++; }
+      }
+      if (o) { o._used = true; used.push(o); morph(o, n); keep.push(o); } else keep.push(n);
+    });
+    var ref = a.firstChild;
+    keep.forEach(function (n) {
+      while (ref && ref._keep) ref = ref.nextSibling;
+      if (n === ref) ref = ref.nextSibling; else a.insertBefore(n, ref);
+    });
+    olds.forEach(function (n) { if (!n._used && !n._keep && n.parentNode === a) a.removeChild(n); });
+    used.forEach(function (n) { n._used = false; });
+  }
+  /** Nakłada ekran zbudowany przez `screen()` na #app (pierwsza budowa: nic do zrobienia). Zwraca #app. */
+  function commit(v) {
+    if (!v._real) return v;
+    var app = v._real;
+    if (app.className !== v.className) app.className = v.className;
+    morphKids(app, v);
+    if (composeEl && composeEl.isConnected) composeEl.__send = $("#send");
+    return app;
+  }
+  var releaseTimer = null;
+  function scheduleRelease(ms) {
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(function () {
+      if (held()) { if (!S.touchOn && !S.openRow) scheduleRelease(160); return; }
+      if (S.heldDirty) { S.heldDirty = false; refreshNow(); }
+    }, ms || 320);
+  }
+
+  /* ── Etap I §1: gest wiersza (przesunięcie w lewo jak w Poczcie), przytrzymanie = arkusz akcji ── */
+  var ACT_W = 76;
+  function rowActs(a) {
+    var out = [];
+    if (a.tidied) out.push("unhide"); else if (a.canHide) out.push("hide");
+    if (a.canClose) out.push("close");
+    return out;
+  }
+  var ACT_TEXT = { hide: "Hide", unhide: "Unhide", close: "Close" };
+  function swipeRow(a, inner) {
+    var acts = rowActs(a);
+    var w = el("div", "sw" + (S.openRow === a.id ? " open" : ""));
+    w.setAttribute("data-k", "sw:" + a.id); w.setAttribute("data-sw", a.id); w.setAttribute("data-n", String(acts.length));
+    if (acts.length) {
+      var box = el("div", "sacts"); box.setAttribute("aria-hidden", S.openRow === a.id ? "false" : "true");
+      acts.forEach(function (k) {
+        var b = button("sa " + k, ACT_TEXT[k], function () { shutRow(); rowAction(k, a.id); });
+        b.setAttribute("data-act", k); b.disabled = !online(); b.tabIndex = S.openRow === a.id ? 0 : -1;
+        box.appendChild(b);
+      });
+      w.appendChild(box);
+    }
+    w.appendChild(inner);
+    return w;
+  }
+  function setOpen(id) {
+    S.openRow = id;
+    [].forEach.call(document.querySelectorAll("#app .scroll, #app .dsc"), function (n) { n._openAt = id ? n.scrollTop : null; });
+    var list = document.querySelectorAll(".sw");
+    for (var i = 0; i < list.length; i++) {
+      var on = list[i].getAttribute("data-sw") === id;
+      list[i].classList.toggle("open", on);
+      var sa = list[i].querySelector(".sacts"); if (sa) sa.setAttribute("aria-hidden", on ? "false" : "true");
+      var bs = list[i].querySelectorAll(".sa"); for (var j = 0; j < bs.length; j++) bs[j].tabIndex = on ? 0 : -1;
+    }
+    if (!id) scheduleRelease(200);
+  }
+  function shutRow() { if (S.openRow) setOpen(null); }
+  var G = null;
+  function gestureEnd(cancel) {
+    S.touchOn = false; S.touchEnd = now(); scheduleRelease(320);
+    var g = G; G = null;
+    if (!g) return;
+    clearTimeout(g.lp);
+    if (g.longed) { S.swallow = now(); return; }
+    if (g.dir !== "h") return;
+    var open = !cancel && (-g.x > 0.4 * g.width || g.v < -0.3) && !(g.v > 0.3);
+    g.inner.style.transform = "";
+    g.w._drag = g.inner._drag = false;
+    g.w.classList.remove("drag");
+    setOpen(open ? g.id : (S.openRow === g.id ? null : S.openRow));
+  }
+  document.addEventListener("touchstart", function (e) {
+    S.touchOn = true;
+    var t = e.touches && e.touches[0];
+    if (G) { clearTimeout(G.lp); G = null; }
+    if (!t || e.touches.length > 1) return;
+    var tg = e.target && e.target.closest ? e.target : null;
+    var w = tg ? tg.closest(".sw") : null;
+    if (!w || tg.closest(".sacts") || t.clientX < 20 || t.clientX > window.innerWidth - 20) return;
+    var id = w.getAttribute("data-sw"), n = Number(w.getAttribute("data-n")) || 0;
+    G = { w: w, inner: w.lastChild, id: id, x0: t.clientX, y0: t.clientY, dir: null, width: n * ACT_W, base: S.openRow === id ? -n * ACT_W : 0,
+      x: 0, lx: t.clientX, lt: now(), v: 0, longed: false, lp: 0 };
+    G.x = G.base;
+    var g = G;
+    g.lp = setTimeout(function () { if (G === g && !g.dir && rowById(id)) { g.longed = true; openActs(id); } }, 500);
+  }, { passive: true });
+  document.addEventListener("touchmove", function (e) {
+    var g = G; if (!g) return;
+    var t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+    if (!g.dir) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      clearTimeout(g.lp);
+      g.dir = g.width > 0 && Math.abs(dx) > 1.5 * Math.abs(dy) && (dx < 0 || g.base < 0) ? "h" : "v";
+      if (g.dir === "v") { G = null; shutRow(); return; }
+      if (S.openRow && S.openRow !== g.id) setOpen(null);
+      g.w._drag = g.inner._drag = true; g.w.classList.add("drag");
+    }
+    if (e.cancelable) e.preventDefault();
+    var x = g.base + dx;
+    if (x > 0) x = 0;
+    if (x < -g.width) x = -g.width - (-g.width - x) * 0.25;   // opór za ostatnim przyciskiem; pełne przeciągnięcie nic nie robi
+    var tn = now();
+    if (tn > g.lt) { g.v = (t.clientX - g.lx) / (tn - g.lt); g.lx = t.clientX; g.lt = tn; }
+    g.x = x;
+    g.inner.style.transform = "translateX(" + Math.round(x) + "px)";
+  }, { passive: false });
+  document.addEventListener("touchend", function () { gestureEnd(false); }, { passive: true });
+  document.addEventListener("touchcancel", function () { gestureEnd(true); }, { passive: true });
+  document.addEventListener("scroll", function (e) {
+    S.scrollAt = now();
+    // Początek przewijania zamyka odsłonięty wiersz (próg 12 px: drobne dociągnięcia przeglądarki go nie zamykają).
+    var t = e.target && e.target.scrollTop != null ? e.target : null;
+    if (S.openRow && !G && t) {
+      if (t._openAt == null) t._openAt = t.scrollTop;
+      if (Math.abs(t.scrollTop - t._openAt) > 12) shutRow();
+    }
+    scheduleRelease(170);
+  }, { capture: true, passive: true });
+  // Odsłonięty wiersz: stuknięcie poza przyciskami tylko go zamyka (niczego nie uruchamia). Klik po geście = połknięty.
+  document.addEventListener("click", function (e) {
+    var tg = e.target && e.target.closest ? e.target : null;
+    if (now() - (S.swallow || 0) < 350 && !(tg && tg.closest(".sacts"))) { S.swallow = 0; e.preventDefault(); e.stopPropagation(); return; }
+    if (S.openRow && !(tg && (tg.closest(".sacts") || tg.closest("#acts") || tg.closest("#confirm") || tg.closest("#undo")))) {
+      e.preventDefault(); e.stopPropagation(); shutRow();
+    }
+  }, true);
+
+  /* ── Etap I §2–§4: Hide, Close, „Close all done”, pasek Undo ── */
+  function nameOf(a) { return (a && a.name) || "Agent"; }
+  function rowAction(k, id) {
+    var a = rowById(id); if (!a) return;
+    if (k === "hide") doHide(a); else if (k === "unhide") doUnhide(a); else doClose(a, false);
+  }
+  function patchRow(id, f) { var r = S.state && (S.state.agents || []).filter(function (x) { return x.id === id; })[0]; if (r) f(r); }
+  function closeDoneRows() { return agentsOf().filter(function (a) { return a.group === "done" && a.canClose && !a.followed; }); }
+  function markGone(ids, names) {
+    ids.forEach(function (id) { S.gone[id] = { name: names[id] || "Agent", at: now() }; });
+    // Po 5 s karencji usługa kończy proces; gdy po kolejnych 15 s wiersz dalej jest, wraca z wyjaśnieniem.
+    setTimeout(function () {
+      var back = [];
+      ids.forEach(function (id) {
+        if (!S.gone[id]) return;
+        var still = S.state && (S.state.agents || []).some(function (x) { return x.id === id; });
+        if (still) back.push(S.gone[id].name);
+        delete S.gone[id];
+      });
+      if (back.length) { toast("Couldn’t close " + back[0] + ". Check your Mac."); refreshNow(); }
+    }, 20000);
+  }
+  function doClose(a, confirm) {
+    if (!online()) return;
+    if (a.provider === "codex") { toast(ERRORS.unsupported); return; }
+    if (!confirm && (a.group === "working" || a.group === "needs")) { openConfirm(a); return; }
+    var names = {}; names[a.id] = nameOf(a);
+    call("close", confirm ? { id: a.id, confirm: true } : { id: a.id }).then(function (r) {
+      closeConfirm();
+      var ids = r.ids || [a.id];
+      markGone(ids, names);
+      undoBar("Closed " + nameOf(a), { closeId: r.closeId, ids: ids });
+      if (S.detail && ids.indexOf(S.detail.id) >= 0) go("#/"); else refreshNow();
+      pollNow();
+    }, function (e) {
+      var code = e && e.code;
+      if (code === "needs-confirm") { var cur = rowById(a.id) || a; if (!S.confirmFor) openConfirm(cur); else confirmBusy(false); return; }
+      closeConfirm();
+      toast(errorText(code, e && e.extra));
+      pollNow();
+    });
+  }
+  function doHide(a) {
+    if (!online()) return;
+    call("hide", { id: a.id }).then(function () {
+      patchRow(a.id, function (r) { r.tidied = true; r.canHide = false; });
+      undoBar("Hidden " + nameOf(a), { unhide: a.id });
+      refreshNow(); pollNow();
+    }, function (e) { toast(errorText(e && e.code, e && e.extra)); pollNow(); });
+  }
+  function doUnhide(a, quiet) {
+    if (!online()) return Promise.resolve(false);
+    return call("unhide", { id: a.id }).then(function () {
+      patchRow(a.id, function (r) { r.tidied = false; });
+      if (!quiet) refreshNow();
+      pollNow();
+      return true;
+    }, function (e) { toast(errorText(e && e.code, e && e.extra)); pollNow(); return false; });
+  }
+  function closeAllDone() {
+    if (!online()) return;
+    var names = {}; closeDoneRows().forEach(function (a) { names[a.id] = nameOf(a); });
+    call("close.done", {}).then(function (r) {
+      var ids = r.ids || [];
+      markGone(ids, names);
+      var asked = typeof r.asked === "number" ? r.asked : ids.length;
+      undoBar(ids.length === asked ? "Closed " + ids.length : "Closed " + ids.length + " of " + asked, { closeId: r.closeId, ids: ids });
+      refreshNow(); pollNow();
+    }, function (e) { toast(errorText(e && e.code, e && e.extra)); pollNow(); });
+  }
+  var UB = null;
+  function clearUndo() {
+    if (!UB) return;
+    clearInterval(UB.timer);
+    if (UB.bar.parentNode) UB.bar.parentNode.removeChild(UB.bar);
+    UB = null;
+  }
+  /** Pasek „Closed X · Undo” nad pigułką, poza #app (przeżywa zmianę ekranu); dotyczy ostatniej akcji. */
+  function undoBar(text, undo) {
+    clearUndo();
+    var bar = el("div", "undo"); bar.id = "undo"; bar.setAttribute("role", "status");
+    var left = 5, count = el("time", null, left + "s");
+    var b = button("ub", "Undo", function () {
+      if (b.disabled) return;
+      b.disabled = true; b.textContent = "Undoing…";
+      clearInterval(UB && UB.timer);
+      var p = undo.closeId ? call("close.undo", { closeId: undo.closeId }).then(function () { undo.ids.forEach(function (id) { delete S.gone[id]; }); return true; })
+        : doUnhide({ id: undo.unhide }, true);
+      p.then(function (ok) { clearUndo(); if (ok !== false) refreshNow(); }, function (e) { clearUndo(); toast(errorText(e && e.code, e && e.extra)); pollNow(); });
+    });
+    b.id = "undo-btn";
+    add(bar, el("span", "ut", text), count, b);
+    document.body.appendChild(bar);
+    var cp = $("#composer");
+    if (cp) bar.style.bottom = Math.max(16, Math.round(window.innerHeight - cp.getBoundingClientRect().top + 10)) + "px";
+    UB = { bar: bar, timer: setInterval(function () {
+      left--;
+      if (left <= 0) { clearUndo(); return; }
+      count.textContent = left + "s";
+    }, 1000) };
+  }
+
+  /* ── Arkusz potwierdzenia (pracujący, czekający) i arkusz akcji (przytrzymanie, „…”): poza #app, treść zamrożona ── */
+  function modal(id, label) {
+    var box = el("div", "modal"); box.id = id;
+    var scrim = button("mscrim", null, function () { if (id === "confirm") closeConfirm(); else closeActs(); });
+    scrim.setAttribute("aria-label", "Cancel"); scrim.tabIndex = -1;
+    var sh = el("section", "msheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", label);
+    add(box, scrim, sh);
+    return { box: box, sheet: sh };
+  }
+  /** Fokus po arkuszu wraca tam, skąd go otwarto: element, wiersz agenta albo „…”. */
+  function keepReturn(id) {
+    if (S.ret && (S.confirmFor || S.actsFor)) return;
+    var ae = document.activeElement;
+    S.ret = { el: ae && ae !== document.body && !(ae.closest && ae.closest(".modal")) ? ae : null, id: id };
+  }
+  function restoreFocus() {
+    setTimeout(function () {
+      if ($("#confirm") || $("#acts")) return;
+      var r = S.ret; S.ret = null; if (!r) return;
+      var t = r.el && r.el.isConnected && !r.el.disabled ? r.el : null;
+      if (!t && r.id) { var w = document.querySelector('[data-sw="' + (window.CSS && CSS.escape ? CSS.escape(r.id) : r.id) + '"]'); if (w && w.lastChild && w.lastChild.focus) t = w.lastChild; }
+      if (!t) t = $("#more-acts");
+      if (t) { try { t.focus({ preventScroll: true }); } catch (x) {} }
+    }, 0);
+  }
+  /** Tab nie wychodzi z otwartego arkusza (aria-modal). */
+  function trapTab(e) {
+    if (e.key !== "Tab") return;
+    var sh = $("#confirm .msheet") || $("#acts .msheet"); if (!sh) return;
+    var f = Array.prototype.filter.call(sh.querySelectorAll("button, [tabindex]"), function (x) { return !x.disabled && x.tabIndex >= 0; });
+    if (!f.length) { e.preventDefault(); return; }
+    var i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+  function openConfirm(a) {
+    keepReturn(a.id);
+    closeActs(); closeConfirm(); shutRow();
+    var waiting = a.group === "needs";
+    var m = modal("confirm", nameOf(a));
+    var h = el("h2", null, nameOf(a) + (waiting ? " is waiting for you." : " is still working.")); h.tabIndex = -1;
+    var p = el("p", "note", waiting ? "Closing drops its question. The conversation stays in History." : "Closing stops it mid-step. The conversation stays in History.");
+    var yes = button("btn danger", "Close anyway", function () { confirmBusy(true); doClose(rowById(a.id) || a, true); });
+    yes.id = "confirm-close";
+    var no = button("btn", waiting ? "Keep it" : "Keep going", function () { closeConfirm(); });
+    no.id = "confirm-keep";
+    add(m.sheet, el("i", "grab"), h, p, add(el("div", "acts"), yes, no));
+    S.confirmFor = { id: a.id, name: nameOf(a) };
+    document.body.appendChild(m.box);
+    setTimeout(function () { try { h.focus({ preventScroll: true }); } catch (x) {} }, 0);
+  }
+  function confirmBusy(on) { var y = $("#confirm-close"); if (y) y.disabled = on; }
+  function closeConfirm() { var had = !!$("#confirm"); S.confirmFor = null; var c = $("#confirm"); if (c) c.parentNode.removeChild(c); if (had) restoreFocus(); }
+  function openActs(id) {
+    var a = rowById(id); if (!a) return;
+    keepReturn(id);
+    closeActs(); shutRow();
+    var m = modal("acts", nameOf(a));
+    var h = el("h2", null, nameOf(a)); h.tabIndex = -1;
+    add(m.sheet, el("i", "grab"), h);
+    var list = el("div", "alist");
+    if (a.tidied || a.canHide) {
+      var hb = button("arow", a.tidied ? "Unhide" : "Hide", function () { closeActs(); rowAction(a.tidied ? "unhide" : "hide", id); });
+      hb.id = a.tidied ? "act-unhide" : "act-hide"; hb.disabled = !online(); list.appendChild(hb);
+    }
+    if (a.provider === "codex") { var cx = el("p", "arow off", "Close isn’t available for Codex yet."); cx.id = "act-close-codex"; list.appendChild(cx); }
+    else if (a.canClose) {
+      var cb = button("arow danger", "Close", function () { closeActs(); doClose(rowById(id) || a, false); });
+      cb.id = "act-close"; cb.disabled = !online(); list.appendChild(cb);
+    }
+    var cancel = button("arow", "Cancel", function () { closeActs(); }); cancel.id = "act-cancel";
+    add(m.sheet, list, cancel);
+    S.actsFor = { id: id, name: nameOf(a) };
+    document.body.appendChild(m.box);
+    setTimeout(function () { try { h.focus({ preventScroll: true }); } catch (x) {} }, 0);
+  }
+  function closeActs() { var had = !!$("#acts"); S.actsFor = null; var c = $("#acts"); if (c) c.parentNode.removeChild(c); if (had) restoreFocus(); }
+  /** Przy każdym odświeżeniu: arkusz agenta, który zniknął, mówi to i się zamyka. */
+  function overlaysOutside() {
+    [["confirmFor", "#confirm"], ["actsFor", "#acts"]].forEach(function (k) {
+      var f = S[k[0]]; if (!f || f.ended || rowById(f.id) || S.gone[f.id]) return;
+      var sh = $(k[1] + " .msheet"); if (!sh) return;
+      f.ended = true;
+      while (sh.firstChild) sh.removeChild(sh.firstChild);
+      var p = el("h2", null, f.name + " already ended."); p.id = "ended-note";
+      sh.appendChild(p);
+      setTimeout(function () { if (k[0] === "confirmFor") closeConfirm(); else closeActs(); }, 1600);
+    });
+    if (S.openRow && !rowById(S.openRow)) S.openRow = null;
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeConfirm(); closeActs(); shutRow(); } else trapTab(e); });
+
+  /* ── Etap I §5: zwijanie długich wiadomości (miara po wyrenderowaniu, bez modelu) ── */
+  var FOLD_MIN = 240, FOLD_OLD = 320, FOLD_SLACK = 80;
+  function lastAgentId(t) { for (var i = t.items.length - 1; i >= 0; i--) if (t.items[i].t === "agent") return t.items[i].id; return null; }
+  function scrollH() { var sc = $("#app .scroll"); return sc && sc.clientHeight ? sc.clientHeight : Math.max(400, window.innerHeight - 200); }
+  /** Wysokość zwiniętej wiadomości albo 0 (bez zwijania). */
+  function foldLimit(id, latest) {
+    var h = S.measured[id];
+    if (h == null || S.expanded[id]) return 0;
+    var big = Math.max(FOLD_MIN, scrollH() - 72);
+    if (latest) { S.bigOnce[id] = big; return h > big + FOLD_SLACK ? big : 0; }
+    if (S.bigOnce[id]) {
+      // Była najnowszą: schodzi do 240 px tylko na końcu rozmowy albo poza ekranem (bez skoku pod okiem).
+      var e = document.querySelector('#tlist [data-i="' + String(id).replace(/[^\w.:-]/g, "") + '"]'), sc = $("#app .scroll");
+      var off = e && sc ? e.getBoundingClientRect().bottom < sc.getBoundingClientRect().top : true;
+      if (!nearBottom() && !off) return h > S.bigOnce[id] + FOLD_SLACK ? S.bigOnce[id] : 0;
+      delete S.bigOnce[id];
+    }
+    return h > FOLD_OLD ? FOLD_MIN : 0;
+  }
+  function foldable(node, it, latest) {
+    var lim = foldLimit(it.id, latest);
+    S.foldNow[it.id] = lim > 0;
+    if (lim) {
+      node.classList.add("fold");
+      var sa = node.querySelector("[data-show-all]"); if (sa) sa.parentNode.removeChild(sa);   // „Show all” dopiero po rozwinięciu
+      var mt = node.querySelector(".mt");
+      if (mt) mt.style.maxHeight = lim + "px";
+      var sm = button("more fmore", "Show more", function () { S.expanded[it.id] = true; refreshNow(); });
+      sm.setAttribute("data-k", "fm:" + it.id);
+      node.appendChild(sm);
+    } else if (S.expanded[it.id] && S.measured[it.id] > FOLD_OLD) {
+      var sl = button("more fmore", "Show less", function () {
+        S.expanded[it.id] = false; refreshNow();
+        var e = document.querySelector('#tlist [data-i="' + String(it.id).replace(/[^\w.:-]/g, "") + '"]'), sc = $("#app .scroll");
+        if (e && sc) { var top = e.getBoundingClientRect().top - sc.getBoundingClientRect().top; if (top < 0) sc.scrollTop += top - 8; }
+      });
+      sl.setAttribute("data-k", "fl:" + it.id);
+      node.appendChild(sl);
+    }
+    return node;
+  }
+  /** Po nałożeniu ekranu, przed malowaniem: mierzy nowe wiadomości; zmiana decyzji = jedno przerysowanie od razu. */
+  function foldPass(app) {
+    if (S.folding) return;
+    var list = app.querySelectorAll("#tlist .ag[data-i], #tlist .tu[data-i]"), changed = false;
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i], id = n.getAttribute("data-i"), mt = n.querySelector(".mt");
+      if (!mt) continue;
+      var h = mt.scrollHeight;
+      if (S.measured[id] == null || Math.abs(S.measured[id] - h) > 2) { S.measured[id] = h; changed = true; }
+    }
+    if (!changed) return;
+    var sc = $("#app .scroll"), bottom = nearBottom();
+    if (sc) S.scrollMem[location.hash || "#/"] = sc.scrollTop;
+    S.folding = true;
+    try { if (S.detail) renderDetail(); else route(); } finally { S.folding = false; }
+    sc = $("#app .scroll");
+    if (sc && bottom) sc.scrollTop = sc.scrollHeight;
+  }
+
+  /* ── Glauka (glauka.js): brief, rozmowa, szkic z Send; app.js daje tylko wąskie wejścia ── */
+  var GL = window.moGlauka ? window.moGlauka({ S: S, call: call, el: el, add: add, button: button, glauka: glauka, icon: icon, toast: toast,
+    errorText: errorText, errors: ERRORS, refreshNow: refreshNow, online: online, hhmm: hhmm, grow: grow, kget: kget, kset: kset,
+    setAddressee: setAddressee, pollNow: pollNow, arm: arm, armed: armed }) : null;
+
+  /* ── Service worker: powiadomienia (sw.js: push, notificationclick) ── */
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    try { navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {}); } catch (e) {}
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();

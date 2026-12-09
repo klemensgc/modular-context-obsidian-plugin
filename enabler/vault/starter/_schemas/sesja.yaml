@@ -1,0 +1,23 @@
+# _schemas/sesja.yaml — MC 2.0 starter (records of work sessions with AI agents)
+sesja:
+  version: 1
+  extends: core
+  kontrakt: write-once
+  location: "_sessions/**"
+  filename: "YYYY-MM-DD-{agent}-{slug}.md"
+  fields:
+    data:     { required: true,  type: date }
+    agent:    { required: true,  type: enum, values: [claude-code, codex] }
+    sesja-id: { required: false, type: string }
+    tagi:     { required: false, type: list }
+  edges:
+    osoby:   { type: link-list, target-type: osoba, required: false }
+    dotyczy: { type: link-list, target-type: [modul, deal, event], required: false }
+  sections:
+    required: ["## Goal", "## Done", "## Result"]
+  dated-headers: allowed
+  staleness: excluded
+  prywatnosc:
+    rule: "a session record carries no file contents, no tool output, no amounts and no secrets"
+    egzekucja: map.yaml/lints.content-denylist
+  zakazane-pola: [sources, audience, cadence, depends-on]

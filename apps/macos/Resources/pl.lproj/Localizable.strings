@@ -1,0 +1,333 @@
+/* modularOS (aplikacja; urządzenie = moduleONE) — teksty interfejsu natywnego (D3 v2 §5.4). Menu, „About”,
+   widget i onboarding po angielsku (K0-87), reszta po polsku do czasu przeglądu tekstów. Język wybiera `language` z ustawień demona
+   (K0-13), nie język systemu. Klucze i teksty muszą być identyczne z wywołaniami L10n.t("klucz", "tekst")
+   w kodzie aplikacji — pilnuje tego LocalizableStringsTests (brakujący klucz, inny tekst albo klucz bez
+   użycia = czerwony test). Kolejne języki: <język>.lproj/Localizable.strings z tymi samymi kluczami. */
+
+/* Menu główne i wspólne pozycje menu paska stanu (K0-09, D3 v2 §3.2) */
+"menu.about" = "About modularOS";
+"menu.board" = "Board";
+"menu.close" = "Close";
+"menu.copy" = "Copy";
+"menu.cut" = "Cut";
+"menu.edit" = "Edit";
+"menu.paste" = "Paste";
+"menu.quit" = "Quit modularOS";
+"menu.redo" = "Redo";
+"menu.selectAll" = "Select All";
+"menu.settings" = "Settings…";
+"menu.undo" = "Undo";
+"menu.window" = "Window";
+
+/* Wiersz modułu w szczegółach Health Check (teksty menu paska są od WP-ONBOARDING2 w `StatusMenuLayout`, MOCore) */
+"status.module.absent" = "moduleONE: not connected";
+"status.module.noDriver" = "moduleONE: driver missing — fix…";
+"status.module.okCompat" = "moduleONE: image OK (UsbDisplay)";
+"status.module.okDirect" = "moduleONE: image OK (USB)";
+"status.module.unconfirmed" = "moduleONE: image not confirmed";
+
+/* Okno „About modularOS” (D3 v2 §2.5) */
+"about.maker" = "© receptionOS";
+"about.thirdParty" = "Third-party components and their licenses:";
+"about.thirdParty.none" = "none in this copy (development build)";
+"about.thirdParty.show" = "Show license files";
+"about.title" = "About modularOS";
+"about.version" = "Version %@ (%@)";
+"about.version.dev" = "Development build";
+
+/* Ekran „Przenieś modularOS do Aplikacji” (K0-02, D3 v2 §3.1 pkt 3) */
+"move.action" = "Przenieś do Aplikacji";
+"move.body" = "Tablica, hooki agentów i aktualizacje działają tylko z folderu Aplikacje. Kreator ruszy po przeniesieniu.";
+"move.destination" = "Cel: %@";
+"move.failed.body" = "Przeciągnij modularOS do folderu Aplikacje w Finderze i otwórz go stamtąd.";
+"move.failed.title" = "Nie udało się przenieść modularOS";
+"move.progress" = "Kopiuję…";
+"move.quit" = "Zakończ";
+"move.relaunch" = "Uruchamiam modularOS z folderu Aplikacje…";
+"move.replace.body" = "Zastąpić ją tą kopią? Poprzednia trafi do Kosza.";
+"move.replace.confirm" = "Zastąp";
+"move.replace.title" = "W folderze Aplikacje jest już modularOS";
+"move.title" = "Przenieś modularOS do Aplikacji";
+"move.why.diskImage" = "modularOS jest uruchomiony z obrazu dysku albo z dysku zewnętrznego.";
+"move.why.elsewhere" = "modularOS leży poza folderem Aplikacje.";
+"move.why.translocated" = "macOS uruchomił modularOS z tymczasowej kopii, bo aplikacja nie leży w folderze Aplikacje.";
+
+/* Zamknięcie przy pracy w toku (D3 v2 §3.1) */
+"quit.busy.confirm" = "Zakończ";
+"quit.busy.title" = "Zakończyć modularOS?";
+
+/* Ponowne uruchomienie (K0-30, D3 v2 §3.1) */
+"relaunch.busy.confirm" = "Uruchom ponownie";
+"relaunch.busy.title" = "Uruchomić modularOS ponownie?";
+"relaunch.failed.body" = "Zakończ modularOS i otwórz go jeszcze raz z folderu Aplikacje.";
+"relaunch.failed.title" = "Nie udało się uruchomić modularOS ponownie";
+
+/* Opis pracy w toku (odmiana: one = 1, few = 2–4 poza 12–14, many = reszta) */
+"busy.pending.few" = "%ld oczekujące pytania wrócą do terminala";
+"busy.pending.many" = "%ld oczekujących pytań wróci do terminala";
+"busy.pending.one" = "%ld oczekujące pytanie wróci do terminala";
+"busy.tasks.few" = "%ld zadania w toku zostaną przerwane";
+"busy.tasks.many" = "%ld zadań w toku zostanie przerwanych";
+"busy.tasks.one" = "%ld zadanie w toku zostanie przerwane";
+
+/* Wspólne */
+"common.cancel" = "Anuluj";
+
+/* Ekran „Stan” i raport diagnostyczny (D3 v2 §6.1–6.2, K0-08a, K0-16, K0-31; WP2-16, WP2-wpiecie-3). Kody ostrzeżeń
+   hooków są technicznymi nazwami demona (1:1 z CLI); etykiety sond `dockd doctor` tłumaczą klucze doctor.* niżej,
+   a ich opisy przychodzą z MOCore/demona. */
+"status.action.copyReport" = "Copy Report";
+"status.action.logs" = "Show Logs";
+"status.action.mail" = "Email Support";
+"status.action.saveReport" = "Save Report…";
+"status.backend.compat" = "UsbDisplay (Compat)";
+"status.backend.direct" = "USB (DirectUSB)";
+"status.bundle.daemonSilent" = "the service reports no version or dockd checksum";
+"status.bundle.match" = "matches the app";
+"status.bundle.mismatch" = "differs from the app (%@) — restart the agents service";
+"status.bundle.noBuildInfo" = "app without a service version in BUILDINFO — compared by pid only";
+"status.bundle.otherProcess" = "another process answers instead of the app's service";
+"status.bundle.unreachable" = "the service doesn't answer";
+"status.calibration.default" = "default";
+"status.calibration.file" = "from file";
+"status.card.close" = "Close";
+"status.card.install" = "Install";
+"status.card.installTitle" = "Install hooks";
+"status.card.previewing" = "Preparing a preview of the changes…";
+"status.card.refreshPreview" = "Refresh preview";
+"status.card.restartSessions" = "Restart open Claude Code sessions so they pick up the new hooks.";
+"status.card.retry" = "Try again";
+"status.card.update" = "Update";
+"status.card.updateTitle" = "Update hooks";
+"status.card.writing" = "Saving…";
+"status.claude.available" = "board tasks work · Claude Code %@";
+"status.claude.detail" = "%@ · version %@";
+"status.claude.noClaude" = "Not on this Mac. Glauka and advisors can use Codex instead.";
+"status.claude.notLoggedIn" = "Claude Code isn't signed in — run claude in Terminal and sign in";
+"status.claude.protocol" = "this Claude Code version isn't supported yet";
+"status.claude.tooOld" = "older than required: update it (claude update)";
+"status.claude.unavailable" = "tasks unavailable (%@)";
+"status.fallback.detail" = "%@ (%@)";
+"status.fix.calibrate" = "Calibrate again";
+"status.fix.confirmImage" = "I see the board";
+"status.fix.downloadSpeechModel" = "Download speech model";
+"status.fix.installDriver" = "Install";
+"status.fix.installHooks" = "Install hooks…";
+"status.fix.installUpdate" = "Install now";
+"status.fix.openSettings" = "Open Settings";
+"status.fix.recheckHooks" = "Check again";
+"status.fix.retryDaemon" = "Restart";
+"status.fix.retryDirect" = "Try DirectUSB again";
+"status.fix.retryTransport" = "Try again";
+"status.fix.updateHooks" = "Update hooks…";
+"status.group.app" = "App";
+"status.group.claude" = "Claude Code";
+"status.group.daemon" = "Agents service";
+"status.group.hooks" = "Hooks";
+"status.group.module" = "moduleONE device";
+"status.group.permissions" = "Permissions";
+"status.group.routines" = "Routines";
+"status.group.settings" = "Settings";
+"status.hooks.checking" = "checking…";
+"status.hooks.cliFailed" = "The hooks command didn't work (%@).";
+"status.hooks.contract" = "contract error with the agents service — update modularOS";
+"status.hooks.current" = "up to date";
+"status.hooks.failed" = "hooks check failed";
+"status.hooks.idle" = "not checked yet";
+"status.hooks.missing" = "missing — Install hooks";
+"status.hooks.outdated" = "out of date (%ld to change) — Update hooks";
+"status.hooks.skipped" = "skipped on purpose";
+"status.hooks.unavailable" = "hooks check unavailable (development mode)";
+"status.hooksTraffic.detail" = "events %ld (shim %ld, http %ld), decisions %ld, rejected %ld; last: %@";
+"status.host.connected" = "connected";
+"status.host.detail" = "host.sock: %@ · Terminal automation: %@";
+"status.host.disconnected" = "disconnected";
+"status.launcher.detail" = "node: %@ (%@) · shim: %@ (%@)";
+"status.location.dev" = "binary outside an app bundle (development mode)";
+"status.loginEnv.fallback" = "fallback: only HOME, PATH and LANG — service and tasks without proxy and ANTHROPIC_* variables";
+"status.loginEnv.ok" = "from the login shell";
+"status.missing" = "none";
+"status.moduleSettings.detail" = "calibration: %@ · moving windows: %@ · Desktop: %@ · backend: %@";
+"status.network.offline" = "offline — behind a company proxy the board may show offline although claude works";
+"status.network.online" = "online";
+"status.network.unknown" = "unknown (first probe after the service starts)";
+"status.no" = "no";
+"status.none" = "none";
+"status.off" = "off";
+"status.ok" = "OK";
+"status.on" = "on";
+"status.perm.accessibility" = "Accessibility";
+"status.perm.allowed" = "allowed";
+"status.perm.automation" = "Terminal automation";
+"status.perm.automation.onUse" = "we ask the first time it is needed";
+"status.perm.denied" = "denied";
+"status.perm.folders" = "Access to project folders";
+"status.perm.folders.detail" = "Board tasks ask for Desktop, Documents and Downloads on behalf of modularOS. Full Disk Access given to Terminal doesn't apply here.";
+"status.perm.inputMonitoring" = "Input Monitoring";
+"status.perm.microphone" = "Microphone";
+"status.perm.notAllowed" = "not allowed";
+"status.perm.notDetermined" = "not asked yet";
+"status.perm.requiresApproval" = "needs approval in System Settings";
+"status.perm.restricted" = "blocked by a profile";
+"status.perm.screen" = "Screen Recording (modularOS)";
+"status.perm.speech" = "Speech Recognition";
+"status.perm.unknown" = "unknown";
+"status.probe.failed" = "no result (%@)";
+"status.profile.detail" = "name: %@ · language: %@";
+"status.profile.nameSet" = "set";
+"status.projects.few" = "%ld projects";
+"status.projects.many" = "%ld projects";
+"status.projects.one" = "%ld project";
+"status.projects.routeMissing" = "— (the service has no GET /api/projects route yet)";
+"status.projects.unavailable" = "— (the service doesn't answer)";
+"status.proposals.few" = "%ld proposals";
+"status.proposals.many" = "%ld proposals";
+"status.proposals.one" = "%ld proposal";
+"status.report.mailBody" = "The modularOS diagnostic report is attached.";
+"status.report.mailSubject" = "modularOS — diagnostic report";
+"status.routines.detail" = "Routines: %@ · %@ · %@ · detector: %@";
+"status.routines.due" = "due: %ld";
+"status.routines.error" = "last error: %@";
+"status.routines.few" = "%ld routines";
+"status.routines.many" = "%ld routines";
+"status.routines.off" = "off";
+"status.routines.on" = "on";
+"status.routines.one" = "%ld routine";
+"status.row.build" = "Build and components";
+"status.row.claudeBinary" = "Claude Code";
+"status.row.claudeTasks" = "Board tasks";
+"status.row.daemon" = "Agents service";
+"status.row.daemonVersion" = "Service version";
+"status.row.driver" = "UsbDisplay driver";
+"status.row.fallback" = "Fallback to UsbDisplay";
+"status.row.hooks" = "Agent hooks";
+"status.row.hooksTraffic" = "Hook traffic";
+"status.row.host" = "Host and automation";
+"status.row.image" = "Image";
+"status.row.launcher" = "Hook launcher";
+"status.row.location" = "App location";
+"status.row.loginEnv" = "Login shell environment";
+"status.row.loginItem" = "Open at login";
+"status.row.moduleSettings" = "Calibration, windows, Desktop, backend";
+"status.row.network" = "Network";
+"status.row.probe" = "Service probes (doctor)";
+"status.row.profile" = "Name and language";
+"status.row.projects" = "Projects";
+"status.row.routines" = "Routines";
+"status.row.screen" = "moduleONE screen";
+"status.row.speechModel" = "Speech model";
+"status.row.touch" = "Touch 0x27C0:0x0859";
+"status.row.transport" = "Image transport";
+"status.row.trust" = "Trusted service (actions from moduleONE)";
+"status.row.updates" = "Updates";
+"status.row.usb" = "USB device 0x33C3";
+"status.row.version" = "Version";
+"status.row.voice" = "Voice";
+"status.screen.detail" = "found · rule: %@ · %ld × %ld pt";
+"status.screen.none" = "none";
+"status.screen.shape" = "shape";
+"status.screen.vendor" = "vendor";
+"status.speechModel.downloading" = "downloading… %ld%%";
+"status.speechModel.failed" = "the last download didn't work";
+"status.speechModel.installed" = "downloaded — recordings stay on this Mac";
+"status.speechModel.oldOS" = "needs macOS 26 — voice uses another engine, or you type commands";
+"status.speechModel.supported" = "ready to download (once, needs network) — recordings will stay on this Mac";
+"status.speechModel.unknown" = "checking…";
+"status.speechModel.unsupported" = "no model for this language on this Mac";
+"status.supervisor.crashLoop" = "fault: more than 5 restarts in 10 minutes";
+"status.supervisor.dev" = "development mode: board from a service outside the app";
+"status.supervisor.exitCode" = "code %ld";
+"status.supervisor.exitSignal" = "signal %ld";
+"status.supervisor.foreign" = "another service holds the board folder (pid %ld, version %@) — an older install";
+"status.supervisor.history" = "restarts since app start: %ld · last exit code: %@";
+"status.supervisor.launchFailed" = "couldn't start the agents service (%@)";
+"status.supervisor.orphan" = "an orphaned service couldn't be stopped (pid %ld)";
+"status.supervisor.portConflict" = "port %ld is taken by %@ (pid %@)";
+"status.supervisor.restarting" = "restarting (attempt %ld)";
+"status.supervisor.runningDetail" = "running · pid %ld · since %@";
+"status.supervisor.starting" = "starting…";
+"status.supervisor.stopped" = "stopped";
+"status.supervisor.stopping" = "stopping…";
+"status.supervisor.unhealthy" = "doesn't answer /api/health";
+"status.touch.exclusive" = "another app holds touch (kIOReturnExclusiveAccess)";
+"status.touch.failed" = "open error 0x%08x";
+"status.touch.last" = "last touch %ld s ago";
+"status.touch.none" = "no touch since start";
+"status.touch.notPermitted" = "not allowed (kIOReturnNotPermitted) — System Settings → Privacy & Security → Input Monitoring → modularOS";
+"status.touch.notStarted" = "not opened yet";
+"status.touch.opened" = "held exclusively";
+"status.touch.retrying" = "open failed (attempts: %ld), retrying every 10 s — code in the log (“touch: open error”)";
+"status.trust.no" = "no — voice, screenshot, project choice and handoff from moduleONE wait for the port check";
+"status.trust.yes" = "yes — the board port belongs to the app's service";
+"status.usb.absent" = "not connected";
+"status.usb.present" = "connected (bcdDevice 0x%04x)";
+"status.usb.presentNoInfo" = "connected";
+"status.usb.unknown" = "unknown";
+"status.voice.detail" = "voice.backend: %@ · recordings to Apple: %@ · whisper in the service: %@";
+"status.yes" = "yes";
+
+/* Zrzut ekranu (D1 v2 D1-40, WP2-27): ponowne uruchomienie po nadaniu zgody Nagrywanie ekranu — także wiersz Stanu */
+"shot.relaunch.title" = "Screenshots work after modularOS restarts.";
+
+/* Etykiety sond `dockd doctor` w Stanie (`?probe=1`; StatusTexts.doctorLabel; WP2-wpiecie-3, K0-32c). Identyfikator
+   wiersza i raport JSON zostają przy nazwie technicznej demona (bin claude, lock, host.sock…). */
+"doctor.bin.claude" = "claude program";
+"doctor.bin.codex" = "codex program";
+"doctor.bin.ffmpeg" = "ffmpeg program";
+"doctor.bin.whisper" = "whisper program";
+"doctor.claudeAgents" = "Claude Code agent list";
+"doctor.claudeAuth" = "Claude Code sign-in";
+"doctor.claudeDeep" = "Test call to Claude Code (deep check)";
+"doctor.claudeFlags" = "Claude Code task flags";
+"doctor.claudeVersion" = "Claude Code version";
+"doctor.hooksClaude" = "Claude Code hooks (service probe)";
+"doctor.hooksCodex" = "Codex hooks (service probe)";
+"doctor.hostSock" = "Host socket (host.sock)";
+"doctor.hosts" = "Terminal hosts";
+"doctor.launcher" = "Hook launcher (service probe)";
+"doctor.legacyShim" = "Old Python shim";
+"doctor.lock" = "Service lock (dockd.lock)";
+"doctor.nodePath" = "Node for the hook installer (nodePath)";
+"doctor.port" = "Board port";
+"doctor.profile" = "Profile in service settings";
+"doctor.tccTerminal" = "Terminal automation (service probe)";
+"doctor.voiceWav" = "Transcription in the service (whisper)";
+
+/* Aktualizacje Sparkle (D3 v2 §13.8, §6.1, K0-07; WP2-21a → WP2-wpiecie-3): menu statusu, pytanie o pracę w toku
+   przed restartem, wiersz „Aktualizacje” w Stanie */
+"updates.prompt.busyUnknown" = "Praca w toku: %ld.";
+"updates.prompt.interrupt" = "Przerwij i zainstaluj";
+"updates.prompt.later" = "Później";
+"updates.prompt.relaunch" = "Instalacja aktualizacji uruchomi modularOS ponownie.";
+"updates.prompt.relaunchVersion" = "Instalacja wersji %@ uruchomi modularOS ponownie.";
+"updates.prompt.title" = "Przerwać pracę w toku?";
+"updates.prompt.whenIdle" = "Zainstaluj, gdy skończą";
+"updates.status.adhoc" = "ad hoc signature — updates off";
+"updates.status.available" = "%@ available";
+"updates.status.channel.beta" = "channel: beta";
+"updates.status.channel.default" = "channel: default";
+"updates.status.checked" = "checked %@";
+"updates.status.checking" = "checking…";
+"updates.status.failed" = "last check failed (%@)";
+"updates.status.installing" = "installing — modularOS will restart";
+"updates.status.installingVersion" = "installing %@ — modularOS will restart";
+"updates.status.lastOK" = "last success %@";
+"updates.status.neverChecked" = "not checked yet";
+"updates.status.noFeed" = "update channel address (SUFeedURL) not set";
+"updates.status.noKey" = "public key not set (G1)";
+"updates.status.noSparkle" = "build without Sparkle — updates off";
+"updates.status.noTeam" = "signature without a Team ID — updates off";
+"updates.status.notStarted" = "updater not started";
+"updates.status.waiting" = "installs after the work in progress ends (%@)";
+"updates.status.waitingBusy" = "work in progress: %ld";
+"updates.status.waitingNoAnswer" = "the service doesn't answer";
+"updates.status.waitingVersion" = "%@ installs after the work in progress ends (%@)";
+
+/* Wiersz wersji w oknie Stanu (DT-15: osobne klucze, bo „About” jest po angielsku) */
+"status.version" = "%@ (%@)";
+"status.version.dev" = "Development build";
+
+/* Stan: moduł opcjonalny (DT-14, K0-86) */
+"status.module.off" = "off — not connected; turn on the driver and touch in Settings after you connect it";
+"status.module.modeOff" = "off — mode without the device; change it in Settings";
+"status.row.moduleOptional" = "moduleONE device (optional)";
