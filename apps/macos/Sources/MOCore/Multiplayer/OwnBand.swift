@@ -177,11 +177,14 @@ public final class OwnBandDriver {
 
   /// - Parameter visibility: Maki ukryte przy wcięciu (bez odczytu ich agentów); odczyt `GET own` czyści wpisy par,
   ///   których już nie ma.
-  public init(client: MultiplayerClient, isOn: @escaping () -> Bool,
+  /// - Parameter holding: ponowny odczyt pęku kluczy przy włączonym Multiplayerze (`MultiplayerController.inboxHolds`):
+  ///   takt nic nie czyta i niczego nie czyści, a znaki Maków zostają w pasie.
+  public init(client: MultiplayerClient, isOn: @escaping () -> Bool, holding: @escaping () -> Bool = { false },
               macsOn: @escaping () -> Bool = OwnBandDriver.otherMacsPlugin, clock: @escaping () -> Double,
               visibility: NotchVisibilityStore = .shared) {
     self.client = client
     self.multiplayerOn = isOn
+    self.holding = holding
     self.macsOn = macsOn
     self.clock = clock
     self.visibility = visibility
@@ -191,9 +194,11 @@ public final class OwnBandDriver {
   public var macsPlugin: Bool { macsOn() }
 
   private func isOn() -> Bool { multiplayerOn() && macsOn() }
+  private let holding: () -> Bool
 
   /// Takt (co sekundę wystarczy): odczyt, gdy minął jego czas. Wyłączony Multiplayer albo dodatek czyści znaki.
   public func tick(open: Bool) {
+    if holding() { return }
     guard isOn() else {
       if band != OwnBand() { band = OwnBand(); changed() }
       return
@@ -210,7 +215,7 @@ public final class OwnBandDriver {
 
   /// Znaki dla pasa; bez Multiplayera albo dodatku żadnych.
   public func cells(desk: OwnDesk?, openPeer: String?, control: [OwnControlMark] = []) -> [MacSignCell] {
-    isOn() ? band.cells(desk: desk, openPeer: openPeer, control: control) : []
+    isOn() || (holding() && macsOn()) ? band.cells(desk: desk, openPeer: openPeer, control: control) : []
   }
 
   private func run(_ fx: [OwnBandEffect]) {

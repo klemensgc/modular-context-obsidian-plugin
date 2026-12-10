@@ -150,9 +150,9 @@ private final class ThreadHarness {
     #expect(kinds.contains(.day("Yesterday")) && kinds.contains(.day("Today")))
     #expect(kinds.contains(.bubble(mine: true, text: "Lunch?")) && kinds.contains(.bubble(mine: false, text: "Yes.")))
     #expect(kinds.contains(.bubble(mine: false, text: "Deploy done?")) && kinds.contains(.bubble(mine: true, text: "Done.")))
-    #expect(kinds.contains(.meta(mine: false, text: "10:41 · written with their agent", tone: .dim)))
-    let metas = kinds.compactMap { if case let .meta(_, x, _) = $0 { return x } else { return nil } }
-    #expect(metas.filter { $0.contains(RightThread.viaAgent) }.count == 1, "znaczek tylko przy odpowiedzi ze szkicu")
+    // Etap 3: odpowiedź agenta ma jedną linię nadawcy nad dymkiem („Their agent”), zwykła odpowiedź osoby jej nie ma.
+    let senders = kinds.compactMap { if case let .sender(false, x) = $0 { return x } else { return nil } }
+    #expect(senders.filter { $0 == RightThread.theirAgent("") }.count == 1, "metka agenta tylko przy odpowiedzi agenta")
     // Kolejność: najnowsza odpowiedź na dole, pod nią „Give to my agent” i „Copy”.
     let lastBubble = rows.last { if case .bubble = $0.kind { return true } else { return false } }
     #expect(lastBubble?.kind == .bubble(mine: false, text: "The billing export."))
@@ -164,13 +164,18 @@ private final class ThreadHarness {
   /// Stany pod moją wiadomością (C2): każde słowo z tabeli, przejściowe tylko pod ostatnią, odmowa z linią po ich
   /// stronie, wygaśnięcie, „Didn’t arrive”, „Canceled”.
   @Test func stanyPodMojaWiadomoscia() {
-    let table: [(String, String)] = [("queued", "Sending…"), ("waiting-for-peer", "Sending…"), ("held", "Sending…"),
-                                     ("delivered", "Delivered ✓✓"), ("seen", "Seen"), ("allowed", "Working"), ("working", "Working"),
-                                     ("declined", "Declined"), ("expired", "Expired"), ("failed", "Didn’t arrive"), ("canceled", "Canceled")]
+    // Etap 3: Sent → Delivered → … → Answered; „working” to dymek-zastępca po ich stronie (jeden sygnał naraz).
+    let table: [(String, String)] = [("queued", "Sent"), ("waiting-for-peer", "Sent"), ("held", "Sent"),
+                                     ("delivered", "Delivered"), ("seen", "Seen"), ("allowed", "Allowed · waiting for their agent"),
+                                     ("declined", "Declined"), ("expired", "Expired"), ("failed", "Didn’t arrive"), ("canceled", "Canceled"),
+                                     ("answered", "Answered")]
     for (state, word) in table {
       let rows = RightThread.rows(decode(thread([item("mpo_1", "out", state)])), now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
       #expect(rows.contains { $0.kind == .meta(mine: true, text: word, tone: .dim) }, "\(state)")
     }
+    let work = RightThread.rows(decode(thread([item("mpo_1", "out", "working")])), now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
+    #expect(work.contains { if case .working(false, _, "Working", nil) = $0.kind { return true } else { return false } })
+    #expect(!work.contains { if case .meta = $0.kind { return true } else { return false } }, "jeden sygnał: bez linii pod moją")
     // Przejściowy stan starszej wiadomości nie wisi pod nią; skończony zostaje.
     let two = RightThread.rows(decode(thread([item("mpo_1", "out", "delivered"), item("mpo_2", "out", "expired", at: t0 + 9.5 * hour),
                                               item("mpo_3", "out", "seen", at: t0 + 9.8 * hour)])),
@@ -183,18 +188,93 @@ private final class ThreadHarness {
     #expect(dec.contains { $0.kind == .bubble(mine: false, text: "Not today") } && dec.contains { $0.kind == .meta(mine: false, text: "Declined", tone: .dim) })
   }
 
-  /// Moja ostatnia wiadomość nie dosięgła ich Maca (`waiting-for-peer`): pod „Sending…” jedno zdanie przyczyny słowami
-  /// z Settings; w kolejce przed pierwszą próbą (`queued`) i pod starszą wiadomością go nie ma.
-  @Test func przyczynaPodWiadomosciaKtoraNieDoszla() {
-    let rows = RightThread.rows(decode(thread([item("mpo_1", "out", "waiting-for-peer")])), now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
-    let m = rows.compactMap { if case let .meta(_, x, t) = $0.kind { return "\(x)|\(t)" } else { return nil } }
-    #expect(m == ["Sending…|dim", "Their Mac can’t be reached over Tailscale yet.|amber"])
-    #expect(MultiplayerInviteModel.Copy.unreachable.hasPrefix(RightThread.notReached))
-    let queued = RightThread.rows(decode(thread([item("mpo_1", "out", "queued")])), now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
-    #expect(!queued.contains { if case let .meta(_, x, _) = $0.kind { return x == RightThread.notReached } else { return false } })
-    let older = RightThread.rows(decode(thread([item("mpo_1", "out", "waiting-for-peer"), item("mpo_2", "out", "delivered", at: t0 + 9.5 * hour)])),
-                                 now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
-    #expect(!older.contains { if case let .meta(_, x, _) = $0.kind { return x == RightThread.notReached } else { return false } })
+  /// Etap 1: czekająca wiadomość mówi przyczynę jednym zdaniem (i że czeka) zamiast „Sending…”: uśpiony Mac,
+  /// zamknięta aplikacja, naprawa w toku, czekanie na potwierdzenie, rozłączenie i para do naprawy z Reconnect,
+  /// aktualizacja po ich i po mojej stronie z przyciskiem. Nigdy „can’t be reached over Tailscale yet”.
+  @Test func przyczynaPodWiadomosciaKtoraCzeka() throws {
+    let now = t0 + 10 * hour
+    func pair(_ kv: [String: Any]) -> MultiplayerPeer {
+      var x = peer(nora, "Nora")
+      for (k, v) in kv { x[k] = v }
+      return try! MultiplayerDecode.peers(JSONSerialization.data(withJSONObject: ["ok": true, "peers": [x]]))[0]
+    }
+    func waiting(_ state: String, why: String?, reason: String? = nil) -> [String: Any] {
+      var x = item("mpo_1", "out", state)
+      x["wait"] = ["why": why.map { $0 as Any } ?? NSNull(), "reason": reason.map { $0 as Any } ?? NSNull()]
+      return x
+    }
+    func lines(_ it: [String: Any], _ p: MultiplayerPeer? = nil) -> (metas: [String], fixes: [String], all: [RightThreadRow]) {
+      let r = RightThread.rows(decode(thread([it])), now: now, readAt: now, zone: utc, peer: p, name: "Nora")
+      return (r.compactMap { if case let .meta(true, x, _) = $0.kind { return x } else { return nil } },
+              r.compactMap { if case let .fix(_, _, b) = $0.kind { return b } else { return nil } }, r)
+    }
+    let plain = pair([:])
+    var l = lines(waiting("waiting-for-peer", why: "offline"), plain)
+    #expect(l.metas == ["Nora’s Mac is asleep or offline · sends when it’s back"] && l.fixes.isEmpty)
+    l = lines(waiting("waiting-for-peer", why: "closed"), plain)
+    #expect(l.metas == ["modularOS isn’t open on Nora’s Mac · sends when it opens"] && l.fixes.isEmpty)
+    l = lines(item("mpo_1", "out", "queued"), pair(["repair": "auto", "canReconnect": true]))
+    #expect(l.metas == ["Reconnecting with Nora…"] && l.fixes.isEmpty)
+    l = lines(item("mpo_1", "out", "queued"), pair(["repair": "waiting-them", "canReconnect": true]))
+    #expect(l.metas == ["Waiting for Nora to confirm the connection"] && l.fixes.isEmpty)
+    l = lines(waiting("waiting-for-peer", why: "offline"), pair(["gone": true, "canReconnect": true]))
+    #expect(l.metas == ["Nora disconnected"] && l.fixes == ["Reconnect"])
+    #expect(l.all.contains { $0.kind == .fix(mine: true, fix: .reconnect(nora), button: "Reconnect") })
+    l = lines(waiting("held", why: nil, reason: "not-paired"), pair(["canReconnect": true]))
+    #expect(l.metas == ["This connection needs a repair"] && l.fixes == ["Reconnect"])
+    l = lines(waiting("held", why: nil, reason: "not-paired"), pair([:]))
+    #expect(l.metas == ["This connection needs a repair"] && l.fixes.isEmpty, "bez canReconnect przycisku nie ma")
+    l = lines(waiting("held", why: "update", reason: "update-needed"), pair(["needsUpdate": "they"]))
+    #expect(l.metas == ["Nora needs to update modularOS"] && l.fixes == ["Ask Nora to update"])
+    #expect(l.all.contains { $0.kind == .fix(mine: true, fix: .askUpdate(nora), button: "Ask Nora to update") })
+    l = lines(item("mpo_1", "out", "queued"), pair(["needsUpdate": "you"]))
+    #expect(l.metas == ["Update modularOS to keep talking to Nora"] && l.fixes == ["Update modularOS"])
+    // Stan pary stoi też na końcu rozmowy, gdy nic nie czeka (raz).
+    l = lines(item("mpo_1", "out", "delivered"), pair(["gone": true, "canReconnect": true]))
+    #expect(l.metas == ["Delivered", "Nora disconnected"] && l.fixes == ["Reconnect"])
+    // Nigdy dawne bursztynowe zdanie.
+    for st in ["queued", "waiting-for-peer", "held"] {
+      for why in ["offline", "closed", "repair", "update", nil] as [String?] {
+        for p in [nil, plain, pair(["gone": true]), pair(["needsUpdate": "they"])] as [MultiplayerPeer?] {
+          for r in lines(waiting(st, why: why), p).all {
+            if case let .meta(_, x, t) = r.kind {
+              #expect(!x.contains("can’t be reached over Tailscale yet") && t != .amber, "\(st) \(String(describing: why)): \(x)")
+            }
+          }
+        }
+      }
+    }
+    // Starsza usługa (bez `wait` i bez pól pary): „Sent”, bez przycisku.
+    let old = RightThread.rows(decode(thread([item("mpo_1", "out", "waiting-for-peer")])), now: now, readAt: now, zone: utc)
+    #expect(old.compactMap { if case let .meta(_, x, t) = $0.kind { return "\(x)|\(t)" } else { return nil } } == ["Sent|dim"])
+    #expect(!old.contains { if case .fix = $0.kind { return true } else { return false } })
+  }
+
+  /// Po zgodzie „allowed” to nie „Working”: „Allowed · waiting for Nora’s agent”, a przy znanej blokadzie sesji
+  /// (`wait.reason`) „Allowed · Nora’s agent is busy”; „working” zostaje „Working”.
+  @Test func allowedToNieWorking() {
+    let now = t0 + 10 * hour
+    func metas(_ it: [String: Any]) -> [String] {
+      RightThread.rows(decode(thread([it])), now: now, readAt: now, zone: utc, name: "Nora")
+        .compactMap { if case let .meta(true, x, _) = $0.kind { return x } else { return nil } }
+    }
+    #expect(metas(item("mpo_1", "out", "allowed")) == ["Allowed · waiting for Nora’s agent"])
+    var busy = item("mpo_1", "out", "allowed")
+    busy["wait"] = ["why": NSNull(), "reason": "busy"]
+    #expect(metas(busy) == ["Allowed · Nora’s agent is busy"])
+    #expect(metas(item("mpo_1", "out", "working")).isEmpty, "praca tam: dymek-zastępca, nie linia pod moją")
+  }
+
+  /// Wiadomość od nich ze znacznikiem `note: "update"` ma przycisk „Update modularOS”; bez znacznika go nie ma.
+  @Test func prosbaOAktualizacjeOdNichMaPrzycisk() {
+    let now = t0 + 10 * hour
+    var x = item("mpi_1", "in", "received", quote: MPUpdateRequest.text, remaining: 86_400_000)
+    x["note"] = "update"
+    let r = RightThread.rows(decode(thread([x])), now: now, readAt: now, zone: utc, name: "Nora")
+    #expect(r.contains { $0.kind == .fix(mine: false, fix: .update, button: "Update modularOS") })
+    #expect(r.contains { $0.kind == .request(RightThreadEntry(taskId: "mpi_1", need: .reply, person: true, expires: "Expires in 24 h")) })
+    let plain = RightThread.rows(decode(thread([item("mpi_1", "in", "received", remaining: 60_000)])), now: now, readAt: now, zone: utc)
+    #expect(!plain.contains { if case .fix = $0.kind { return true } else { return false } })
   }
 
   /// Żadnego stanu, którego druga strona nie wysłała: ani „drafting” / „is drafting”, ani słowa dla stanu, którego
@@ -203,7 +283,8 @@ private final class ThreadHarness {
     let states = ["queued", "waiting-for-peer", "held", "delivered", "seen", "allowed", "working", "canceling", "answered", "declined",
                   "expired", "failed", "canceled", "received", "answering", "answer-ready", "drafting", "draft", "typing", "mystery"]
     let allowed: Set<String> = [RightThread.sending, RightThread.delivered, RightThread.seen, RightThread.working, RightThread.declined,
-                                RightThread.expired, RightThread.failed, RightThread.canceled, RightThread.canceling, RightThread.notReached]
+                                RightThread.expired, RightThread.failed, RightThread.canceled, RightThread.canceling, RightThread.allowed,
+                                RightThread.answered]
     for s in states {
       for dir in ["out", "in"] {
         let rows = RightThread.rows(decode(thread([item("mp_1", dir, s, remaining: 60_000)])), now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
@@ -226,14 +307,15 @@ private final class ThreadHarness {
                            item("mpi_2", "in", "received", quote: "Run the tests", at: t0 + 9.5 * hour, remaining: 300_000, kind: "ask-agent")]))
     let rows = RightThread.rows(t, now: t0 + 10 * hour + 5_000, readAt: t0 + 10 * hour, zone: utc)
     #expect(rows.contains { $0.kind == .bubble(mine: false, text: "Can you check staging?") })
-    #expect(rows.contains { $0.kind == .reply(taskId: "mpi_1", button: "Reply", expires: "Expires in 7:55") })
-    #expect(rows.contains { $0.kind == .reply(taskId: "mpi_2", button: "Open", expires: "Expires in 4:55") })
+    // Etap 3: obie (także stare pytanie do osoby) to wpisy zgody w rozmowie: Allow · Always allow · Decline.
+    #expect(rows.contains { $0.kind == .request(RightThreadEntry(taskId: "mpi_1", need: .decide, person: true, expires: "Expires in 7:55")) })
+    #expect(rows.contains { $0.kind == .request(RightThreadEntry(taskId: "mpi_2", need: .decide, person: false, expires: "Expires in 4:55")) })
     let done = RightThread.rows(decode(thread([item("mpi_1", "in", "answered", quote: "Can you check staging?",
                                                     answer: answer("Staging is up.", at: t0 + 9 * hour + 120_000, via: false))])),
                                 now: t0 + 10 * hour, readAt: t0 + 10 * hour, zone: utc)
     #expect(done.contains { $0.kind == .bubble(mine: true, text: "Staging is up.") })
     #expect(done.contains { $0.kind == .meta(mine: true, text: "09:02", tone: .dim) })
-    #expect(!done.contains { if case .reply = $0.kind { return true } else { return false } })
+    #expect(!done.contains { if case .request = $0.kind { return true } else { return false } })
   }
 
   // MARK: „Give to my agent”

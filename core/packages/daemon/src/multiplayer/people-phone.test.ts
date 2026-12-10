@@ -4,6 +4,7 @@
  *  that no longer waits leaves the list, and the planner forgets it. No network: the push sender is a stand-in. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DECIDE_MS } from "./constants";
 import { delivered, pairNodes, type FlowNode } from "./testing/flow-rig";
 import { peerAt, startPeopleRig, type PeopleRig } from "./testing/people";
 import { PushPlanner } from "../remote/push-planner";
@@ -32,7 +33,7 @@ test("peopleAsks: the name on this Mac, kind and time only; off with Multiplayer
     const list = s.core.peopleAsks();
     const nora = peerAt(s, n);
     assert.deepEqual(list.map((x) => [x.peerId, x.name, x.kind, x.seen]), [[nora.peerId, nora.displayName, "agent", false], [nora.peerId, nora.displayName, "question", false]]);
-    for (const x of list) assert.ok(x.expiresAt > r.clock.now() && x.expiresAt - r.clock.now() <= 10 * 60_000);
+    for (const x of list) assert.ok(x.expiresAt > r.clock.now() && x.expiresAt - r.clock.now() <= DECIDE_MS);
     const wire = JSON.stringify(list);
     for (const leak of ["billing", "port", "hunter2", "Lunch", "@example.test", nora.login!]) assert.ok(!wire.includes(leak), `no ${leak}`);
     // Kinds without a screen in the beta and prompts from another Mac of the same person are never "a person asks".
@@ -58,7 +59,7 @@ test("peopleAsks: the name on this Mac, kind and time only; off with Multiplayer
     assert.deepEqual(s.core.peopleAsks().map((x) => x.kind), ["question"]);
     s.core.store.updateInbound(q, { state: "answering" });
     assert.deepEqual(s.core.peopleAsks().map((x) => x.kind), ["question"], "answering still waits");
-    r.clock.advance(11 * 60_000);
+    r.clock.advance(DECIDE_MS + 60_000);
     assert.deepEqual(s.core.peopleAsks(), []);
   } finally { await r.close(); }
 });

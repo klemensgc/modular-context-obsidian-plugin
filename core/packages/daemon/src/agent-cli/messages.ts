@@ -285,8 +285,9 @@ export const AFTER_APPLIED: Record<string, Say["next"]> = {
  *  pilnuje test w main.test.ts. */
 export const MP_PAGE = Object.freeze({
   waiting: "Waiting for you",
-  connected: "Connected",
-  pending: "waiting for … to accept",
+  // Etap 5: jedna lista kontaktów pod „People” (osoby, potem „Your Macs”).
+  connected: "People",
+  pending: "Waiting for …",
 });
 
 /** Krok po wykonanej akcji `do`, gdy dalej działa już tylko człowiek (stderr, linia `next:`). Link i nazwy nigdy nie
@@ -300,6 +301,8 @@ export const AFTER_DONE: Readonly<Record<string, Say["next"]>> = Object.freeze({
 export const AFTER_WAITING: Readonly<Record<string, Say["next"]>> = Object.freeze({
   "multiplayer.pair": `the other Mac or person has not accepted yet; on this Mac the pair shows under "${MP_PAGE.connected}" in ${pagePath("multiplayer")} as "${MP_PAGE.pending}". They open modularOS there and accept in ${pagePath("multiplayer")}. Then run modularos get multiplayer.confirm.`,
   "multiplayer.confirm": `a request to pair waits for the person under "${MP_PAGE.waiting}" at the top of ${pagePath("multiplayer")}: when it came by their invite link, they click Connect there; otherwise they compare the whole code with the code on the other Mac and pair only if every word and digit matches. Run modularos show multiplayer to open the page; you never see the code.`,
+  "multiplayer.new-key": `a paired Mac or person set up modularOS again; its new key waits for the person under "${MP_PAGE.waiting}" at the top of ${pagePath("multiplayer")}, where they click Trust new key (or Compare code first, when Tailscale can't confirm it is the same person). Run modularos show multiplayer to open the page.`,
+  "multiplayer.trust-new-key": `the person clicks Trust new key under "${MP_PAGE.waiting}" at the top of ${pagePath("multiplayer")}. Run modularos show multiplayer to open the page.`,
 });
 
 /** Zamknięta lista problemów `status`: id → zdanie polecenia. Polecenie nie drukuje tekstu `fix` ani id od usługi:

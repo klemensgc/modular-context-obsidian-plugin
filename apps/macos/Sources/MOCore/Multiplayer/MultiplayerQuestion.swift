@@ -38,9 +38,59 @@ public struct MultiplayerInboxRow: Decodable, Equatable, Sendable {
   public var quoteHead: String
   public var deliveredAt: Double
   public var seenAt: Double?
+  /// Etap 1, opcjonalne: blokada wpisania po zgodzie (`{reason, since}`) i znacznik `note` (`update`).
+  public var wait: MPExecWait?
+  public var note: String?
+  /// Etap 2, opcjonalne (starsza usługa go nie podaje): agent, który odpowiada innym (Superagent). Przed decyzją
+  /// mówi, czy może wziąć prośbę (`available`, `why`, `scope`, `contentHash`); po zgodzie, gdzie jest (`stage`), co
+  /// proponuje (`proposal`) i o co pyta (`ownerAsk`).
+  public var superagent: Superagent?
+  /// Etap 2: skrót „Start an agent” (propozycja agenta albo sesja zajęta); nil = nie ma czego zaczynać.
+  public var startHash: String?
 
+  public struct Superagent: Decodable, Equatable, Sendable {
+    public struct Proposal: Decodable, Equatable, Sendable {
+      public var summary: String
+      public var project: String?
+      public var at: Double
+      public var contentHash: String?
+    }
+    public struct OwnerAsk: Decodable, Equatable, Sendable {
+      public var text: String
+      public var askedAt: Double
+      public var replied: Bool
+    }
+    public var available: Bool
+    /// `not-in-beta`, `no-claude`, `no-projects`; nil = może.
+    public var why: String?
+    public var projects: [String]
+    public var scope: [String]?
+    public var contentHash: String?
+    public var alwaysAllow: Bool
+    /// nil = przed decyzją; true = zgoda przez „Always allow”.
+    public var auto: Bool?
+    /// `queued`, `working`, `needs-person`, `asks-owner`; nil = przed decyzją albo po końcu.
+    public var stage: String?
+    public var since: Double?
+    public var proposal: Proposal?
+    public var ownerAsk: OwnerAsk?
+    public var tries: Int?
+
+    public init(available: Bool, why: String? = nil, projects: [String] = [], scope: [String]? = nil, contentHash: String? = nil,
+                alwaysAllow: Bool = false, auto: Bool? = nil, stage: String? = nil, since: Double? = nil, proposal: Proposal? = nil,
+                ownerAsk: OwnerAsk? = nil, tries: Int? = nil) {
+      self.available = available; self.why = why; self.projects = projects; self.scope = scope; self.contentHash = contentHash
+      self.alwaysAllow = alwaysAllow; self.auto = auto; self.stage = stage; self.since = since; self.proposal = proposal
+      self.ownerAsk = ownerAsk; self.tries = tries
+    }
+  }
+
+  /// Domyślnie okno decyzji bieżącej usługi (24 h, `DECIDE_MS`).
   public init(id: String, peerId: String?, from: From, kind: String = "ask-person", state: String = "received",
-              remainingMs: Double = 600_000, quoteHead: String = "", deliveredAt: Double = 0, seenAt: Double? = nil) {
+              remainingMs: Double = MPExecWait.decideMs, quoteHead: String = "", deliveredAt: Double = 0, seenAt: Double? = nil,
+              wait: MPExecWait? = nil, note: String? = nil) {
+    self.wait = wait
+    self.note = note
     self.id = id
     self.peerId = peerId
     self.from = from
@@ -114,6 +164,53 @@ public struct MultiplayerInboxCard: Decodable, Equatable, Sendable {
   public var answerReadAt: Double?
   /// Odpowiedź, której druga osoba nie dostanie (`key-changed`, `unsealed`); nil = nic nie wstrzymano.
   public var withheld: String?
+  /// Etap 1, opcjonalne (starsza usługa ich nie podaje): po zgodzie blokada sesji, która nie przyjmuje jeszcze promptu
+  /// (`{reason, since}`), i znacznik `note` (`update` = prośba o aktualizację modularOS).
+  public var wait: MPExecWait?
+  public var note: String?
+  /// Etap 2, opcjonalne (starsza usługa go nie podaje): agent, który odpowiada innym (Superagent). Przed decyzją
+  /// mówi, czy może wziąć prośbę (`available`, `why`, `scope`, `contentHash`); po zgodzie, gdzie jest (`stage`), co
+  /// proponuje (`proposal`) i o co pyta (`ownerAsk`).
+  public var superagent: Superagent?
+  /// Etap 2: skrót „Start an agent” (propozycja agenta albo sesja zajęta); nil = nie ma czego zaczynać.
+  public var startHash: String?
+
+  public struct Superagent: Decodable, Equatable, Sendable {
+    public struct Proposal: Decodable, Equatable, Sendable {
+      public var summary: String
+      public var project: String?
+      public var at: Double
+      public var contentHash: String?
+    }
+    public struct OwnerAsk: Decodable, Equatable, Sendable {
+      public var text: String
+      public var askedAt: Double
+      public var replied: Bool
+    }
+    public var available: Bool
+    /// `not-in-beta`, `no-claude`, `no-projects`; nil = może.
+    public var why: String?
+    public var projects: [String]
+    public var scope: [String]?
+    public var contentHash: String?
+    public var alwaysAllow: Bool
+    /// nil = przed decyzją; true = zgoda przez „Always allow”.
+    public var auto: Bool?
+    /// `queued`, `working`, `needs-person`, `asks-owner`; nil = przed decyzją albo po końcu.
+    public var stage: String?
+    public var since: Double?
+    public var proposal: Proposal?
+    public var ownerAsk: OwnerAsk?
+    public var tries: Int?
+
+    public init(available: Bool, why: String? = nil, projects: [String] = [], scope: [String]? = nil, contentHash: String? = nil,
+                alwaysAllow: Bool = false, auto: Bool? = nil, stage: String? = nil, since: Double? = nil, proposal: Proposal? = nil,
+                ownerAsk: OwnerAsk? = nil, tries: Int? = nil) {
+      self.available = available; self.why = why; self.projects = projects; self.scope = scope; self.contentHash = contentHash
+      self.alwaysAllow = alwaysAllow; self.auto = auto; self.stage = stage; self.since = since; self.proposal = proposal
+      self.ownerAsk = ownerAsk; self.tries = tries
+    }
+  }
 
   public init(id: String, peerId: String?, from: From, kind: String = "ask-person", scope: [String], quote: String,
               remainingMs: Double, state: String, reason: String? = nil, contentHash: String, answer: Answer? = nil,
@@ -143,6 +240,32 @@ public struct MultiplayerInboxCard: Decodable, Equatable, Sendable {
   }
 
   public var isOpen: Bool { MultiplayerInboxCard.openStates.contains(state) }
+}
+
+/// Po zgodzie: blokada wejścia wybranej sesji, która trzyma prompt (nazwa z `BUSY_REASONS` usługi), i od kiedy.
+public struct MPExecWait: Decodable, Equatable, Sendable {
+  public var reason: String
+  public var since: Double?
+  public init(reason: String, since: Double? = nil) { self.reason = reason; self.since = since }
+
+  /// Okno decyzji bieżącej usługi (`DECIDE_MS`, 24 h); starsze wydania po drugiej stronie podają swoje 10 minut same.
+  public static let decideMs: Double = 86_400_000
+  /// Jak długo usługa próbuje wpisać prompt do zajętej sesji (`EXEC_WAIT_MS`).
+  public static let tries = "It tries for 10 min."
+
+  /// Dlaczego sesja jeszcze nie wzięła promptu, słowami człowieka.
+  public static func why(_ reason: String) -> String {
+    switch reason {
+    case "draft": return "there’s unsent text in its prompt"
+    case "busy", "not-idle": return "it’s working"
+    case "pending": return "it’s waiting on a permission question"
+    case "rate-limited": return "too many prompts in a row"
+    default: return "its terminal isn’t ready"
+    }
+  }
+
+  /// „Waiting for <session> · <why>”.
+  public static func line(session: String, reason: String) -> String { "Waiting for \(session) · \(why(reason))" }
 }
 
 /// Druga zgoda z odpowiedzi 409 `reconfirm-required`: tekst po maskowaniu i znak zgody.

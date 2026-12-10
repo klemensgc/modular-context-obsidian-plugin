@@ -980,6 +980,47 @@ private func width(_ m: MultiplayerPaneModel) -> Double {
     #expect(w.band == nil)
   }
 
+  /// Etap 4: prośby agentów tego Maca czekające na „Send” (`asksWaiting` z `GET board`) liczy licznik w pasku menu;
+  /// bez znaku i bez powiadomienia, także przy wyłączonym przyjmowaniu pytań od osób; bez odczytu zostaje poprzednia
+  /// liczba; wyłączony Multiplayer = zero i nic nie czyta.
+  @Test func prosbyAgentowCzekajaceNaSendDoliczaLicznik() {
+    let (t, n, w) = watch([], accept: false)
+    var changes = 0
+    w.onChange = { changes += 1 }
+    t.ok("GET board", ["ok": true, "enabled": true, "inbox": [], "outbox": [], "proposals": 0, "asksWaiting": 2,
+                       "asksWaitingPeers": [nora]])
+    w.tick()
+    #expect(w.asksWaiting == 2 && w.band == nil && w.waiting.isEmpty)
+    #expect(w.asksWaitingPeers == [nora], "kropka przy osobie w kolumnie People")
+    #expect(n.posted.isEmpty)
+    #expect(changes == 1)
+    #expect(NotchVisibility.waitingCount(asks: (w.band?.count ?? 0) + w.asksWaiting, pairing: false, multiplayerOn: true) == 2)
+    // Ta sama liczba: bez zmiany. Usługa bez odpowiedzi na `board`: liczba zostaje.
+    w.tick()
+    #expect(changes == 1)
+    t.replies["GET board"] = (.failed, nil)
+    w.tick()
+    #expect(w.asksWaiting == 2)
+    // Starsza usługa bez pola: zero.
+    t.ok("GET board", ["ok": true, "enabled": true, "inbox": [], "outbox": []])
+    w.tick()
+    #expect(w.asksWaiting == 0 && w.asksWaitingPeers.isEmpty && changes == 2)
+    // Wyłączony Multiplayer: zero i nic nie czyta.
+    var on = true
+    let t2 = FakeMPBodyTransport()
+    t2.ok("GET status", status(accept: true))
+    t2.ok("GET peers", ["ok": true, "peers": [peer(nora, "Nora")]])
+    t2.ok("GET inbox", ["ok": true, "inbox": []])
+    t2.ok("GET board", ["ok": true, "asksWaiting": 1])
+    let w2 = MultiplayerInboxWatch(client: MultiplayerClient(transport: t2), notifier: SpyNotifier(), isOn: { on })
+    w2.tick()
+    #expect(w2.asksWaiting == 1)
+    on = false
+    let calls = t2.calls.count
+    w2.tick()
+    #expect(w2.asksWaiting == 0 && t2.calls.count == calls)
+  }
+
   @Test func powiadomieniaZPoprzedniegoUruchomieniaStraznikPrzejmuje() {
     // Po restarcie aplikacji w Centrum powiadomień wisi powiadomienie o q1: bez drugiego dla tej pary, zdjęte po odpowiedzi.
     let (t, n, w) = watch([row(q1)])

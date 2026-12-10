@@ -10,10 +10,11 @@
 //     (żadnych martwych identyfikatorów); zapis przeżywa restart aplikacji;
 //   · ukryty Mac nie jest odpytywany o agentów (`OwnBand.own(_:hidden:)`); jego etykieta (`1`, `2`…) zostaje ta sama
 //     co w liście po prawej;
-//   · ukryta sowa wraca na czas, gdy coś czeka na decyzję człowieka, czyli to, co pokazuje „Waiting for you”
-//     w Settings › Plugins › Multiplayer (pytanie od osoby, prośba do agenta, karta osoby: prośba o sparowanie,
-//     porównanie kodów), z tym samym licznikiem co bez ukrycia; zaproszenie wstrzymane przez wyłączone przyjmowanie
-//     pytań od ludzi jej nie przywraca; po załatwieniu znika znowu;
+//   · Hide zawsze chowa (decyzja właściciela, MULTIPLAYER-OD-NOWA §3): ukryta sowa nie wraca sama, także gdy coś czeka
+//     na decyzję człowieka; przywraca ją tylko człowiek (podmenu „Visible in the notch”). To, co czeka (pytanie od
+//     osoby, prośba do agenta, karta osoby w „Waiting for you”: prośba o sparowanie, porównanie kodów), liczy
+//     `waitingCount` — licznik na ikonie modularOS w pasku menu i wiersz w jej menu, z ukryciem i bez; powiadomienie
+//     o nowej prośbie bez zmian;
 //   · nazwy Maków zostają w aplikacji (menu i podpowiedź); nic stąd nie wychodzi przez polecenie modularos.
 import Foundation
 
@@ -21,6 +22,8 @@ import Foundation
 public enum NotchVisibilityCopy {
   /// Pozycja menu prawego kliku na znaku Maca i na sowie oraz przycisk w nagłówku People.
   public static let hide = "Hide from the notch"
+  /// Podpowiedź przycisku „Hide from the notch” w nagłówku People (Hide zawsze chowa; prośby liczy ikona w pasku menu).
+  public static let hideHelp = "Hides the People owl. Requests still show on the modularOS menu-bar icon."
   /// Podmenu w menu ikony modularOS.
   public static let menuTitle = "Visible in the notch"
   /// Pozycja sowy w podmenu.
@@ -52,10 +55,17 @@ public struct NotchVisibility: Equatable, Sendable, Codable {
   /// you” (`pairing`, `RightPeople.pairRequest`).
   public static func waiting(_ o: MacWingOwl) -> Bool { o.count > 0 || o.pairing }
 
-  /// Sowa do pasa: ukryta znika, chyba że coś czeka (wtedy stoi z tym samym licznikiem co bez ukrycia).
+  /// Liczba czekających próśb do licznika na ikonie w pasku menu: pytania od osób i prośby do agentów (`asks`, ten sam
+  /// odczyt skrzynki co liczba przy sowie) plus jedna karta osoby w „Waiting for you” (`pairing`). Zero bez
+  /// Multiplayera. Ukrycie sowy niczego tu nie zmienia.
+  public static func waitingCount(asks: Int, pairing: Bool, multiplayerOn: Bool) -> Int {
+    guard multiplayerOn else { return 0 }
+    return max(0, asks) + (pairing ? 1 : 0)
+  }
+
+  /// Sowa do pasa: ukryta znika zawsze (nie wraca sama, gdy coś czeka; czekające liczy licznik w pasku menu).
   public func owl(_ o: MacWingOwl?) -> MacWingOwl? {
-    guard let o else { return nil }
-    return !peopleHidden || Self.waiting(o) ? o : nil
+    peopleHidden ? nil : o
   }
 
   /// Wpisy par, których już nie ma (`ids` = wszystkie pary własnych Maków z odczytu, w każdym stanie).

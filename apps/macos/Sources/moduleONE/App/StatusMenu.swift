@@ -5,8 +5,10 @@
 // wymuszania 18×18) w dwóch stanach z `StatusIconRule` (MOCore): spokój / przygaszona przez system „usługa nie działa”
 // (`failed` albo `starting` > 10 s). Białej kropki „coś na ciebie czeka” nie ma od 16.11 (AKTUALIZACJE): czekający
 // agenci, decyzje (`pending`), hooki i aktualizacje są pozycjami menu.
-// Wyciszenie dźwięku nie ma stanu na ikonie. Liczba obok ikony = `routines.due` z `/api/health` (bez zmian). Podpowiedź
-// i etykieta dostępności = „modularOS — ” + nagłówek menu.
+// Wyciszenie dźwięku nie ma stanu na ikonie. Liczba obok ikony = prośby Multiplayera czekające na Ciebie
+// (`StatusMenuLayout.badge`, `MultiplayerWiring.waitingCount`: pytania i prośby ze skrzynki plus karta osoby
+// w „Waiting for you”, także przy ukrytej sowie People); `routines.due` z `/api/health` zostaje ukryte. Podpowiedź
+// i etykieta dostępności = „modularOS — ” + nagłówek menu (+ „ · N requests are waiting for you”).
 //
 // Menu (§3): układ i teksty liczy `StatusMenuLayout` (MOCore, testy `StatusMenuLayoutTests`), pozycje buduje
 // `StatusMenuItems`. Nagłówek liczy MOICH agentów (`MenuAgents`, D3); czekający agenci są pozycjami (klik = skok do
@@ -260,14 +262,18 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation, StatusMe
     guard let button = item?.button else { return }
     button.image = baseIcon
     button.appearsDisabled = iconState == .down
-    button.title = Self.showsRoutineCount && badges.routinesDue > 0 ? " \(badges.routinesDue)" : ""
-    let line = "modularOS — " + StatusMenuLayout.header(input())
+    let i = input()
+    button.title = StatusMenuLayout.badge(i)
+    let line = StatusMenuLayout.iconLine(i)
     button.setAccessibilityLabel(line)
     button.toolTip = line
   }
 
-  /// Liczba zaległych rutyn przy ikonie: rutyny są ukryte w interfejsie (kod i licznik z `/api/health` zostają).
-  static let showsRoutineCount = false
+  /// Zmiana czekających próśb Multiplayera (odczyt skrzynki albo kart osób): liczba przy ikonie i wiersz w otwartym menu.
+  func waitingChanged() {
+    render()
+    if menuOpen { rebuild() }
+  }
   /// Wiersze biurka superagenta w menu (postęp nauki, „Your notes are ready”): ukryte, nauka jest na liście startowej.
   static let showsDeskLines = false
 
@@ -315,6 +321,8 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation, StatusMe
     }
     i.secretsActive = plugins.isOn(.secrets) ? VaultWiring.shared.activeCount : nil
     i.notch = notchMenu()
+    i.waitingCount = MultiplayerWiring.shared.waitingCount
+    i.routinesDue = badges.routinesDue
     i.agentSwitch = AgentSwitch.standard.enabled
     i.claudeCode = i.agentSwitch && HubController.claudeOnDisk(home: NSHomeDirectory())
     if Self.showsDeskLines {
@@ -335,6 +343,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSMenuItemValidation, StatusMe
                            peers: s.peopleModel.peers, intents: s.peopleModel.intents, people: s.peopleModel.hasPair,
                            store: NotchVisibilityStore.shared)
   }
+
+  /// Klik w wiersz „N requests are waiting for you”: otwiera czekającą prośbę (People pod wcięciem albo Settings ›
+  /// Multiplayer). Ukrytej sowy nie przywraca.
+  @objc func openWaiting(_ sender: Any?) { MultiplayerWiring.shared.openWaiting() }
 
   /// Klik w pozycję „Visible in the notch”: przełącza od razu, bez pytań (pas przelicza się z obserwatora).
   @objc func toggleNotch(_ sender: NSMenuItem) {

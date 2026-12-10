@@ -3,7 +3,9 @@
 // and the window's actions wired to a real `MultiplayerPanel` and `MultiplayerController`. Stand-ins: an in-memory
 // keychain, a service that records every call, a pipe that collects frames. Also „Work with someone” in Get started.
 // Nothing reads the real keychain, no port is touched, no window is shown.
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import MOCore
 @testable import moduleONE
@@ -65,7 +67,8 @@ private final class Rig {
   lazy var actions = MultiplayerSettingsActions(
     press: { [unowned self] in panel.press($0) }, perform: { [unowned self] in panel.perform($0) },
     focus: { [unowned self] in panel.focus($0) }, key: { [unowned self] in panel.key($0) },
-    escape: { [unowned self] in MultiplayerSettingsActions.escape(panel, $0) })
+    escape: { [unowned self] in MultiplayerSettingsActions.escape(panel, $0) },
+    macPrompts: { [unowned self] id, on in panel.macPrompts(id, on: on) })
 
   var page: MPClassicPage { MultiplayerSettingsClassic.page(panel.model) }
 
@@ -84,7 +87,7 @@ private final class Rig {
     let entries: [MPClassicEntry] = part == .waiting ? page.lists?.waiting ?? []
       : part == .connected ? (page.lists.map { $0.pending + $0.macs + $0.people } ?? []) : []
     guard let k = page.group(part)?.keys.first(where: { match($0.action) })
-      ?? entries.flatMap(\.keys).first(where: { match($0.action) }) else { return false }
+      ?? entries.flatMap({ $0.keys + $0.more }).first(where: { match($0.action) }) else { return false }
     MultiplayerClassicView.click(k, actions)
     return true
   }
@@ -108,7 +111,7 @@ private final class Rig {
   // Nora asks to pair: her card waits at the top with both codes and the two buttons, without any focus.
   r.listening([peer("invited-in")])
   r.panel.poll()
-  #expect(r.page.groups.map(\.part) == [.status, .waiting, .connected, .invite, .week, .connection])
+  #expect(r.page.groups.map(\.part) == [.status, .waiting, .connected, .invite, .agentRead, .connection])
   #expect(r.panel.input.focus == .title)
   r.service.replies["POST peers/accept"] = r.service.json(["ok": true, "peer": ["peerId": nora, "state": "active"]])
   #expect(r.click(.waiting) { $0 == .accept(nora) })
@@ -134,7 +137,9 @@ private final class Rig {
   r.service.replies["GET outbox"] = r.service.json(["ok": true, "outbox": []])
   r.panel.poll()
   r.actions.focus(.person(nora))
-  #expect(r.click(.connected) { $0 == .ask(nora) })
+  // Etap 3: Ask zszedł z Ustawień (rozmowa stoi pod wcięciem); ekran otwiera już tylko silnik panelu.
+  #expect(!r.click(.connected) { $0 == .ask(nora) || $0 == .askAgent(nora) }, "no Ask in Settings")
+  r.panel.perform(.ask(nora))
   #expect(r.page.screen)
   MultiplayerClassicView.back(r.actions)
   #expect(!r.page.screen)
@@ -175,16 +180,22 @@ extension Rig {
   func inviteModel(copy: @escaping (String) -> Void = { _ in }) -> MultiplayerInviteModel {
     MultiplayerInviteModel(client: MultiplayerClient(transport: service), copy: copy)
   }
+
+  /// Strażnik wejścia bez Tailscale w znanych miejscach: żaden proces nie rusza (atrapa przerywa test, gdyby ruszył).
+  func quietEntrance() -> MultiplayerServeGuard {
+    MultiplayerServeGuard(runner: NoTailscale(), isExecutable: { _ in false }, isEnabled: { [unowned self] in controller.shownOnThisMac })
+  }
 }
 
-/// Off: „Create invite link” is the gesture that turns Multiplayer on (switch-v1); the link is made once it listens.
+/// Off: „Copy invite link” is the gesture that turns Multiplayer on (switch-v1); the link is made once it listens and
+/// goes to the clipboard at once (no separate Create step).
 @MainActor @Test func createInviteLinkByClickTurnsOnThenMakesTheLink() throws {
   let r = Rig()
   r.controller.helloSent()
   r.panel.opened()
   var copied: [String] = []
   let invite = r.inviteModel { copied.append($0) }
-  let box = MultiplayerInviteBox(invite: invite, serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+  let box = MultiplayerInviteBox(invite: invite, entrance: r.quietEntrance())
   let made = inviteLink("Studio Mac")
   r.service.replies["POST peers/link"] = r.service.json(["ok": true, "link": made, "expiresAt": 1])
   #expect(MultiplayerClassicView.offersLink(r.panel.model.state))
@@ -196,8 +207,10 @@ extension Rig {
   r.panel.poll()
   invite.listening(MultiplayerClassicView.readiness(r.panel.model).listening)
   #expect(r.service.posts.filter { $0 == "peers/link" }.count == 1)
-  invite.copyLink()
-  #expect(copied == [made])
+  #expect(copied == [made], "copied as soon as it is made")
+  // A second click copies the same link, nothing new is made.
+  MultiplayerClassicView.createLink(box, r.panel.model, r.actions)
+  #expect(copied == [made, made] && r.service.posts.filter { $0 == "peers/link" }.count == 1)
   // Leaving the page forgets the link.
   invite.forget()
   #expect(invite.stage == .none)
@@ -211,7 +224,7 @@ extension Rig {
   r.panel.perform(.turnOn)
   r.listening([])
   r.panel.poll()
-  let box = MultiplayerInviteBox(invite: r.inviteModel(), serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+  let box = MultiplayerInviteBox(invite: r.inviteModel(), entrance: r.quietEntrance())
   let invite = box.invite
   let text = inviteLink()
   MultiplayerClassicView.paste(invite) { text }
@@ -235,7 +248,7 @@ extension Rig {
   r.panel.opened()
   #expect(r.page.groups.map(\.part) == [.status])
   #expect(MultiplayerClassicView.offersLink(r.panel.model.state), "the paste field stands on the fresh page")
-  let box = MultiplayerInviteBox(invite: r.inviteModel(), serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+  let box = MultiplayerInviteBox(invite: r.inviteModel(), entrance: r.quietEntrance())
   let invite = box.invite
   let text = inviteLink()
   MultiplayerClassicView.paste(invite) { text }
@@ -268,7 +281,7 @@ extension Rig {
   r.secrets.refuseWrites = true
   r.controller.helloSent()
   r.panel.opened()
-  let box = MultiplayerInviteBox(invite: r.inviteModel(), serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+  let box = MultiplayerInviteBox(invite: r.inviteModel(), entrance: r.quietEntrance())
   MultiplayerClassicView.paste(box.invite) { inviteLink() }
   MultiplayerClassicView.connect(box, r.panel.model, r.actions)
   MultiplayerClassicView.pageChanged(box, r.panel.model)
@@ -284,7 +297,7 @@ extension Rig {
   let r = Rig()
   r.controller.helloSent()
   r.panel.opened()
-  let box = MultiplayerInviteBox(invite: r.inviteModel(), serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+  let box = MultiplayerInviteBox(invite: r.inviteModel(), entrance: r.quietEntrance())
   r.service.replies["POST peers/join"] = r.service.json(["ok": true, "peer": ["peerId": nora, "state": "invited-out", "viaLink": true],
                                                          "delivered": true])
   MultiplayerClassicView.paste(box.invite) { inviteLink() }
@@ -325,34 +338,17 @@ extension Rig {
   #expect(MultiplayerClassicView.cardSentence("Sam", on.panel.model) == MultiplayerInviteModel.Copy.cardSafe)
 }
 
+/// Strażnik wejścia na atrapie Tailscale, która odpowiada odczytom i zapisuje każde wywołanie; włączony tak jak
+/// Multiplayer kontrolera tej uprzęży.
 private func recordingBox(_ r: Rig, _ rec: TailscaleRecorder, store: FlagStorage? = nil) -> MultiplayerInviteBox {
   MultiplayerInviteBox(invite: r.inviteModel(),
-                       serve: MultiplayerServeModel(runner: rec, candidates: ["/stand-in/tailscale"],
-                                                    isExecutable: { $0 == "/stand-in/tailscale" },
-                                                    background: { $0() }, main: { $0() }, store: store))
+                       entrance: MultiplayerServeGuard(runner: rec, candidates: ["/stand-in/tailscale"],
+                                                       isExecutable: { $0 == "/stand-in/tailscale" }, store: store,
+                                                       background: { $0() }, main: { $0() },
+                                                       isEnabled: { [unowned r] in r.controller.shownOnThisMac }))
 }
 
-/// Nothing on the page's path runs Tailscale without a click of the person: opening the page, pasting a link and the
-/// service starting to listen record no run; the switch in the row records exactly one.
-@MainActor @Test func tailscaleRunsOnlyFromTheTurnOnClick() throws {
-  let r = Rig()
-  r.controller.helloSent()
-  r.panel.opened()
-  let rec = TailscaleRecorder()
-  let box = recordingBox(r, rec)
-  MultiplayerClassicView.pageChanged(box, r.panel.model)
-  MultiplayerClassicView.paste(box.invite) { inviteLink() }
-  r.panel.perform(.turnOn)
-  r.listening([peer("invited-in")])
-  r.panel.poll()
-  MultiplayerClassicView.pageChanged(box, r.panel.model)
-  #expect(rec.calls.isEmpty, "nothing ran Tailscale before a click")
-  MultiplayerClassicView.turnOnServe(box)
-  #expect(rec.calls.count == 1)
-  #expect(rec.calls.first == MultiplayerServe.onArguments)
-}
-
-/// Ustawienia aplikacji w pamięci (zapis „wejście włączone stąd”).
+/// Ustawienia aplikacji w pamięci (zapis „wejście otwarte stąd”).
 private final class MemFlags: FlagStorage {
   var d: [String: Any] = [:]
   func object(forKey k: String) -> Any? { d[k] }
@@ -368,22 +364,21 @@ private final class QuietNotifier: MultiplayerNotifying {
   func withdraw(ids: [String]) {}
 }
 
-/// R2 W4, test negatywny: wejście („Let people reach this Mac”, `serve.turnOn`) NIE włącza się samo — ani przy starcie
-/// aplikacji (pudełko z ustawień bez zapisu „włączone stąd”, hello, otwarcie strony), ani od zdarzeń z sieci
-/// (przychodząca prośba o parę z własnego linku, pytanie od osoby, takty strażnika skrzynki z powiadomieniami), ani
-/// od samego wklejenia linku bez Connect. Włącza je wyłącznie klik: „Create invite link”, „Connect” na wklejonym linku
-/// albo przełącznik w wierszu (karta z terminala idzie drogą „Allow” w `AppOpsParowanieBackendTests`).
-@MainActor @Test func reachNeverTurnsOnFromStartNetworkOrPasteOnlyFromAClick() throws {
+/// While Multiplayer is off nothing on the page's path runs Tailscale: opening the page, pasting a link, the network
+/// events and the inbox watch record no run. Turning Multiplayer on is the only gesture: the guardian reads the entrance
+/// and, when it is missing, repairs it with the one command, without any further click (one switch, MULTIPLAYER-OD-NOWA
+/// §2.2).
+@MainActor @Test func entranceIsRepairedByTheGuardianOnlyWhileMultiplayerIsOn() throws {
   let r = Rig()
   let rec = TailscaleRecorder()
   let store = MemFlags()
-  // Start aplikacji: pudełko z ustawień, hello do usługi, otwarcie strony.
   let box = recordingBox(r, rec, store: store)
-  #expect(box.serve.state == .idle)
   r.controller.helloSent()
   r.panel.opened()
-  MultiplayerClassicView.pageChanged(box, r.panel.model)
-  r.panel.perform(.turnOn)                                        // sam Multiplayer, nie wejście
+  MultiplayerClassicView.pageChanged(box, r.panel.model, r.actions)
+  box.entrance.update()
+  box.entrance.kick()
+  box.entrance.networkChanged()
   // Zdarzenia z sieci: prośba o parę z własnego linku i pytanie od osoby; strony i strażnik skrzynki je czytają.
   var asking = peer("invited-in")
   asking["viaLink"] = true
@@ -394,40 +389,33 @@ private final class QuietNotifier: MultiplayerNotifying {
     "deliveredAt": 1_800_000_000_000, "seenAt": NSNull()]]])
   let notifier = QuietNotifier()
   let watch = MultiplayerInboxWatch(client: MultiplayerClient(transport: r.service), notifier: notifier, isOn: { true })
-  for _ in 0..<3 {
-    r.panel.poll()
-    MultiplayerClassicView.pageChanged(box, r.panel.model)
-    watch.tick()
-  }
-  #expect(notifier.delivered.count == 2, "kontrola: oba zdarzenia z sieci doszły (\(notifier.delivered))")
-  // Samo wklejenie linku, bez Connect.
+  watch.tick()
   MultiplayerClassicView.paste(box.invite) { inviteLink() }
-  #expect(box.invite.card != nil, "kontrola: link wklejony")
-  MultiplayerClassicView.pageChanged(box, r.panel.model)
-  #expect(rec.calls.isEmpty, "wejście nie włączyło się bez kliknięcia: \(rec.calls)")
-  #expect(box.serve.state == .idle)
-  #expect(store.object(forKey: MultiplayerServeModel.serveOnKey) == nil)
+  MultiplayerClassicView.pageChanged(box, r.panel.model, r.actions)
+  #expect(notifier.delivered.count == 2, "kontrola: oba zdarzenia z sieci doszły (\(notifier.delivered))")
+  #expect(rec.calls.isEmpty, "Multiplayer off: nothing ran Tailscale: \(rec.calls)")
+  #expect(box.entrance.health == .off)
 
-  // Klik „Connect” na wklejonym linku: jedno włączenie.
-  r.service.replies["POST peers/join"] = r.service.json(["ok": true, "peer": ["peerId": nora, "state": "invited-out", "viaLink": true],
-                                                         "delivered": true])
-  MultiplayerClassicView.connect(box, r.panel.model, r.actions)
-  #expect(rec.calls == [MultiplayerServe.onArguments])
-  // Klik „Create invite link” i przełącznik w wierszu: każde po jednym włączeniu (każde na wyłączonym wejściu).
-  let rec2 = TailscaleRecorder()
-  let box2 = recordingBox(r, rec2)
-  r.service.replies["POST peers/link"] = r.service.json(["ok": true, "link": inviteLink("Studio Mac"), "expiresAt": 1])
-  MultiplayerClassicView.createLink(box2, r.panel.model, r.actions)
-  #expect(rec2.calls == [MultiplayerServe.onArguments])
-  let rec3 = TailscaleRecorder()
-  let box3 = recordingBox(r, rec3)
-  MultiplayerClassicView.turnOnServe(box3)
-  #expect(rec3.calls == [MultiplayerServe.onArguments])
+  // Jeden gest: przełącznik Multiplayera. Strażnik czyta wejście i sam je naprawia.
+  let on = try #require(r.page.group(.status)?.keys.first { $0.action == .turnOn })
+  MultiplayerClassicView.switchClicked(on, box, r.actions)
+  #expect(rec.calls.filter { $0 == MultiplayerServe.onArguments }.count == 1)
+  #expect(rec.calls.allSatisfy { $0 == TailscaleProbe.args || $0 == TailscaleProbe.serveStatusArgs || $0 == MultiplayerServe.onArguments })
+  #expect(box.entrance.health == .reachable)
+  #expect(store.object(forKey: MultiplayerServeModel.serveOnKey) as? Bool == true)
+
+  // Wyłączenie tym samym przełącznikiem zdejmuje tylko port 8443, bo wejście otwarto stąd.
+  r.panel.poll()
+  let off = try #require(r.page.group(.status)?.keys.first { $0.action == .turnOff })
+  MultiplayerClassicView.switchClicked(off, box, r.actions)
+  #expect(rec.calls.last == MultiplayerServe.offArguments)
+  #expect(store.object(forKey: MultiplayerServeModel.serveOnKey) == nil)
+  #expect(box.entrance.health == .off)
 }
 
-/// „Create invite link” with Let people reach this Mac off: the same click turns it on (one Tailscale run), and the
-/// sentence by the button says so; once it is on, the next click runs nothing and the sentence is gone.
-@MainActor @Test func createInviteLinkTurnsOnReachInTheSameClick() throws {
+/// „Create invite link” and „Connect” kick the guardian: with Multiplayer on and the entrance missing, the same click
+/// repairs it; with it in place nothing changes. Neither says anything about a second switch any more.
+@MainActor @Test func linkButtonsKickTheGuardian() throws {
   let r = Rig()
   r.controller.helloSent()
   r.panel.opened()
@@ -435,63 +423,110 @@ private final class QuietNotifier: MultiplayerNotifying {
   r.listening([])
   r.panel.poll()
   let rec = TailscaleRecorder()
+  rec.entrance = false
   let box = recordingBox(r, rec)
-  #expect(MultiplayerClassicView.reachLine(box, name: nil) == MultiplayerInviteModel.Copy.alsoReachInvite)
   r.service.replies["POST peers/link"] = r.service.json(["ok": true, "link": inviteLink("Studio Mac"), "expiresAt": 1])
   MultiplayerClassicView.createLink(box, r.panel.model, r.actions)
-  #expect(rec.calls == [MultiplayerServe.onArguments])
-  #expect(box.serve.state == .on)
+  #expect(rec.calls.filter { $0 == MultiplayerServe.onArguments }.count == 1)
+  #expect(box.entrance.health == .reachable)
   #expect(r.service.posts.contains("peers/link"))
-  #expect(MultiplayerClassicView.reachLine(box, name: nil) == nil)
   box.invite.forget()
   MultiplayerClassicView.createLink(box, r.panel.model, r.actions)
-  #expect(rec.calls.count == 1, "already on: nothing runs again")
-}
+  #expect(rec.calls.filter { $0 == MultiplayerServe.onArguments }.count == 1, "already there: nothing runs again")
 
-/// „Connect” on a pasted link with Let people reach this Mac off: the same click turns it on, then joins.
-@MainActor @Test func connectTurnsOnReachInTheSameClick() throws {
-  let r = Rig()
-  r.controller.helloSent()
-  r.panel.opened()
-  r.panel.perform(.turnOn)
-  r.listening([])
-  r.panel.poll()
-  let rec = TailscaleRecorder()
-  let box = recordingBox(r, rec)
+  rec.entrance = false
   MultiplayerClassicView.paste(box.invite) { inviteLink() }
-  #expect(rec.calls.isEmpty, "pasting runs nothing")
-  #expect(MultiplayerClassicView.reachLine(box, name: "Sam") == MultiplayerInviteModel.Copy.alsoReach("Sam"))
   r.service.replies["POST peers/join"] = r.service.json(["ok": true, "peer": ["peerId": nora, "state": "invited-out", "viaLink": true],
                                                          "delivered": true])
   MultiplayerClassicView.connect(box, r.panel.model, r.actions)
-  #expect(rec.calls == [MultiplayerServe.onArguments])
+  #expect(rec.calls.filter { $0 == MultiplayerServe.onArguments }.count == 2)
   #expect(r.service.posts.contains("peers/join"))
-  // Connect without a card (nothing pasted) runs nothing.
-  let rec2 = TailscaleRecorder()
-  let box2 = recordingBox(r, rec2)
-  MultiplayerClassicView.connect(box2, r.panel.model, r.actions)
-  #expect(rec2.calls.isEmpty)
 }
 
-/// Turning reach on from the link button fails (no Tailscale where the app looks): the link is still made, the
-/// switch stays off, the failure and the command to copy stand by that button (not in the row).
-@MainActor @Test func reachThatCannotTurnOnLeavesTheCommandByTheButton() throws {
+/// The page has one switch: no „Let people reach this Mac”, no „Questions from people”. Under the switch stands one
+/// health line from the guardian; a failed repair says „Can’t open the entrance · Show details”.
+@MainActor @Test func pageHasOneSwitchAndOneHealthLine() throws {
+  let src = try classicViewSource()
+  #expect(src.components(separatedBy: " toggle(").count - 1 == 3, "toggle helper + Multiplayer + Let this Mac send prompts here")
+  #expect(!src.contains("Prompts from your Macs") && !src.contains("Copy.ownPrompts"))
+  #expect(!src.contains("Let people reach this Mac") && !src.contains(".reachSwitch") && !src.contains(".questionsSwitch"))
+  #expect(!src.contains("Copy.questions"))
+  #expect(src.contains("if p.switchOn == true { healthLine }"))
+
   let r = Rig()
   r.controller.helloSent()
   r.panel.opened()
-  r.panel.perform(.turnOn)
+  let rec = TailscaleRecorder()
+  rec.onStatus = 1
+  let box = recordingBox(r, rec)
+  let on = try #require(r.page.group(.status)?.keys.first { $0.action == .turnOn })
+  MultiplayerClassicView.switchClicked(on, box, r.actions)
+  #expect(r.page.switchOn == true)
+  #expect(box.entrance.health == .failed(MultiplayerServeModel.refused))
+  #expect(box.entrance.health.text == "Can’t open the entrance" && box.entrance.health.button == "Show details")
+}
+
+/// Questions that were turned off before this build stay off until a person says so: one quiet line „Questions from
+/// people are paused · Resume”, never a silent flip. A turn-on gesture is that word: it resumes once, then the line is
+/// gone.
+@MainActor @Test func pausedQuestionsResumeOnlyByAGesture() throws {
+  // Dawny stan: Multiplayer włączony i słucha, pytania wyłączone, bez gestu w tym wydaniu.
+  let legacy = Rig()
+  legacy.controller.helloSent()
+  legacy.panel.opened()
+  legacy.panel.perform(.turnOn)
+  legacy.listening([])
+  legacy.service.replies["GET status"] = paused(legacy)
+  legacy.panel.poll()
+  let box = MultiplayerInviteBox(invite: legacy.inviteModel(), entrance: legacy.quietEntrance())
+  MultiplayerClassicView.pageChanged(box, legacy.panel.model, legacy.actions)
+  #expect(MultiplayerClassicView.showsPaused(legacy.page, box))
+  #expect(MultiplayerSettingsClassic.Copy.paused == "Questions from people are paused" && MultiplayerSettingsClassic.Copy.resume == "Resume")
+  #expect(!legacy.service.posts.contains("settings"), "never flipped silently")
+  // „Resume”: ta sama akcja co dotąd przełącznik pytań.
+  legacy.service.replies["POST settings"] = legacy.service.json(["ok": true])
+  legacy.actions.perform(.acceptRequests(true))
+  #expect(legacy.service.calls.filter { $0.path == "settings" }.map { $0.body["acceptRequests"] as? Bool } == [true])
+
+  // Gest włączenia przy zapisanym `acceptRequests:false`: jedno wznowienie po nasłuchu, bez linii „paused”.
+  let r = Rig()
+  r.controller.helloSent()
+  r.panel.opened()
+  let fresh = MultiplayerInviteBox(invite: r.inviteModel(), entrance: r.quietEntrance())
+  let on = try #require(r.page.group(.status)?.keys.first { $0.action == .turnOn })
+  MultiplayerClassicView.switchClicked(on, fresh, r.actions)
+  #expect(fresh.resuming)
   r.listening([])
+  r.service.replies["GET status"] = paused(r)
+  r.service.replies["POST settings"] = r.service.json(["ok": true])
   r.panel.poll()
-  let box = MultiplayerInviteBox(invite: r.inviteModel(), serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
-  r.service.replies["POST peers/link"] = r.service.json(["ok": true, "link": inviteLink("Studio Mac"), "expiresAt": 1])
-  MultiplayerClassicView.createLink(box, r.panel.model, r.actions)
-  #expect(box.serve.state == .failed(MultiplayerServeModel.noBinary))
-  #expect(box.reachFrom == .create)
-  #expect(r.service.posts.contains("peers/link"))
-  #expect(MultiplayerClassicView.reachLine(box, name: nil) != nil, "the page still says reach is off")
-  // The switch in the row is the person's own click again: the result then stands in the row.
-  MultiplayerClassicView.turnOnServe(box)
-  #expect(box.reachFrom == nil)
+  #expect(!MultiplayerClassicView.showsPaused(r.page, fresh), "no paused line while the gesture resumes")
+  MultiplayerClassicView.pageChanged(fresh, r.panel.model, r.actions)
+  MultiplayerClassicView.pageChanged(fresh, r.panel.model, r.actions)
+  #expect(r.service.calls.filter { $0.path == "settings" }.map { $0.body["acceptRequests"] as? Bool } == [true],
+          "turning on calls acceptRequests(true) once")
+  #expect(!fresh.resuming)
+
+  // Gest włączenia, gdy pytania są włączone: nic nie idzie.
+  let calm = Rig()
+  calm.controller.helloSent()
+  calm.panel.opened()
+  let b = MultiplayerInviteBox(invite: calm.inviteModel(), entrance: calm.quietEntrance())
+  let k = try #require(calm.page.group(.status)?.keys.first { $0.action == .turnOn })
+  MultiplayerClassicView.switchClicked(k, b, calm.actions)
+  calm.listening([])
+  calm.panel.poll()
+  MultiplayerClassicView.pageChanged(b, calm.panel.model, calm.actions)
+  #expect(!calm.service.posts.contains("settings"))
+  #expect(!MultiplayerClassicView.showsPaused(calm.page, b))
+}
+
+/// Odpowiedź `GET status` z zapisanym `acceptRequests:false`.
+private func paused(_ r: Rig) -> MultiplayerCallResult {
+  r.service.json([
+    "ok": true, "enabled": true, "listening": true, "gate": "listening", "selfAddress": "https://studio.example.ts.net:8443",
+    "keyId": keyA, "words": "cedar · violin · 27", "acceptRequests": false, "reviewAnswers": false, "ownControl": false,
+    "selfLogin": "owner@example.test", "counts": ["peers": 0, "inbox": 0, "outbox": 0]])
 }
 
 // MARK: Keyboard: no consent control answers Enter or Space
@@ -535,45 +570,52 @@ private func multiplayerPageControls(_ source: String) -> [(label: String, contr
 private func multiplayerKeyIssues(_ source: String) -> [String] {
   // Fixed controls: what the view passes, by name. `.key(…)` stands for a position of the panel's model.
   let fixed: [String: MPControl] = [
-    ".back": .back, ".disclosure": .disclosure, ".copy": .copy, ".paste": .paste, ".cancel": .cancel, ".jump": .jump,
-    ".multiplayerSwitch": .multiplayerSwitch, ".reachSwitch": .reachSwitch, ".ownPromptsSwitch": .ownPromptsSwitch,
-    ".questionsSwitch": .questionsSwitch, ".createLink": .createLink, ".newLink": .newLink,
+    ".back": .back, ".disclosure": .disclosure, ".copy": .copy, ".paste": .paste, ".cancel": .cancel,
+    ".multiplayerSwitch": .multiplayerSwitch, ".macPromptsSwitch": .macPromptsSwitch, ".more": .more,
+    ".openEntrance": .openEntrance, ".createLink": .createLink, ".newLink": .newLink,
     ".connectLink": .connectLink, ".tailscaleSharing": .tailscaleSharing, ".key(.invite)": .key(.invite),
-    ".key(.copyAddress)": .key(.copyAddress), ".reveal": .reveal]
-  // Every control and what it must pass. Consent: the four switches, Create invite link, New link, Connect on a pasted
-  // link, Invite, Stop and every model position (Code matches · pair, Accept, Decline, Connect on „opened your
-  // invite”, Remove, …), and on the screens under the page every position of the screen's model (Preview, Send, Send
-  // as shown, Send answer, Decline, Allow, Let it edit files, Cancel question, …). Only Back, the two disclosures,
-  // Copy, Paste, Cancel, the jump to the Tailscale row and Show (hidden rows of a screen) may take focus.
+    ".key(.copyAddress)": .key(.copyAddress), ".reveal": .reveal, ".inviteNearby": .inviteNearby]
+  // Every control and what it must pass. Consent: the two switches (Multiplayer, Let this Mac send prompts here), the
+  // „…” menu of a card (Remove inside), Open (entrance closed), Resume, Copy invite link, New link, Connect on a pasted
+  // link, Invite, Stop and every model position (Code matches · pair, Accept, Decline, Connect on „opened your invite”,
+  // Trust new key, Remove, …), and on the screens under the page every position of the screen's model (Preview, Send,
+  // Send as shown, Send answer, Decline, Allow, Let it edit files, Cancel question, …). Only Back, the disclosures (also
+  // Show details, Compare code and the „?” next to the link), Copy, Paste, Cancel and Show may take focus.
   let expected: [(String, String)] = [
     ("MultiplayerSettingsClassic.backWord", ".back"),
     ("\"Stop\"", ".key(b.action)"),
     ("label", "control"),
     ("\"Multiplayer\"", ".multiplayerSwitch"),
-    ("MultiplayerSettingsClassic.Copy.ownPrompts", ".ownPromptsSwitch"),
-    ("MultiplayerSettingsClassic.Copy.questions", ".questionsSwitch"),
-    ("\"Invite\"", ".key(.invite)"),
-    ("IC.codeToggle", ".disclosure"),
+    ("MPEntranceHealth.Copy.details", ".disclosure"),
+    ("MPEntranceHealth.Copy.open", ".openEntrance"),
+    ("MultiplayerSettingsClassic.Copy.resume", ".key(.acceptRequests(true))"),
+    // Etap 5: karta nowego klucza — „Compare code” tylko rozwija, „…” to menu z Remove; przełącznik przy własnym Macu.
+    ("MultiplayerSettingsClassic.Copy.compareCode", ".disclosure"),
+    ("\"…\"", ".more"),
+    ("MultiplayerSettingsClassic.Copy.macPrompts", ".macPromptsSwitch"),
+    // Etap 5: „+ Invite” rozwija listę Maków sieci; Invite w wierszu i Send link to zgody.
+    ("MultiplayerSettingsClassic.Copy.inviteButton", ".disclosure"),
+    ("MultiplayerSettingsClassic.Copy.nearbyInvite", ".inviteNearby"),
+    ("MultiplayerSettingsClassic.Copy.nearbyLink", ".createLink"),
     ("g.title", ".disclosure"),
+    ("\"Invite\"", ".key(.invite)"),
     ("b", ".reveal"),
     ("MultiplayerSettingsClassic.word(q", ".key(q.action)"),
-    ("IC.create", ".createLink"),
-    ("invite.copied ? IC.copied : IC.copyLink", ".copy"),
+    ("MultiplayerSettingsClassic.Copy.copyInvite", ".createLink"),
+    ("\"?\"", ".disclosure"),
     ("IC.newLink", ".newLink"),
+    ("SM.sharingLink", ".tailscaleSharing"),
     ("IC.paste", ".paste"),
     ("invite.joining ? \"Connecting…\" : IC.connect", ".connectLink"),
     ("IC.cancel", ".cancel"),
-    ("IC.reachButton", ".jump"),
-    ("SM.title", ".reachSwitch"),
-    ("SM.sharingLink", ".tailscaleSharing"),
     ("\"Copy\"", ".copy"),
     ("MultiplayerSettingsClassic.word(k", ".key(k.action)"),
     ("\"Copy\"", ".key(.copyAddress)"),
     ("t.prefix(1", ".key(action)"),
   ]
-  let navLabels: Set<String> = ["MultiplayerSettingsClassic.backWord", "IC.codeToggle", "g.title", "b",
-                                "invite.copied ? IC.copied : IC.copyLink", "IC.paste", "IC.cancel", "IC.reachButton",
-                                "\"Copy\""]
+  let navLabels: Set<String> = ["MultiplayerSettingsClassic.backWord", "MultiplayerSettingsClassic.Copy.inviteButton", "g.title", "b",
+                                "IC.paste", "IC.cancel", "MPEntranceHealth.Copy.details", "\"Copy\"",
+                                "MultiplayerSettingsClassic.Copy.compareCode", "\"?\""]
   var issues: [String] = []
   let found = multiplayerPageControls(source)
   if found.count != expected.count { issues.append("controls: \(found.count), expected \(expected.count)") }
@@ -610,7 +652,7 @@ private func classicViewSource() throws -> String {
 @MainActor @Test func pageButtonsNeverAnswerEnterOrSpace() throws {
   #expect(multiplayerKeyIssues(try classicViewSource()) == [])
   // The decision: every consent control refuses focus, only navigation and copying take it.
-  let consent: [MPControl] = [.multiplayerSwitch, .reachSwitch, .ownPromptsSwitch, .questionsSwitch, .createLink,
+  let consent: [MPControl] = [.multiplayerSwitch, .macPromptsSwitch, .more, .openEntrance, .createLink,
                               .newLink, .connectLink, .tailscaleSharing, .key(.accept("x")), .key(.decline("x")),
                               .key(.confirmPair("x")), .key(.confirmKey("x")), .key(.invite), .key(.turnOn), .key(.turnOff),
                               .key(.remove("x")), .key(.acceptRequests(true)), .key(.ownControl(true)), .key(.armOwnControl),
@@ -620,7 +662,7 @@ private func classicViewSource() throws -> String {
                               .key(.allowChanges), .key(.keepReadOnly), .key(.cancelQuestion("x")), .key(.askAgain("x")),
                               .key(.retry), .key(.stopWork)]
   for c in consent { #expect(!MultiplayerSettingsClassic.takesKeyboardFocus(c), "\(c)") }
-  for c: MPControl in [.copy, .paste, .cancel, .disclosure, .back, .jump, .reveal, .key(.copyAddress)] {
+  for c: MPControl in [.copy, .paste, .cancel, .disclosure, .back, .reveal, .key(.copyAddress)] {
     #expect(MultiplayerSettingsClassic.takesKeyboardFocus(c), "\(c)")
   }
   // The real cards: Code matches · pair, Decline and Connect on „opened your invite” are model positions drawn through
@@ -652,15 +694,17 @@ private func classicViewSource() throws -> String {
     (".mpControl(.key(q.action))", ".mpControl(.reveal)"),
     (".mpControl(.key(q.action))", ""),
     (".mpControl(.connectLink)", ".mpControl(.cancel)"),                 // Connect on a pasted link
-    (".mpControl(.createLink)", ".mpControl(.copy)"),                    // Create invite link
+    ("fullOutline()\n          .mpControl(.createLink)", "fullOutline()\n          .mpControl(.copy)"), // Copy invite link
+    (".mpControl(.inviteNearby)", ".mpControl(.copy)"),                  // Invite on a Mac of the network
+    ("fixedSize()\n          .mpControl(.createLink)", "fixedSize()\n          .mpControl(.disclosure)"), // Send link
     (".mpControl(.newLink)", ".mpControl(.copy)"),
     ("toggle(\"Multiplayer\", .multiplayerSwitch,", "toggle(\"Multiplayer\", .copy,"),
-    ("toggle(SM.title, .reachSwitch,", "toggle(SM.title, .copy,"),     // Let people reach this Mac
-    ("toggle(MultiplayerSettingsClassic.Copy.ownPrompts, .ownPromptsSwitch,",
-     "toggle(MultiplayerSettingsClassic.Copy.ownPrompts, .paste,"),      // Prompts from your Macs
-    ("toggle(MultiplayerSettingsClassic.Copy.questions, .questionsSwitch,",
-     "toggle(MultiplayerSettingsClassic.Copy.questions, .cancel,"),      // Questions from people
-    ("      .mpControl(control)", "      .mpControl(.copy)"),             // the toggle helper, all four switches
+    ("toggle(MultiplayerSettingsClassic.Copy.macPrompts, .macPromptsSwitch,",
+     "toggle(MultiplayerSettingsClassic.Copy.macPrompts, .paste,"),      // Let this Mac send prompts here
+    (".mpControl(.more)", ".mpControl(.disclosure)"),                     // „…” with Remove inside
+    (".mpControl(.openEntrance)", ".mpControl(.copy)"),                  // Open (entrance closed)
+    (".mpControl(.key(.acceptRequests(true)))", ".mpControl(.copy)"),    // Resume (questions paused)
+    ("      .mpControl(control)", "      .mpControl(.copy)"),             // the toggle helper, both switches
     (".mpControl(.key(b.action))", ".mpControl(.back)"),                  // Stop
     (".mpControl(.key(.invite))", ".mpControl(.copy)"),
     (".mpControl(.key(action))", ".mpControl(.copy)"),
@@ -691,7 +735,9 @@ private func previewReply(_ quote: String, hits: Int = 0) -> [String: Any] {
   r.service.replies["GET outbox"] = r.service.json(["ok": true, "outbox": []])
   r.panel.poll()
   r.actions.focus(.person(nora))
-  #expect(r.click(.connected) { $0 == .ask(nora) })
+  // Etap 3: Ask zszedł z Ustawień (rozmowa stoi pod wcięciem); ekran otwiera już tylko silnik panelu.
+  #expect(!r.click(.connected) { $0 == .ask(nora) || $0 == .askAgent(nora) }, "no Ask in Settings")
+  r.panel.perform(.ask(nora))
   let words = { (r.page.group(.screen)?.keys ?? []).map(MultiplayerSettingsClassic.word) }
   #expect(words() == ["Preview", "Back"], "\(words())")
 
@@ -744,11 +790,33 @@ private struct NoTailscale: TailscaleRunner {
   }
 }
 
+/// Atrapa Tailscale: połączony, wejście Multiplayera brak albo jest (`entrance`); udane `serve --bg` je otwiera.
 private final class TailscaleRecorder: TailscaleRunner, @unchecked Sendable {
   var calls: [[String]] = []
+  var entrance = false
+  /// Kod wyjścia `serve --bg …`.
+  var onStatus: Int32 = 0
   func run(path: String, args: [String], env: [String: String], timeout: TimeInterval) -> (status: Int32, out: Data)? {
     calls.append(args)
-    return (0, Data())
+    switch args {
+    case TailscaleProbe.args:
+      return (0, try! JSONSerialization.data(withJSONObject: ["BackendState": "Running", "Self": ["DNSName": "studio.example.ts.net."]]))
+    case TailscaleProbe.serveStatusArgs:
+      let o: [String: Any] = entrance
+        ? ["TCP": ["8443": ["HTTPS": true]],
+           "Web": ["studio.example.ts.net:8443": ["Handlers": ["/": ["Proxy": "http://127.0.0.1:47825"]]]]]
+        : [:]
+      return (0, try! JSONSerialization.data(withJSONObject: o))
+    case MultiplayerServe.onArguments:
+      if onStatus == 0 { entrance = true }
+      return (onStatus, Data())
+    case MultiplayerServe.offArguments:
+      entrance = false
+      return (0, Data())
+    default:
+      Issue.record("unexpected tailscale call: \(args)")
+      return nil
+    }
   }
 }
 
@@ -798,4 +866,209 @@ private func checklist(tailscale: TailscaleState?) -> HubChecklist {
   #expect(!none.enabled && none.text == HubWorkWith.needsTailscale)
   HubWorkWith.click(none)
   #expect(opened == 1)
+}
+
+// MARK: etap 5 — jedna strona: Remove bez okna, prompty i rola jednym kliknięciem, „Trust new key” z tożsamością
+
+@MainActor @Test func multiplayerPageOneClickRemoveAndOwnPrompts() throws {
+  let r = Rig()
+  r.panel.oneClick = true
+  r.controller.helloSent()
+  r.panel.opened()
+  r.panel.perform(.turnOn)
+  var mine = peer("active")
+  mine["login"] = "owner@example.test"; mine["sameLogin"] = true; mine["displayName"] = "Laptop"
+  r.listening([mine])
+  r.panel.poll()
+  // Twój Mac pod podpisem „Your Macs”: nazwa Maca, bez wierszy Code/Version/Questions/Prompts here.
+  let e = try #require(r.page.lists?.macs.first)
+  #expect(e.name == "Laptop" && e.detail.isEmpty && e.prompts == false)
+  #expect(!e.notes.contains { ["Code", "Version", "Questions", "Its code", "Prompts here"].contains($0.label ?? "") })
+  // „Let this Mac send prompts here”: jedno kliknięcie przełącznika przy Macu, bez kroku uzbrojenia; włącza też
+  // prompty z własnych Maków w tym samym geście.
+  r.service.replies["POST settings"] = r.service.json(["ok": true])
+  r.service.replies["POST peers/own"] = r.service.json(["ok": true])
+  r.actions.macPrompts(nora, true)
+  let set = try #require(r.service.calls.last { $0.path == "settings" })
+  #expect(set.body["ownControl"] as? Bool == true)
+  let own = try #require(r.service.calls.last { $0.path == "peers/own" })
+  #expect(own.body["peerId"] as? String == nora && own.body["on"] as? Bool == true)
+  #expect(r.confirms.isEmpty)
+  // Remove: bez okna potwierdzenia (obniżenie zaufania), od razu do usługi.
+  r.actions.focus(.mac(nora))
+  r.service.replies["POST peers/remove"] = r.service.json(["ok": true])
+  #expect(r.click(.connected) { $0 == .remove(nora) })
+  #expect(r.confirms.isEmpty)
+  #expect(r.service.posts.contains("peers/remove"))
+}
+
+@MainActor @Test func multiplayerTrustNewKeyCarriesTailscaleLoginOnlyWhenKnown() throws {
+  let r = Rig()
+  r.controller.helloSent()
+  r.panel.opened()
+  r.panel.perform(.turnOn)
+  var p = peer("key-changed")
+  p["candidateKeyId"] = String(repeating: "C", count: 43); p["candidateWords"] = "oak · lamp · 12"
+  r.listening([p])
+  r.panel.poll()
+  _ = r.page
+  r.service.replies["POST peers/confirm-key"] = r.service.json(["ok": true])
+  // Bez flagi (brak loginu): jak dotąd, bez pola tożsamości.
+  r.actions.perform(.confirmKey(nora))
+  let plain = try #require(r.service.calls.last { $0.path == "peers/confirm-key" })
+  #expect(plain.body["identity"] == nil && plain.body["tsLogin"] == nil)
+  // Z loginem z `whois`: usługa dostaje konto i sama sprawdza je oraz klucz pod adresem.
+  r.panel.tailscaleLogin = { _ in "nora@example.test" }
+  r.actions.perform(.confirmKey(nora))
+  let id = try #require(r.service.calls.last { $0.path == "peers/confirm-key" })
+  #expect(id.body["identity"] as? String == "tailscale" && id.body["tsLogin"] as? String == "nora@example.test")
+  // Słowo przycisku na stronie.
+  #expect(MultiplayerSettingsClassic.word(MPKey(.cmdEnter, "⌘↵", "confirm", .confirmKey(nora))) == "Trust new key")
+}
+
+@MainActor @Test func multiplayerInviteNearbyFallsBackToPlainInviteWhenIdentityUnconfirmed() throws {
+  let r = Rig()
+  r.controller.helloSent()
+  r.panel.opened()
+  r.panel.perform(.turnOn)
+  r.listening([])
+  r.panel.poll()
+  let m = MPNearbyMac(address: "https://nora.example.ts.net:8443", macName: "NoraBook", ownerName: "Nora", login: "nora@example.test",
+                      ip: "100.100.1.2", own: false)
+  r.service.replies["POST peers/invite"] = .refused(status: 409, code: "identity-unconfirmed")
+  r.panel.inviteNearby(m, tsLogin: "nora@example.test")
+  let invites = r.service.calls.filter { $0.path == "peers/invite" }
+  // Pierwsze z kontem, drugie (to samo kliknięcie) zwykłe; nazwa osoby, nie Maca.
+  #expect(invites.count == 2)
+  #expect(invites[0].body["tsLogin"] as? String == "nora@example.test")
+  #expect(invites[1].body["identity"] == nil && invites[1].body["displayName"] as? String == "Nora")
+}
+
+/// Kadry strony poza ekranem (okno nigdy nie wychodzi na ekran). Tylko ciemny wygląd: okno ustawień jest celowo ciemne
+/// (`SettingsPanelWindow` stawia `darkAqua`, paleta `WindowTokens.Classic` nie ma wariantu jasnego), więc kadr jasny byłby
+/// tym samym obrazem. Tylko z MP_ETAP5_ZRZUTY=<katalog>.
+@MainActor @Test func multiplayerEtap5Renders() throws {
+  guard let dir = ProcessInfo.processInfo.environment["MP_ETAP5_ZRZUTY"], !dir.isEmpty else { return }
+  try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+  let noraAddress = "https://nora.example.ts.net:8443"
+  func render(_ name: String, _ r: Rig, nearby: [MultiplayerNearby.Row] = [], whois: [String: String] = [:],
+              comparing: Set<String> = []) throws {
+    let box = MultiplayerNearbyBox()
+    box.open = !nearby.isEmpty
+    box.rows = nearby
+    box.whoisLogins = whois
+    MultiplayerNearbyBox.shared = box
+    let v = MultiplayerClassicView(model: r.panel.model, actions: r.actions, nearby: box, comparing: comparing)
+      .padding(24).frame(width: 640).background(SettingsClassicUI.fill)
+    let host = NSHostingView(rootView: v)
+    let w = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 640, height: 900), styleMask: [.borderless],
+                     backing: .buffered, defer: true)
+    w.appearance = NSAppearance(named: .darkAqua)
+    host.appearance = w.appearance
+    w.contentView = host
+    let size = host.fittingSize
+    host.frame = NSRect(x: 0, y: 0, width: 640, height: max(size.height, 200))
+    for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+    let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+    host.cacheDisplay(in: host.bounds, to: rep)
+    let png = try #require(rep.representation(using: .png, properties: [:]))
+    try png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+  }
+  let r = Rig()
+  r.panel.oneClick = true
+  r.controller.helloSent()
+  r.panel.opened()
+  r.panel.perform(.turnOn)
+  func pair(_ id: String, _ name: String, _ state: String, login: String, host: String, own: Bool = false) -> [String: Any] {
+    var p = peer(state)
+    p["peerId"] = id; p["displayName"] = name; p["login"] = login; p["address"] = "https://\(host).example.ts.net:8443"
+    if own { p["sameLogin"] = true }
+    return p
+  }
+  var laptop = pair("peer_0000000000000002", "Laptop", "active", login: "owner@example.test", host: "laptop", own: true)
+  laptop["role"] = "own"
+  let studio = pair("peer_0000000000000005", "Studio", "active", login: "owner@example.test", host: "studio", own: true)
+  let sam = pair("peer_0000000000000003", "Sam", "paused", login: "sam@example.test", host: "sam-mini")
+  let ola = pair("peer_0000000000000004", "Ola", "active", login: "ola@example.test", host: "ola-air")
+  var piotr = pair("peer_0000000000000006", "Piotr", "active", login: "p@example.test", host: "piotr-mini")
+  piotr["needsUpdate"] = "they"
+  var nkey = peer("key-changed")
+  nkey["candidateKeyId"] = String(repeating: "C", count: 43); nkey["candidateWords"] = "oak · lamp · 12"
+  r.listening([laptop, studio, sam, ola, piotr, nkey])
+  // Prompty z własnych Maków włączone (Laptop ma rolę, Studio nie): przełączniki przy Makach pokazują oba stany.
+  r.service.replies["GET status"] = r.service.json([
+    "ok": true, "enabled": true, "listening": true, "gate": "listening", "selfAddress": "https://desk.example.ts.net:8443",
+    "keyId": keyA, "words": "cedar · violin · 27", "acceptRequests": true, "reviewAnswers": false, "ownControl": true,
+    "selfLogin": "owner@example.test", "counts": ["peers": 6, "inbox": 0, "outbox": 0]])
+  r.panel.poll()
+  let rows = [
+    MultiplayerNearby.Row(mac: MPNearbyMac(address: "https://ewa.example.ts.net:8443", macName: "Ewa’s MacBook Air", ownerName: "Ewa",
+                                           login: "ewa@example.test", ip: nil, own: false), state: .ready),
+    MultiplayerNearby.Row(mac: MPNearbyMac(address: "https://old.example.ts.net:8443", macName: "Mini", ownerName: "Marek",
+                                           login: "m@example.test", ip: nil, own: false), state: .older),
+    MultiplayerNearby.Row(mac: MPNearbyMac(address: "https://home.example.ts.net:8443", macName: "Home iMac", ownerName: "Klem",
+                                           login: "owner@example.test", ip: nil, own: true), state: .ready),
+    // Sam ma tu parę: lista „+ Invite” go nie pokazuje.
+    MultiplayerNearby.Row(mac: MPNearbyMac(address: "https://sam-mini.example.ts.net:8443", macName: "sam-mini", ownerName: "Sam",
+                                           login: "sam@example.test", ip: nil, own: false), state: .ready),
+  ]
+  defer {
+    MultiplayerSettingsClassic.tailscaleIdentity = false
+    MultiplayerNearbyBox.shared = MultiplayerNearbyBox()
+  }
+  MultiplayerSettingsClassic.tailscaleIdentity = false
+  // Etap 2 w miejscu `agentRead`: dwa projekty (jeden zaznaczony), Ola z „Always allow”, Piotr pyta najpierw.
+  let agent = MultiplayerAgentAnswerBox.shared
+  defer { agent.projects = []; agent.people = [] }
+  agent.projects = try JSONDecoder().decode([MPAgentProject].self, from: JSONSerialization.data(withJSONObject: [
+    ["path": "/Users/you/Projects/clinic-site", "name": "clinic-site", "label": "clinic-site", "shown": "~/Projects/clinic-site",
+     "on": true, "known": true],
+    ["path": "/Users/you/Projects/notes", "name": "notes", "label": "notes", "shown": "~/Projects/notes", "on": false,
+     "known": true]]))
+  var olaAgent = ola; olaAgent["alwaysAllow"] = true; olaAgent["agentAnswers24h"] = 3
+  var piotrAgent = pair("peer_0000000000000006", "Piotr", "active", login: "p@example.test", host: "piotr-mini")
+  piotrAgent["holdAnswers"] = true
+  agent.people = try JSONDecoder().decode([MultiplayerPeer].self,
+                                          from: JSONSerialization.data(withJSONObject: [olaAgent, piotrAgent]))
+  try render("strona", r)
+  try render("plus-invite", r, nearby: rows)
+  try render("trust-new-key-niepotwierdzony", r)
+  try render("trust-new-key-niepotwierdzony-compare", r, comparing: [nora])
+  MultiplayerSettingsClassic.tailscaleIdentity = true
+  try render("trust-new-key-potwierdzony", r, whois: [noraAddress: "nora@example.test"])
+  // Etap 3: ustawienia agenta jednej osoby w jej rozwinięciu (Ola z „Always allow”).
+  MultiplayerSettingsClassic.tailscaleIdentity = false
+  r.listening([laptop, studio, sam, olaAgent, piotr, nkey])
+  r.panel.poll()
+  r.actions.focus(.person("peer_0000000000000004"))
+  try render("osoba-agent", r)
+}
+
+/// Etap 2: część „Your agent” (projekty agenta, „Always allow”, „Hold answers for review”, od etapu 4 wiersz
+/// „/ask in Claude”) trzyma tę samą twardą linię: każdy przełącznik i przycisk odmawia fokusu klawiatury, żaden skrót
+/// ani przycisk domyślny.
+@MainActor @Test func agentAnswerControlsNeverTakeKeyboardFocus() throws {
+  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+  let src = try String(contentsOf: root.appendingPathComponent("Sources/moduleONE/Settings/MultiplayerAgentAnswerView.swift"), encoding: .utf8)
+  let code = src.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+  let re = try NSRegularExpression(pattern: #"\b(Toggle|Button)\("#)
+  let controls = re.numberOfMatches(in: code, range: NSRange(code.startIndex..., in: code))
+  // Etap 3: przełącznik projektu, menu „…”, „Turn off” i przełącznik „Hold answers for review” osoby; etap 4: przycisk
+  // wiersza „/ask in Claude”.
+  #expect(controls == 5)
+  #expect(code.components(separatedBy: ".focusable(false)").count - 1 == controls)
+  #expect(!code.contains("keyboardShortcut") && !code.contains("defaultAction"))
+}
+
+/// Etap 4: wiersz „/ask in Claude” w Settings › Multiplayer — jedno zdanie i jeden przycisk na stan; stan nieznany
+/// (brak CLI usługi) = bez wiersza; po instalacji „Remove /ask” (ta sama etykieta co `ask.uninstall` w liście).
+@Test func askRowWSettingsJedenPrzyciskNaStan() {
+  #expect(MultiplayerAgentAnswerSection.askLine(.unknown) == nil)
+  #expect(MultiplayerAgentAnswerSection.askLine(.offer)?.button == AskCommandModel.button)
+  #expect(MultiplayerAgentAnswerSection.askLine(.offer)?.line == AskCommandModel.offerLine)
+  #expect(MultiplayerAgentAnswerSection.askLine(.working)?.button == nil)
+  for p in [AskCommandModel.Phase.done, .installed] {
+    #expect(MultiplayerAgentAnswerSection.askLine(p)?.button == AgentOperations.spec(.askUninstall).label)
+  }
+  #expect(MultiplayerAgentAnswerSection.askLine(.failed("x"))?.button == AgentOperations.spec(.askInstall).label)
 }

@@ -63,13 +63,6 @@ public final class MultiplayerInviteModel {
     public static let cardHead = "Connect with"
     public static let cardSafe = "Nothing is shared until they click Connect on their Mac too."
     public static func turnsOn(_ name: String) -> String { "Connect turns on Multiplayer on this Mac and asks \(name) to pair." }
-    public static func reach(_ name: String) -> String {
-      "So \(name) can answer, also turn on Let people reach this Mac."
-    }
-    public static let reachButton = "Go to Let people reach this Mac"
-    /// Jedno zdanie przy „Create invite link” i „Connect”, gdy wejście jest wyłączone: ten klik je włącza.
-    public static let alsoReachInvite = "This also lets the person you invite reach this Mac."
-    public static func alsoReach(_ name: String) -> String { "This also lets \(name) reach this Mac." }
     public static let notOn = "Multiplayer couldn’t be turned on on this Mac. Nothing was sent."
     public static let newer = "This link is from a newer modularOS. Update this Mac, then paste it again."
 
@@ -81,7 +74,7 @@ public final class MultiplayerInviteModel {
     public static let noTailscale = "This Mac isn’t connected to Tailscale. Open Tailscale, sign in, then try again."
     public static let unreachable = "Their Mac can’t be reached over Tailscale yet. modularOS keeps trying while it’s open."
     public static let clocks = "Your Mac’s clock and theirs are more than a minute apart. Set both to automatic time."
-    public static let notAccepting = "They aren’t taking invites right now. Ask them to turn on Questions from people."
+    public static let notAccepting = "They aren’t taking invites right now. Ask them to check Multiplayer on their Mac."
     public static let alreadyTrying = "Already asked. modularOS keeps trying while it’s open."
     public static let alreadySent = "Already asked. They see your request and click Connect on their Mac."
     public static let listed = "This Mac is already in your list."
@@ -127,13 +120,16 @@ public final class MultiplayerInviteModel {
   public private(set) var joining = false
   /// „Pair with a code instead” rozwinięte.
   public var codeOpen = false { didSet { if codeOpen != oldValue { onChange?() } } }
+  /// Etap 5: link robiony dla jednego konta Tailscale (z listy Maców tej sieci); nil = link dla kogokolwiek. Jego prośba
+  /// o parę wchodzi tu bez drugiego kliknięcia. Ustawiany tuż przed `create`, kasowany przy `forget`.
+  public var forLogin: String?
   /// Link poproszony przy wyłączonym albo jeszcze niesłuchającym Multiplayerze.
   public private(set) var waitingForOn = false
   /// „Connect” kliknięte przy wyłączonym albo jeszcze niesłuchającym Multiplayerze: dołączenie czeka na nasłuch.
   public private(set) var waitingToJoin = false
   /// Link karty, na której kliknięto „Connect” w czasie czekania: przy nasłuchu dołącza tylko on.
   private var pendingJoin: MultiplayerInviteLink?
-  /// Nazwa osoby, do której poszła prośba z linku (zdanie o „Let people reach this Mac” po „Connect”).
+  /// Nazwa osoby, do której poszła prośba z linku (po „Connect”).
   public private(set) var asked: String?
   /// Wynik ostatniego „Connect” (nil = jeszcze nie ma albo pole zmieniono od tego czasu).
   public private(set) var joinOutcome: JoinOutcome?
@@ -222,8 +218,20 @@ public final class MultiplayerInviteModel {
     let e = epoch
     client.revokeLinks { [weak self] r in
       guard let self, self.epoch == e else { return }
-      if case .ok = r { self.make() } else { self.log("mp.link.revoke failed"); self.set(.failed(Copy.notStopped)) }
+      if case .ok = r { self.make() } else {
+        self.log("mp.link.revoke failed")
+        self.copyWhenMade = false
+        self.set(.failed(Copy.notStopped))
+      }
     }
+  }
+
+  /// Klik „New link” na stronie, gdzie linku nie widać: stare linki przestają działać, a nowy od razu idzie do schowka
+  /// (ten sam gest człowieka co „Copy invite link”).
+  public func newLinkAndCopy() {
+    guard case .made = stage else { return }
+    copyWhenMade = true
+    newLink()
   }
 
   /// Klik „Copy link”.
@@ -237,7 +245,7 @@ public final class MultiplayerInviteModel {
   private func make() {
     set(.making)
     let e = epoch
-    client.link { [weak self] r in
+    client.link(forLogin: forLogin) { [weak self] r in
       guard let self, self.epoch == e else { return }
       switch r {
       case let .success(v):
@@ -457,6 +465,7 @@ public final class MultiplayerInviteModel {
   /// usługi nie wraca na ekran.
   public func forget() {
     epoch += 1
+    forLogin = nil
     stage = .none
     copied = false
     field = ""

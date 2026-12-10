@@ -55,6 +55,8 @@ final class WidgetR3Bridge: ObservableObject {
   @Published var owlRevision = 0
   /// Pole `superagent` ostatniej migawki (nil = stary demon); W1 buduje z niego linię superagenta.
   @Published var superagent: SuperagentView?
+  /// Etap 3: agent, który odpowiada innym (`mpRuns` z `/api/agents`): wiersze z „Stop” na liście.
+  @Published var mpRuns: [MPRunLine] = []
   /// Notka linii superagenta po akcji albo z `notice` (4 s).
   @Published var superNote: String?
   /// Nowa notka superagenta (`notice.id`) — w spoczynku linia samoczynna priorytetu 5.

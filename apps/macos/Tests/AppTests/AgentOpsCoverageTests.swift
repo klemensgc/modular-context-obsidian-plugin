@@ -19,9 +19,10 @@ import Testing
     .deletingLastPathComponent()
   static let repo = macos.deletingLastPathComponent().deletingLastPathComponent()
   static let settingsDir = macos.appendingPathComponent("Sources/moduleONE/Settings")
+  /// Także część agenta strony Multiplayer (`MultiplayerAgentAnswerView`: projekty, osoby i wiersz „/ask in Claude”).
   static let views = ["AboutSettingsView", "AutoApproveReadsRow", "CustomizeSettingsView", "ModelsSettingsView",
-                      "MultiplayerClassicView", "MultiplayerSettingsView", "NotificationsSettingsView",
-                      "SuperagentSettingsView", "VoiceKeyViews"]
+                      "MultiplayerAgentAnswerView", "MultiplayerClassicView", "MultiplayerSettingsView",
+                      "NotificationsSettingsView", "SuperagentSettingsView", "VoiceKeyViews"]
 
   struct Op { var key: String; var cls: String; var rows: [String] }
 
@@ -113,7 +114,7 @@ import Testing
       var found = actionFields(t)
       if v == "AutoApproveReadsRow" { found.insert("AutoApproveReadsRow/\(AutoApproveReadsRow.id)") }
       if v == "MultiplayerClassicView" {
-        for m in matches(#"\b(invite|serve)\.(\w+)\("#, t) { found.insert("MultiplayerClassicView/\(m.groups[0]).\(m.groups[1])") }
+        for m in matches(#"\b(invite|serve|entrance)\.(\w+)\("#, t) { found.insert("MultiplayerClassicView/\(m.groups[0]).\(m.groups[1])") }
       }
       perView[v] = found.count
       for r in found { rows[r] = "\(v).swift" }
@@ -147,7 +148,8 @@ import Testing
     // Kotwice: wiersze, które dziś stoją w kodzie (gdyby skan przestał je widzieć, test pokrycia byłby pusty).
     for r in ["SettingsRows.general/name", "SettingsRows.plugins/plugin:*", "SettingsRows.remote/pending:*",
               "SettingsRows.notch/sounds", "MPAction.grantRole", "AboutRow.reports", "SetupConsentID.gmail",
-              "CustomizeActions.setDots", "VoiceKeyActions.save", "MultiplayerClassicView/invite.create"] {
+              "CustomizeActions.setDots", "VoiceKeyActions.save", "MultiplayerClassicView/invite.createAndCopy",
+              "MultiplayerAgentAnswerActions.askInstall", "MultiplayerAgentAnswerActions.askUninstall"] {
       #expect(rows[r] != nil, "\(r) nie znaleziony w źródłach")
     }
     for r in ["SettingsRows.remote/remote", "SettingsRows.remote/tailnet", "SettingsRows.remote/lock",

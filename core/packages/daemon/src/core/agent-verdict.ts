@@ -251,6 +251,13 @@ export class AgentTurns {
     this.tools.delete(k);
   }
 
+  /** Etap 4: this prompt of the session (at `at`) is a send from outside that already returned (a pending entry
+   *  within the window). A send still under way is asked of InputService. */
+  promptFromOutside(sid: string, at: number = this.now()): boolean {
+    const pending = this.foreign.get(sid.toLowerCase());
+    return !!pending && pending.some((t) => at >= t - SKEW_MS && at <= t + FOREIGN_SUBMIT_WINDOW_MS);
+  }
+
   isForeign(sid: string | null): boolean {
     return !!sid && this.foreign.has(sid.toLowerCase());
   }
@@ -534,7 +541,7 @@ export async function gatherCallerFacts(route: AgentRoute, peer: PeerInfo, d: Ga
     }
   }
   if (!inChain && peer.kind === "agent") {
-    // Agent rozpoznany tylko po środowisku (CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, MC_MP_CODEX_TASK): proces stracił
+    // Agent rozpoznany tylko po środowisku (CLAUDECODE, CLAUDE_CODE_ENTRYPOINT, MC_MP_CODEX_TASK, MC_MP_AGENT_TASK): proces stracił
     // łańcuch do agenta (polecenie w tle po końcu powłoki narzędzia) albo tabela go nie zna. Sesji nie ma skąd wziąć,
     // więc R2 odmawia. `MC_MP_CODEX_TASK=1` ustawia wyłącznie usługa dla zadania Codexa z Multiplayera.
     facts.agent = peer.agent ?? "claude";

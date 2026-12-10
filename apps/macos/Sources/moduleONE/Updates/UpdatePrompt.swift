@@ -37,8 +37,7 @@ enum UpdatePrompt {
     now.keyEquivalent = ""
     let laterButton = a.addButton(withTitle: L10n.t("updates.prompt.later", "Later"))
     laterButton.keyEquivalent = "\u{1b}"
-    NSApp.activate()
-    switch a.runModal() {
+    switch Modals.run(a, .updateBusy) {
     case .alertFirstButtonReturn: whenIdle()
     case .alertSecondButtonReturn: interrupt()
     default: later()

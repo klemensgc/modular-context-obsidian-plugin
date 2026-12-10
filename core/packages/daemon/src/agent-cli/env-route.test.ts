@@ -243,7 +243,7 @@ test("zgodność: stara aplikacja — nowe klucze i ekrany to old-app, reszta dz
   assert.equal((await r.cmd("set", "notch.sound=off")).code, 0);
   // Dosłowne klucze par Multiplayera jadą osobną ramką (aplikacja sprzed nich odrzuciłaby cały odczyt).
   for (const k of ["multiplayer.macs.paired", "multiplayer.people.paused", "multiplayer.tailscale", "multiplayer.listening",
-    "mac.claude-code", "plus.add-context"]) assert.ok(isLateKey(k), k);
+    "mac.claude-code", "plus.add-context", "ask.command", "ask.install"]) assert.ok(isLateKey(k), k);
   for (const k of ["multiplayer.on", "multiplayer.reach", "multiplayer.confirm", "notch.sound"]) assert.ok(!isLateKey(k), k);
 
   // Usługa sprzed nowszych kluczy: lista bez nich.

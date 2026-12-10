@@ -54,6 +54,17 @@ public struct MultiplayerOutboxRow: Decodable, Equatable, Sendable {
   public struct Side: Decodable, Equatable, Sendable {
     public var label: String
     public var reason: String?
+    /// Co mówi ostatnia nieudana próba o tamtym Macu (`offline` | `closed` | `repair` | `update`); nil = żadna albo
+    /// starsza usługa.
+    public var why: String?
+    public init(label: String, reason: String? = nil, why: String? = nil) { self.label = label; self.reason = reason; self.why = why }
+  }
+  /// Dlaczego zadanie czeka (`{why, reason}`): niedoręczone (ostatnia próba, powód wstrzymania) albo zgoda tam i blokada
+  /// wpisania w sesji drugiej strony (`why: null`, `reason` = nazwa blokady). nil = nic nie trzyma albo starsza usługa.
+  public struct Wait: Decodable, Equatable, Sendable {
+    public var why: String?
+    public var reason: String?
+    public init(why: String? = nil, reason: String? = nil) { self.why = why; self.reason = reason }
   }
   public var id: String
   public var to: To
@@ -79,11 +90,18 @@ public struct MultiplayerOutboxRow: Decodable, Equatable, Sendable {
   public var delivery: String?
   public var deliveryNote: String?
   public var deliveryAt: Double?
+  public var wait: Wait?
+  /// Termin decyzji podany przez tamten Mac (24 h od bieżącego wydania, 10 min od starszego), póki zadanie czeka tam na
+  /// osobę; nil = jeszcze nie podał albo starsza usługa.
+  public var decideBy: Double?
 
   public init(id: String, to: To, kind: String = "ask-person", state: String, ladder: [Step] = [], side: Side? = nil,
               stop: String? = nil, createdAt: Double, endedAt: Double? = nil, quoteHead: String?, answerHead: String? = nil,
               cancelSaved: Bool? = nil, executor: String? = nil, returnTo: String? = nil, returnName: String? = nil,
-              delivery: String? = nil, deliveryNote: String? = nil, deliveryAt: Double? = nil) {
+              delivery: String? = nil, deliveryNote: String? = nil, deliveryAt: Double? = nil, wait: Wait? = nil,
+              decideBy: Double? = nil) {
+    self.wait = wait
+    self.decideBy = decideBy
     self.executor = executor
     self.returnTo = returnTo
     self.returnName = returnName
@@ -289,8 +307,36 @@ public struct MPAskState: Equatable, Sendable {
 public enum MultiplayerPersonPane {
   /// Najwięcej znaków pytania (usługa: `QUOTE_MAX`); długość liczy aplikacja.
   public static let quoteMax = 4_000
-  /// Czas na odpowiedź od doręczenia (usługa: `DECIDE_MS`).
-  public static let decideMs: Double = 600_000
+  /// Czas na decyzję u starszego wydania po drugiej stronie (do 2.6.1: 10 minut), gdy tamten Mac nie podał terminu.
+  /// Bieżące wydanie podaje swój termin (`decideBy`, 24 h) i tylko on się liczy.
+  public static let oldDecideMs: Double = 600_000
+
+  /// Tamten Mac mówi protokołem sprzed etapu 1 (albo usługa tutaj go nie zna): jego okno decyzji to 10 minut.
+  static func oldPeer(_ p: MultiplayerPeer?) -> Bool { (p?.protocol ?? 1) < 2 }
+
+  /// Termin decyzji: podany przez tamten Mac (`decideBy`), a bez niego 10 minut od doręczenia wyłącznie u starszego
+  /// wydania; nil = bieżące wydanie jeszcze nie podało terminu (bez odliczania).
+  static func deadline(_ r: MultiplayerOutboxRow, peer: MultiplayerPeer?) -> Double? {
+    if let d = r.decideBy { return d }
+    return oldPeer(peer) ? (r.at("Delivered") ?? r.createdAt) + oldDecideMs : nil
+  }
+
+  /// Ile czasu na decyzję dawał tamten Mac (do zdania po wygaśnięciu): `10 min` albo `24 h`.
+  static func window(_ r: MultiplayerOutboxRow, peer: MultiplayerPeer?) -> String {
+    if let d = r.decideBy, let from = r.at("Delivered") { return span(d - from) }
+    return oldPeer(peer) ? "10 min" : "24 h"
+  }
+
+  /// Długość okna słowami: minuty do godziny, potem pełne godziny.
+  static func span(_ ms: Double) -> String {
+    let min = Int((ms / 60_000).rounded())
+    return min < 60 ? "\(max(1, min)) min" : "\(Int((Double(min) / 60).rounded())) h"
+  }
+
+  /// Czas do terminu: `m:ss`, od godziny w górę pełne godziny (`23 h`).
+  static func left(_ ms: Double) -> String {
+    ms >= 3_600_000 ? "\(Int((ms / 3_600_000).rounded(.up))) h" : MultiplayerQuestionPane.clock(ms)
+  }
   /// Wierszy wysłanych pytań naraz; starsze stoją wyżej, `↑` je odsłania.
   public static let visibleRows = 6
   public static let notSaved = "not saved · nothing was sent"
@@ -337,9 +383,19 @@ public enum MultiplayerPersonPane {
     return a.sessions?.first { $0.sid == sid }
   }
 
-  /// Wartość wiersza `answer goes to`: sesja z `returnSession` albo `this screen only`.
+  /// Wartość wiersza `answer goes to`: krótki tytuł sesji z `returnSession` (usługa podaje go bez nazwy projektu
+  /// z przodu) albo `this screen only`.
   static func returnValue(_ a: MPAskState) -> String {
-    returnSession(a).map { sessionName($0.name, max: 20) } ?? "this screen only"
+    returnSession(a).map { sessionName(MultiplayerAgentRequestPane.sessionTitle($0.name, project: $0.project), max: 20) }
+      ?? "this screen only"
+  }
+
+  /// Projekt sesji z `returnSession` jako osobna przygaszona etykieta przy wartości `answer goes to` (nil = bez sesji
+  /// albo bez projektu).
+  static func returnDetail(_ a: MPAskState) -> String? {
+    guard let p = returnSession(a)?.project.map({ MultiplayerPane.clean($0).trimmingCharacters(in: .whitespaces) }),
+          !p.isEmpty else { return nil }
+    return sessionName(p, max: 16)
   }
 
   /// Następna wartość `answer goes to` po `⇥`: sesje po kolei, na końcu `this screen only` (nil).
@@ -444,7 +500,7 @@ public enum MultiplayerPersonPane {
     var rowKeys: [MPKey]?
     for r in rows[start..<min(rows.count, start + visibleRows)] {
       let focused = a.focus == .asked(r.id)
-      let (row, sub, keys) = askedRow(r, a, name: name, focused: focused, now: i.now, zone: zone)
+      let (row, sub, keys) = askedRow(r, a, name: name, focused: focused, now: i.now, zone: zone, peer: peer)
       lines.append(.asked(row))
       if focused {
         lines += sub
@@ -463,9 +519,11 @@ public enum MultiplayerPersonPane {
     // Prośba do agenta: dokąd wróci odpowiedź (wybiera `⇥` z pola). Pokazany podgląd ją pieczętuje: wtedy zamiast wiersza
     // stoi samo zdanie liczone z pieczęci.
     let lands = returnSession(a).map { s in
-      MultiplayerPane.fit("answer: pasted into \(sessionName(s.name, max: 20)), not sent", "answer: pasted into that session, not sent", max: 44)
+      MultiplayerPane.fit("answer: pasted into \(sessionName(MultiplayerAgentRequestPane.sessionTitle(s.name, project: s.project), max: 20)), not sent", "answer: pasted into that session, not sent", max: 44)
     } ?? "its answer stays on this screen"
-    if agent, askable, a.preview == nil { lines.append(.valueRow("answer goes to", value: returnValue(a))) }
+    if agent, askable, a.preview == nil {
+      lines.append(.valueRow("answer goes to", value: returnValue(a), detail: returnDetail(a)))
+    }
     if let p = a.preview, !p.blocked, fieldFocused {
       if p.hits == 0 {
         lines.append(.signed("→", "leaves exactly as typed", sign: .tx2, tone: .tx2))
@@ -473,7 +531,8 @@ public enum MultiplayerPersonPane {
           lines.append(.text(MultiplayerPane.fit("\(name) must allow it before any agent runs", "they must allow it before any agent runs", max: 44), .tx2))
           lines.append(.text(lands, .dim))
         } else {
-          lines.append(.text(MultiplayerPane.fit("\(name) has 10 min to answer once it arrives", "they have 10 min to answer once it arrives", max: 44), .dim))
+          let w = oldPeer(peer) ? "10 min" : "24 h"
+          lines.append(.text(MultiplayerPane.fit("\(name) has \(w) to answer once it arrives", "they have \(w) to answer once it arrives", max: 44), .dim))
         }
       } else {
         let what = p.hits > 1 ? "\(p.hits) values leave as [redacted:…]" : "leaves as \(maskedFragment(p.exact))"
@@ -547,9 +606,9 @@ public enum MultiplayerPersonPane {
   }
 
   /// Wiersz wysłanego pytania, wiersze pod nim (z fokusem) i jego klawisze (bez `esc back` i `↑↓`).
-  static func askedRow(_ r: MultiplayerOutboxRow, _ a: MPAskState, name: String, focused: Bool, now: Double, zone: TimeZone)
-    -> (MPAskedRow, [MPLine], [MPKey]) {
-    if a.kind == .agent, let out = agentRow(r, a, name: name, focused: focused, now: now, zone: zone) { return out }
+  static func askedRow(_ r: MultiplayerOutboxRow, _ a: MPAskState, name: String, focused: Bool, now: Double, zone: TimeZone,
+                       peer: MultiplayerPeer? = nil) -> (MPAskedRow, [MPLine], [MPKey]) {
+    if a.kind == .agent, let out = agentRow(r, a, name: name, focused: focused, now: now, zone: zone, peer: peer) { return out }
     let item = a.items[r.id]
     let head = MultiplayerPane.clean(r.quoteHead ?? "")
     let full = item.map { MultiplayerQuestionPane.cleanMultiline($0.quote) } ?? head
@@ -589,18 +648,24 @@ public enum MultiplayerPersonPane {
         sub = [.text(n("\(name) has too many open \(things)", "they have too many open \(things)"), .tx2),
                .text("it keeps trying for 24 h, then expires", .tx2)]
       default:
-        sub = [.text(n("\(name)’s Mac hasn’t taken it yet", "their Mac hasn’t taken it yet"), .tx2),
-               .text("it keeps trying for 24 h, then expires", .tx2)]
+        // Etap 1: te same cztery przyczyny co w rozmowie (`MPWaitCause`), z kluczem naprawy, gdy jest.
+        if let c = MPWaitCause.of(why: r.wait?.why ?? r.side?.why, reason: r.wait?.reason ?? r.side?.reason, peer: peer) {
+          sub = c.lines(name).map { .text($0, .tx2) }
+          if let f = c.fix(a.peerId, peer: peer), let k = fixKey(f, name: name) { keys.append(k) }
+        } else {
+          sub = [.text(n("\(name)’s Mac hasn’t taken it yet", "their Mac hasn’t taken it yet"), .tx2),
+                 .text("it keeps trying for 24 h, then expires", .tx2)]
+        }
       }
       if r.cancelHeld { sub = [.text(cancelHeldLine, .red)] }
       if let asked { sub.append(.text(asked, .dim)) }
-      keys = [cancel]
+      keys = keys + [cancel]
     case "delivered", "seen", "allowed", "working":
-      let since = r.at("Delivered") ?? r.createdAt
-      let left = since + decideMs - now
+      // Termin podany przez tamten Mac; bez niego (starsze wydanie) 10 minut od doręczenia.
+      let end = deadline(r, peer: peer)
       row.word = state == "delivered" ? "delivered" : "seen"; row.dot = true
-      if left > 0 { row.rest = "\(MultiplayerQuestionPane.clock(left)) left" }
-      if let until = hour(since + decideMs) { sub.append(.text(n("\(name) has until \(until) to answer", "they have until \(until) to answer"), .tx2)) }
+      if let end, end - now > 0 { row.rest = "\(left(end - now)) left" }
+      if let until = hour(end) { sub.append(.text(n("\(name) has until \(until) to answer", "they have until \(until) to answer"), .tx2)) }
       sub.append(.text([asked, delivered, seen].compactMap { $0 }.joined(separator: " · "), .dim))
       keys = [cancel]
     case "canceling":
@@ -621,11 +686,13 @@ public enum MultiplayerPersonPane {
       keys = [again]
     case "expired":
       row.word = "expired"; row.wordTone = .red; row.rest = hour(r.endedAt); row.quiet = true
-      // Doręczone → miał je 10 min; niedoręczone, ale wysyłka mogła dojść (odpowiedź na nią zginęła, a tamten Mac nie
-      // odpowiedział na pytanie o zadanie) → mogło tam dojść; inaczej nigdy nie doszło.
+      // Doręczone → miał je tyle, ile dał tamten Mac (24 h, starsze wydanie 10 min); niedoręczone, ale wysyłka mogła dojść
+      // (odpowiedź na nią zginęła, a tamten Mac nie odpowiedział na pytanie o zadanie) → mogło tam dojść; inaczej nigdy
+      // nie doszło.
       if r.at("Delivered") != nil {
-        sub = [.text(agent ? n("\(name)’s Mac had it for 10 min · no decision", "their Mac had it for 10 min · no decision")
-                     : n("\(name)’s Mac had it for 10 min · no answer", "their Mac had it for 10 min · no answer"), .tx2)]
+        let w = window(r, peer: peer)
+        sub = [.text(agent ? n("\(name)’s Mac had it for \(w) · no decision", "their Mac had it for \(w) · no decision")
+                     : n("\(name)’s Mac had it for \(w) · no answer", "their Mac had it for \(w) · no answer"), .tx2)]
       } else if r.side?.reason == "may-have-reached" {
         sub = [.text(n("may have reached \(name)’s Mac", "may have reached their Mac"), .tx2), .text("no answer in 24 h", .tx2)]
       } else {
@@ -655,6 +722,10 @@ public enum MultiplayerPersonPane {
       }
       sub = [.text(why, .tx2), .text([asked, ended("refused")].compactMap { $0 }.joined(separator: " · "), .dim)]
       keys = [again]
+      // Zadanie zakończone `not-paired` przed tym wydaniem: para po tamtej stronie zginęła; Reconnect ją odnawia.
+      if r.side?.reason == "not-paired", peer?.reconnectable == true, let k = fixKey(.reconnect(a.peerId), name: name) {
+        keys = [k, again]
+      }
     }
     if row.word == "answered" { row.wordTone = .tx2 }
     return (row, focused ? sub : [], keys)
@@ -662,8 +733,8 @@ public enum MultiplayerPersonPane {
 
   /// Wiersz wysłanej prośby do agenta w stanach, które ma tylko prośba (zgoda, praca, zatrzymanie, odpowiedź agenta
   /// z linią doręczenia, porażka po zgodzie); nil = stan jak dla pytania (kolejka, odmowa, wygaśnięcie, odmowa tam).
-  static func agentRow(_ r: MultiplayerOutboxRow, _ a: MPAskState, name: String, focused: Bool, now: Double, zone: TimeZone)
-    -> (MPAskedRow, [MPLine], [MPKey])? {
+  static func agentRow(_ r: MultiplayerOutboxRow, _ a: MPAskState, name: String, focused: Bool, now: Double, zone: TimeZone,
+                       peer: MultiplayerPeer? = nil) -> (MPAskedRow, [MPLine], [MPKey])? {
     let item = a.items[r.id]
     let head = MultiplayerPane.clean(r.quoteHead ?? "")
     let full = item.map { MultiplayerQuestionPane.cleanMultiline($0.quote) } ?? head
@@ -686,16 +757,19 @@ public enum MultiplayerPersonPane {
     let stopping = asking && worked && ["working", "canceling", "canceled", "declined"].contains(r.state)
     switch stopping ? "stopping" : r.state {
     case "delivered", "seen":
-      let since = r.at("Delivered") ?? r.createdAt
-      let left = since + decideMs - now
+      let end = deadline(r, peer: peer)
       row.word = r.state; row.dot = true
-      if left > 0 { row.rest = "\(MultiplayerQuestionPane.clock(left)) left" }
-      if let until = hour(since + decideMs) { sub.append(.text(n("\(name) has until \(until) to allow it", "they have until \(until) to allow it"), .tx2)) }
+      if let end, end - now > 0 { row.rest = "\(left(end - now)) left" }
+      if let until = hour(end) { sub.append(.text(n("\(name) has until \(until) to allow it", "they have until \(until) to allow it"), .tx2)) }
       sub.append(hours([asked, hour(r.at("Delivered")).map { "delivered \($0)" }, seen]))
       keys = [cancel]
     case "allowed":
+      // Zgoda tam, prompt jeszcze nie wpisany; blokada sesji tam (`wait.reason`) = agent zajęty.
       row.word = "allowed"; row.dot = true
-      sub = [.text(n("\(name) allowed it · the agent hasn’t started", "allowed · the agent hasn’t started"), .tx2), hours([asked, seen, allowed])]
+      let busy = r.wait?.reason != nil
+      sub = [.text(busy ? n("\(name) allowed it · their agent is busy", "allowed · their agent is busy")
+                        : n("\(name) allowed it · the agent hasn’t started", "allowed · the agent hasn’t started"), .tx2),
+             hours([asked, seen, allowed])]
       keys = [cancel]
     case "working":
       row.word = "working"; row.dot = true
@@ -742,7 +816,7 @@ public enum MultiplayerPersonPane {
     case "failed" where r.at("Allowed") != nil:
       row.word = "failed"; row.wordTone = .red; row.rest = hour(r.endedAt); row.quiet = true
       switch r.side?.reason {
-      case "agent-unavailable"?: sub.append(.text(n("no agent took it on \(name)’s Mac in 10 min", "no agent took it on their Mac in 10 min"), .tx2))
+      case "agent-unavailable"?: sub.append(.text(n("no agent on \(name)’s Mac was free in time", "no agent on their Mac was free in time"), .tx2))
       case "not-confirmed"?:
         sub.append(.text(n("may have reached the agent on \(name)’s Mac", "may have reached the agent on their Mac"), .tx2))
         sub.append(.text("its terminal did not confirm it", .tx2))
@@ -756,6 +830,15 @@ public enum MultiplayerPersonPane {
       return nil
     }
     return (row, focused ? sub : [], keys)
+  }
+
+  /// Klucz naprawy pary pod wierszem pytania (tylko `⌘↵` albo klik); własna aktualizacja nie ma klucza w kolumnie.
+  static func fixKey(_ f: MPPairFix, name: String) -> MPKey? {
+    switch f {
+    case let .reconnect(id): return MPKey(.cmdEnter, "⌘↵", "reconnect", .reconnect(id))
+    case let .askUpdate(id): return MPKey(.cmdEnter, "⌘↵", "ask to update", .askUpdate(id))
+    case .update: return nil
+    }
   }
 
   /// Linia doręczenia odpowiedzi agenta: gdzie jest teraz (w polu sesji, niewysłana; czeka na sesję; tylko tutaj).

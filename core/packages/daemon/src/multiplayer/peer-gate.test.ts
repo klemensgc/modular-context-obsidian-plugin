@@ -6,10 +6,10 @@ import { request } from "node:http";
 import { randomBytes } from "node:crypto";
 import { Task } from "@a2a-js/sdk";
 import type { PeerInfo } from "../core/peer-guard";
-import { A2A_VERSION, EXT_MP, EXT_OWN, EXT_SIG, PAIR_ACCEPT_PATH, PAIR_PATH, PEER_BODY_MAX } from "./constants";
-import { EXTENSIONS_HEADER_VALUE } from "./peer-client";
+import { A2A_VERSION, EXT_MP, EXT_OWN, EXT_SIG, HELD_RETRY_MS, MP_PROTOCOL, MP_PROTOCOL_MIN, PAIR_ACCEPT_PATH, PAIR_BYE_PATH, PAIR_PATH, PEER_BODY_MAX, REQUEST_COMPONENTS } from "./constants";
+import { EXTENSIONS_HEADER_VALUE, PeerClient } from "./peer-client";
 import { matchRoute } from "./peer-gate";
-import { signRequest } from "./signature";
+import { parseSignatureHeaders, signRequest, verifyRequest, verifyResponse } from "./signature";
 import { KeySigner } from "./signer";
 import { mintHumanApproval } from "./trust-store";
 import { writeJsonAtomic } from "./fsx";
@@ -83,6 +83,8 @@ test("route table: allow-list only", () => {
   assert.equal(matchRoute("DELETE", "/a2a/v1/tasks/mpt_1/pushNotificationConfigs"), null);
   assert.equal(matchRoute("PUT", "/a2a/v1/message:stream"), null);
   assert.equal(matchRoute("GET", "/api/agents"), null);
+  assert.deepEqual(matchRoute("POST", PAIR_BYE_PATH), { r: "pair-bye" });
+  assert.equal(matchRoute("GET", PAIR_BYE_PATH), null);
 });
 
 test("filter order: 404 before Host, Host before tailnet, browser headers 403, 415, 413 without reading the body", async () => {
@@ -456,7 +458,7 @@ test("a pair removed or paused while its question is being written: nothing is c
     await pass;
     assert.equal(s.core.store.listInbound().length, 0, "nothing created while paused");
     assert.deepEqual([n.core.store.getOutbound(q1.id)!.state, n.core.store.getOutbound(q1.id)!.heldReason], ["held", "paused"]);
-    // Removed during the write: refused like an unknown pair, so the question ends not-paired.
+    // Removed during the write: refused like an unknown pair, so the question waits not-paired (for a repair).
     await s.core.trust.commit(s.core.trust.planSetState(mintHumanApproval({ ...HUMAN, supervisor: true }, "resume", ps.peerId, r.clock.now(), { sealed: true })!, ps.peerId, "active"));
     release = holdQueue(s.core.store, "inboxFile");
     const q2 = await n.core.createOutbound({ peerId: pn.peerId, kind: "ask-person", quote: "Still there?", attachment: null, returnTo: null });
@@ -467,7 +469,7 @@ test("a pair removed or paused while its question is being written: nothing is c
     await removed;
     await pass;
     assert.deepEqual(s.core.store.listInbound().map((t) => [t.quote, t.state]), [], "no open question of a removed pair");
-    assert.deepEqual([n.core.store.getOutbound(q2.id)!.state, n.core.store.getOutbound(q2.id)!.failReason], ["failed", "not-paired"]);
+    assert.deepEqual([n.core.store.getOutbound(q2.id)!.state, n.core.store.getOutbound(q2.id)!.heldReason], ["held", "not-paired"]);
   } finally { await r.close(); }
 });
 
@@ -563,7 +565,7 @@ test("a pair removed while its question is on the way to the disk: no open quest
     await s.core.store.flush();
     const disk = JSON.parse(readFileSync(join(s.dir, "inbox.json"), "utf8")) as { tasks: { state: string }[] };
     assert.deepEqual(disk.tasks.filter((t) => t.state === "received"), [], "nor on disk");
-    assert.deepEqual([n.core.store.getOutbound(q.id)!.state, n.core.store.getOutbound(q.id)!.failReason], ["failed", "not-paired"]);
+    assert.deepEqual([n.core.store.getOutbound(q.id)!.state, n.core.store.getOutbound(q.id)!.heldReason], ["held", "not-paired"]);
   } finally { await apiS.close(); await r.close(); }
 });
 
@@ -928,4 +930,291 @@ test("invite link routes: only the app process with a human approval makes a lin
     assert.equal((await apiA.call("POST", "peers/join", { link })).json.error, "own-link");
     assert.ok((await journalOf(a)).some((l) => l.ev === "local.refused" && l.route === "POST peers/link" && l.verdict === "app-only"));
   } finally { await apiA.close(); await apiB.close(); await r.close(); }
+});
+
+// ── protocol number (etap 1): unsigned headers, the readable refusal, the expected key on disk ──
+
+test("protocol headers: every answer says this build's protocol; a request with or without them verifies the same (they are not signed)", async () => {
+  const rig = await paired();
+  try {
+    const plain = await signedFromA(rig, "GET", "/a2a/v1/tasks", "");
+    assert.equal(plain.status, 200, "a request as protocol 1 sends it (no header) still verifies");
+    assert.deepEqual([plain.headers["modularos-protocol"], plain.headers["modularos-protocol-min"]], [String(MP_PROTOCOL), String(MP_PROTOCOL_MIN)]);
+    const withHeader = await signedFromA(rig, "GET", "/a2a/v1/tasks", "", { headers: { "modularos-protocol": "2", "modularos-protocol-min": "1" } });
+    assert.equal(withHeader.status, 200);
+    // Refusals before any verification carry them too.
+    const nt = await raw(rig.nodes.b.port, "GET", "/a2a/v1/tasks", { host: HOST });
+    assert.equal(nt.headers["modularos-protocol"], String(MP_PROTOCOL));
+    // The client's signature base: exactly the components of protocol 1; the headers ride beside it.
+    const client = new PeerClient({ signer: rig.nodes.a.core.signer, now: rig.clock.now });
+    const p = await client.prepare("https://b.example.ts.net:8443", "GET", "/a2a/v1/tasks", "", undefined);
+    assert.equal(p.headers["modularos-protocol"], String(MP_PROTOCOL));
+    const input = String(p.headers["signature-input"]);
+    assert.ok(input.startsWith(`mo=(${REQUEST_COMPONENTS.map((c) => `"${c}"`).join(" ")});`), input);
+    assert.ok(!input.includes("modularos-protocol"));
+    // A prepared request verifies at an entrance that ignores the headers (as an older one does).
+    const parsed = parseSignatureHeaders(p.headers["signature-input"], p.headers["signature"]);
+    const v = verifyRequest(parsed, { method: "GET", authority: HOST, path: "/a2a/v1/tasks", query: "?", body: Buffer.alloc(0), a2aVersion: A2A_VERSION,
+      extensions: EXTENSIONS_HEADER_VALUE }, { contentDigest: p.headers["content-digest"] }, rig.nodes.a.core.signer.publicJwk(), rig.clock.now());
+    assert.equal(v.ok, true);
+  } finally { await rig.close(); }
+});
+
+test("readable refusal: an unknown key without the header gets the empty 403 of protocol 1; with protocol 2 a 403 not-paired signed by this Mac", async () => {
+  const rig = await startRig(["a", "b"]);
+  try {
+    const nonce = "r".repeat(22);
+    const old = await signedFromA(rig, "GET", "/a2a/v1/tasks", "", { nonce });
+    assert.deepEqual([old.status, old.body, old.headers["signature"], old.headers["signature-input"]], [403, "", undefined, undefined], "byte for byte the refusal of protocol 1");
+    const nonce2 = "s".repeat(22);
+    const now = await signedFromA(rig, "GET", "/a2a/v1/tasks", "", { nonce: nonce2, headers: { "modularos-protocol": "2" } });
+    assert.equal(now.status, 403);
+    assert.deepEqual(JSON.parse(now.body), { error: "not-paired" });
+    assert.equal(verifyResponse({ signatureInput: now.headers["signature-input"], signature: now.headers["signature"], contentDigest: now.headers["content-digest"] },
+      403, Buffer.from(now.body), rig.nodes.b.core.signer.publicJwk(), nonce2, rig.clock.now()), true, "signed by B, bound to the request's nonce");
+    // A higher number is read the same way; nothing is recorded for an unknown key.
+    const later = await signedFromA(rig, "GET", "/a2a/v1/tasks", "", { headers: { "modularos-protocol": "7" } });
+    assert.deepEqual(JSON.parse(later.body), { error: "not-paired" });
+    assert.equal(rig.nodes.b.core.trust.list().length, 0);
+    // The valve stays in front: an unsigned request gets 401 whatever it says.
+    const uns = await raw(rig.nodes.b.port, "GET", "/a2a/v1/tasks", { host: HOST, "tailscale-user-login": "a@example.test", "modularos-protocol": "2" });
+    assert.deepEqual([uns.status, uns.body], [401, ""]);
+  } finally { await rig.close(); }
+});
+
+test("protocol of a pair: learned from verified requests and answers on both sides; GET peers shows it and who needs an update", async () => {
+  const r = await startPeopleRig(["n", "s"]);
+  const apiN = await localApi(r, r.n.n);
+  try {
+    const { n, s } = r.n;
+    await pairNodes(r, n, s);
+    // Pairing alone tells both sides (the pair requests carry the header, the accept's answer too).
+    assert.deepEqual([peerAt(n, s).peerProtocol, peerAt(s, n).peerProtocol], [MP_PROTOCOL, MP_PROTOCOL]);
+    const view = (await apiN.call("GET", "peers")).json.peers[0];
+    assert.deepEqual([view.protocol, view.needsUpdate], [MP_PROTOCOL, null]);
+    const st = (await apiN.call("GET", "status")).json;
+    assert.deepEqual([st.protocol, st.protocolMin], [MP_PROTOCOL, MP_PROTOCOL_MIN]);
+    // Sam's Mac answers as protocol 1 from now on (an older build): the next verified answer says so.
+    r.rig.serve("n", "s").mutateResponse = (status, headers, body) => {
+      const h = { ...headers };
+      delete h["modularos-protocol"]; delete h["modularos-protocol-min"];
+      return { status, headers: h, body };
+    };
+    const q = await n.core.createOutbound({ peerId: peerAt(n, s).peerId, kind: "ask-person", quote: "Lunch?", attachment: null, returnTo: null });
+    await delivered(n, q.id);
+    assert.equal(peerAt(n, s).peerProtocol, 1);
+    assert.equal((await apiN.call("GET", "peers")).json.peers[0].needsUpdate, null, "protocol 1 is still spoken here");
+  } finally { await apiN.close(); await r.close(); }
+});
+
+test("update needed: a Mac older than 1.1.0-beta.2 (no protocol said) gets only the request to update; the rest waits as update-needed and goes once it answers", async () => {
+  const r = await startPeopleRig(["n", "s"]);
+  const apiN = await localApi(r, r.n.n), apiS = await localApi(r, r.n.s);
+  try {
+    const { n, s } = r.n;
+    await pairNodes(r, n, s);
+    const ps = n.core.trust.byId(peerAt(n, s).peerId)!;
+    // What a pair made with 1.1.0-beta.1 looks like here: its version from pairing, no protocol ever said.
+    ps.peerVersion = "1.1.0-beta.1";
+    delete ps.peerProtocol;
+    delete ps.peerProtocolMin;
+    assert.equal((await apiN.call("GET", "peers")).json.peers[0].needsUpdate, "they");
+    // Asking it for its protocol finds nobody for now.
+    const realList = n.core.client.list.bind(n.core.client);
+    let asked = 0;
+    n.core.client.list = async () => { asked++; return { kind: "network", why: "unreachable" }; };
+    const q1 = await n.core.createOutbound({ peerId: ps.peerId, kind: "ask-person", quote: "Lunch?", attachment: null, returnTo: null });
+    await n.core.tick();
+    const h1 = n.core.store.getOutbound(q1.id)!;
+    // Held for the update guessed from the version; the last try says what it found (asleep), since it may have updated.
+    assert.deepEqual([h1.state, h1.heldReason, h1.lastTry?.why], ["held", "update-needed", "offline"]);
+    assert.equal(asked, 1);
+    assert.equal(s.core.store.listInbound().length, 0, "nothing left for it");
+    // The request to update goes. Its marker is left out: nothing said this Mac reads protocol 2.
+    const pv = await apiN.call("POST", "outbox/preview", { to: ps.peerId, kind: "ask-person", quote: "Please update modularOS.", note: "update" });
+    assert.equal(pv.status, 200, JSON.stringify(pv.json));
+    const sent = await apiN.call("POST", "outbox/send", { previewToken: pv.json.preview.previewToken });
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+    const upd = n.core.store.listOutbound().find((t) => t.quote === "Please update modularOS.")!;
+    assert.equal(upd.note, "update");
+    await delivered(n, upd.id);
+    assert.equal(n.core.store.getOutbound(upd.id)!.state, "delivered");
+    const first = s.core.store.listInbound().find((t) => t.quote === "Please update modularOS.")!;
+    assert.equal(first.note, undefined, "no marker before the pair said protocol 2");
+    // Its answer said protocol 2 (Sam updated meanwhile): the next request to update carries the marker.
+    assert.equal(ps.peerProtocol, MP_PROTOCOL);
+    const again = await n.core.createOutbound({ peerId: ps.peerId, kind: "ask-person", quote: "Update, please.", attachment: null, returnTo: null, note: "update" });
+    await delivered(n, again.id);
+    const marked = s.core.store.listInbound().find((t) => t.quote === "Update, please.")!;
+    assert.equal(marked.note, "update");
+    assert.equal((await apiS.call("GET", `inbox/${marked.id}`)).json.card.note, "update");
+    assert.equal((await apiS.call("GET", "inbox")).json.inbox.find((x: { id: string }) => x.id === marked.id).note, "update");
+    const thread = (await apiS.call("GET", `thread/${peerAt(s, n).peerId}`)).json.items as { quote: string; note?: string }[];
+    assert.equal(thread.find((x) => x.quote === "Update, please.")!.note, "update");
+    assert.equal(thread.find((x) => x.quote === "Please update modularOS.")!.note, undefined);
+    // The held question goes at its next try; nothing changed about trust on either side.
+    r.clock.advance(HELD_RETRY_MS);
+    await n.core.tick();
+    assert.equal(n.core.store.getOutbound(q1.id)!.state, "delivered");
+    assert.deepEqual([peerAt(n, s).state, peerAt(s, n).state], ["active", "active"]);
+    // A Mac updated since pairing (2.6.1, protocol 1) that never said so: one content-free read tells, the request goes.
+    n.core.client.list = realList;
+    ps.peerVersion = "1.1.0-beta.1";
+    delete ps.peerProtocol;
+    r.rig.serve("n", "s").mutateResponse = (status, headers, body) => {
+      const h = { ...headers };
+      delete h["modularos-protocol"]; delete h["modularos-protocol-min"];
+      return { status, headers: h, body };
+    };
+    const q2 = await n.core.createOutbound({ peerId: ps.peerId, kind: "ask-person", quote: "Dinner?", attachment: null, returnTo: null });
+    await delivered(n, q2.id);
+    assert.equal(n.core.store.getOutbound(q2.id)!.state, "delivered");
+    assert.equal(ps.peerProtocol, 1);
+    // A request to update to a protocol-1 Mac never carries the marker (its strict reader would refuse the request).
+    const q3 = await n.core.createOutbound({ peerId: ps.peerId, kind: "ask-person", quote: "Update?", attachment: null, returnTo: null, note: "update" });
+    await delivered(n, q3.id);
+    assert.equal(s.core.store.listInbound().find((t) => t.quote === "Update?")!.note, undefined);
+  } finally { await apiN.close(); await apiS.close(); await r.close(); }
+});
+
+test("update needed the other way: a Mac whose lowest protocol is above this one holds everything, the request to update too", async () => {
+  const r = await startPeopleRig(["n", "s"]);
+  try {
+    const { n, s } = r.n;
+    await pairNodes(r, n, s);
+    const ps = n.core.trust.byId(peerAt(n, s).peerId)!;
+    n.core.trust.noteProtocol(ps.peerId, MP_PROTOCOL + 1, MP_PROTOCOL + 1);
+    assert.equal((n.core.peerView(ps) as { needsUpdate: string | null }).needsUpdate, "you");
+    const q = await n.core.createOutbound({ peerId: ps.peerId, kind: "ask-person", quote: "Hi", attachment: null, returnTo: null, note: "update" });
+    await n.core.tick();
+    assert.deepEqual([n.core.store.getOutbound(q.id)!.state, n.core.store.getOutbound(q.id)!.heldReason], ["held", "update-needed"]);
+    assert.equal(s.core.store.listInbound().length, 0);
+  } finally { await r.close(); }
+});
+
+test("note: the local preview takes only `update` and only on a question to the person", async () => {
+  const r = await startPeopleRig(["n", "s"], { agentRequests: true });
+  const apiN = await localApi(r, r.n.n);
+  try {
+    const { n, s } = r.n;
+    await pairNodes(r, n, s);
+    const to = peerAt(n, s).peerId;
+    for (const body of [{ to, kind: "ask-person", quote: "x", note: "later" }, { to, kind: "ask-agent", quote: "x", note: "update" }, { to, kind: "ask-person", quote: "x", note: 1 }]) {
+      const res = await apiN.call("POST", "outbox/preview", body);
+      assert.equal(res.status, 400, JSON.stringify(body));
+    }
+  } finally { await apiN.close(); await r.close(); }
+});
+
+test("invite link: the joining Mac restarts before the other one allows; the key the link named is still expected, the pair becomes active", async () => {
+  const r = await startPeopleRig(["a", "b"]);
+  const { a, b } = r.n;
+  const apiA = await localApi(r, a), apiB = await localApi(r, b);
+  let back: MultiplayerCore | null = null;
+  try {
+    const link: string = (await apiA.call("POST", "peers/link", {})).json.link;
+    assert.equal((await apiB.call("POST", "peers/join", { link })).json.delivered, true);
+    const out = peerAt(b, a);
+    assert.equal(out.expectKeyId, a.core.signer.keyId(), "on disk with the record");
+    assert.ok(out.expectSeal);
+    b.flow.stop();
+    await b.core.close();
+    back = await restartCore(r, b);
+    (b as { core: MultiplayerCore }).core = back;
+    assert.equal(back.trust.expectedKey(out.peerId), a.core.signer.keyId(), "read back under the installation key's seal");
+    const atA = peerAt(a, b);
+    const acc = await apiA.call("POST", "peers/accept", { peerId: atA.peerId, keyId: atA.keyId });
+    assert.equal(acc.json.delivered, true, JSON.stringify(acc.json));
+    const done = back.trust.byId(out.peerId)!;
+    assert.equal(done.state, "active", "not unconfirmed after the restart");
+    assert.equal(done.expectKeyId, undefined);
+    assert.equal(back.trust.expectedKey(out.peerId), null);
+  } finally { await apiA.close(); await apiB.close(); await back?.close(); await r.close(); }
+});
+
+test("invite link: an expected key edited in peers.json before a restart is dropped; the pair waits for the code comparison", async () => {
+  const r = await startPeopleRig(["a", "b", "c"]);
+  const { a, b, c } = r.n;
+  const apiA = await localApi(r, a), apiB = await localApi(r, b);
+  let back: MultiplayerCore | null = null;
+  try {
+    const link: string = (await apiA.call("POST", "peers/link", {})).json.link;
+    assert.equal((await apiB.call("POST", "peers/join", { link })).json.delivered, true);
+    const out = peerAt(b, a);
+    b.flow.stop();
+    await b.core.close();
+    const file = join(b.dir, "peers.json");
+    const data = JSON.parse(readFileSync(file, "utf8")) as { peers: Record<string, unknown>[] };
+    for (const p of data.peers) if (p.peerId === out.peerId) p.expectKeyId = c.core.signer.keyId();
+    await writeJsonAtomic(file, data);
+    back = await restartCore(r, b);
+    (b as { core: MultiplayerCore }).core = back;
+    assert.equal(back.trust.expectedKey(out.peerId), null);
+    const atA = peerAt(a, b);
+    assert.equal((await apiA.call("POST", "peers/accept", { peerId: atA.peerId, keyId: atA.keyId })).json.delivered, true);
+    assert.equal(back.trust.byId(out.peerId)!.state, "unconfirmed");
+    assert.equal((back.peerView(back.trust.byId(out.peerId)!) as { state: string }).state, "unconfirmed");
+  } finally { await apiA.close(); await apiB.close(); await back?.close(); await r.close(); }
+});
+
+// ── Etap 1: pair lifecycle at the entrance ──
+
+test("pair/bye: an unknown key gets the refusal of any unknown key; the pinned key in any state marks the pair gone and closes its open requests; a bad body is a signed 400; a replay is 401", async () => {
+  const rig = await startRig(["a", "b"]);
+  try {
+    const bye = JSON.stringify({ v: 1 });
+    const unknown = await signedFromA(rig, "POST", PAIR_BYE_PATH, bye);
+    assert.deepEqual([unknown.status, unknown.body, unknown.headers["signature"]], [403, "", undefined], "an unknown key: the empty 403 of protocol 1");
+    const unknown2 = await signedFromA(rig, "POST", PAIR_BYE_PATH, bye, { headers: { "modularos-protocol": "2" } });
+    assert.deepEqual([unknown2.status, JSON.parse(unknown2.body)], [403, { error: "not-paired" }]);
+    await pairNodes(rig, rig.nodes.a, rig.nodes.b);
+    const b = rig.nodes.b;
+    const atB = () => b.core.trust.byLogin(rig.nodes.a.login)!;
+    // An open request of A waits at B.
+    assert.equal((await signedFromA(rig, "POST", "/a2a/v1/message:send", msg())).status, 200);
+    assert.equal(b.core.store.listInbound()[0].state, "received");
+    for (const body of ["{}", JSON.stringify({ v: 2 }), JSON.stringify({ v: 1, x: 1 }), "nope"]) {
+      const bad = await signedFromA(rig, "POST", PAIR_BYE_PATH, body);
+      assert.deepEqual([bad.status, JSON.parse(bad.body)], [400, { error: "bad-request" }], body);
+    }
+    assert.equal(atB().gone, undefined);
+    // While a new key waits for B's person (any state counts), the pinned key says goodbye.
+    b.core.trust.markKeyChanged(atB().peerId, KeySigner.generate().publicJwk());
+    const nonce = "y".repeat(22);
+    const ok = await signedFromA(rig, "POST", PAIR_BYE_PATH, bye, { nonce });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(JSON.parse(ok.body), { state: "gone" });
+    assert.equal(verifyResponse({ signatureInput: ok.headers["signature-input"], signature: ok.headers["signature"], contentDigest: ok.headers["content-digest"] },
+      200, Buffer.from(ok.body), b.core.signer.publicJwk(), nonce, rig.clock.now()), true, "signed by B and bound to the nonce");
+    assert.equal(atB().gone?.by, "peer");
+    assert.equal(atB().state, "key-changed", "a lowering only: nothing else changes");
+    assert.deepEqual([b.core.store.listInbound()[0].state, b.core.store.listInbound()[0].reason], ["declined", "pair-removed"]);
+    const again = await signedFromA(rig, "POST", PAIR_BYE_PATH, bye, { nonce });
+    assert.equal(again.status, 401, "the nonce was remembered");
+    assert.ok((await journalOf(b as never)).some((l) => l.ev === "peer.bye-received"));
+  } finally { await rig.close(); }
+});
+
+test("pair with the repair header: refused `removed` (signed) only for a key a person here removed; without the header the same request is an ordinary invite card", async () => {
+  const rig = await startRig(["a", "b"]);
+  try {
+    const { a, b } = rig.nodes;
+    await pairNodes(rig, a, b);
+    const atB = b.core.trust.byLogin(a.login)!;
+    await b.core.removePair(mintHumanApproval(HUMAN, "remove", atB.peerId, rig.clock.now())!, atB.peerId);
+    await b.core.byes;
+    const body = { v: 1, displayName: "A", address: a.address, key: a.core.signer.publicJwk(), invite: "R".repeat(22), version: "0.0.0-test" };
+    const r = await a.core.client.pair(b.address, body, { key: b.core.signer.publicJwk(), repair: true });
+    assert.deepEqual([r.kind, r.status, r.kind === "error" ? r.json : null], ["error", 403, { error: "removed" }], "signed by B");
+    assert.equal(b.core.trust.byLogin(a.login), null, "no card for an automatic repair");
+    const manual = await a.core.client.pair(b.address, { ...body, invite: "S".repeat(22) }, { key: b.core.signer.publicJwk() });
+    assert.deepEqual([manual.kind, manual.status], ["ok", 202]);
+    assert.equal(b.core.trust.byLogin(a.login)!.state, "invited-in", "a person's request shows the card");
+    // A key nobody removed here with the header: an ordinary invite too.
+    const c = KeySigner.generate();
+    const other = new PeerClient({ signer: c, now: rig.clock.now, connect: () => ({ protocol: "http:", host: "127.0.0.1", port: rig.serve("a", "b").port }) });
+    rig.serve("a", "b").login = "c@example.test";
+    const fresh = await other.pair(b.address, { ...body, address: "https://c.example.ts.net:8443", key: c.publicJwk(), invite: "T".repeat(22) }, { repair: true });
+    assert.deepEqual([fresh.kind, fresh.status], ["ok", 202]);
+  } finally { await rig.close(); }
 });

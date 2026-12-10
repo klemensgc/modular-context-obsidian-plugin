@@ -103,10 +103,23 @@ public enum AgentOpKey: String, CaseIterable, Sendable {
   case multiplayerPeopleCompareCode = "multiplayer.people.compare-code"
   case multiplayerPeopleWaitingForThem = "multiplayer.people.waiting-for-them"
   case multiplayerPeoplePaused = "multiplayer.people.paused"
+  case multiplayerAgentProjects = "multiplayer.agent-projects"
+  case multiplayerPeopleAlwaysAllow = "multiplayer.people.always-allow"
+  case multiplayerAgentAnswersDay = "multiplayer.agent-answers.day"
+  case multiplayerAlwaysAllowRevokeAll = "multiplayer.always-allow.revoke-all"
+  case multiplayerHoldAnswersAllOn = "multiplayer.hold-answers.all-on"
   case multiplayerJoin = "multiplayer.join"
   case multiplayerPair = "multiplayer.pair"
   case multiplayerConfirm = "multiplayer.confirm"
   case multiplayerReset = "multiplayer.reset"
+  case multiplayerNearby = "multiplayer.nearby"
+  case multiplayerNewKey = "multiplayer.new-key"
+  case multiplayerTrustNewKey = "multiplayer.trust-new-key"
+  case multiplayerTailscaleIdentity = "multiplayer.tailscale-identity"
+  case multiplayerSetup = "multiplayer.setup"
+  case askInstall = "ask.install"
+  case askUninstall = "ask.uninstall"
+  case askCommand = "ask.command"
   case generalOpenAtLogin = "general.open-at-login"
   case generalLanguage = "general.language"
   case ownerName = "owner.name"
@@ -602,12 +615,12 @@ public enum AgentOperations {
       card: "Multiplayer turns on. This Mac listens for people you trust over Tailscale.", button: "Turn on Multiplayer", value: .plain, show: nil),
     .multiplayerInvite: AgentOpSpec(
       key: .multiplayerInvite, kind: .`do`, type: nil, values: [],
-      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Create invite link",
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Copy invite link",
       opClass: .exposes, exposesWhen: [], agentValues: [],
       card: "Make an invite link? Turns on Multiplayer and lets one person reach this Mac. The link goes to your clipboard.", button: "Allow", value: .plain, show: nil),
     .multiplayerInviteLink: AgentOpSpec(
       key: .multiplayerInviteLink, kind: .status, type: .`enum`, values: ["set", "not set"],
-      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Copy link",
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Copy invite link",
       opClass: .secret, exposesWhen: [], agentValues: [],
       card: nil, button: nil, value: .secret, show: nil),
     .multiplayerOwnControl: AgentOpSpec(
@@ -622,7 +635,7 @@ public enum AgentOperations {
       card: "People you paired with will be able to send questions and requests to this Mac.", button: "Turn on", value: .plain, show: nil),
     .multiplayerReach: AgentOpSpec(
       key: .multiplayerReach, kind: .set, type: .`enum`, values: ["on", "off"],
-      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Let people reach this Mac",
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Reachable",
       opClass: .exposes, exposesWhen: ["on"], agentValues: [],
       card: "People you paired with will be able to reach this Mac over Tailscale.", button: "Turn on", value: .plain, show: nil),
     .multiplayerTailscale: AgentOpSpec(
@@ -685,6 +698,31 @@ public enum AgentOperations {
       min: 0, max: nil, pattern: nil, page: "multiplayer", label: "People",
       opClass: .local, exposesWhen: [], agentValues: [],
       card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerAgentProjects: AgentOpSpec(
+      key: .multiplayerAgentProjects, kind: .status, type: .int, values: [],
+      min: 0, max: nil, pattern: nil, page: "multiplayer", label: "What my agent may read for others",
+      opClass: .personOnly, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: "multiplayer"),
+    .multiplayerPeopleAlwaysAllow: AgentOpSpec(
+      key: .multiplayerPeopleAlwaysAllow, kind: .status, type: .int, values: [],
+      min: 0, max: nil, pattern: nil, page: "multiplayer", label: "Always allow",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerAgentAnswersDay: AgentOpSpec(
+      key: .multiplayerAgentAnswersDay, kind: .status, type: .int, values: [],
+      min: 0, max: nil, pattern: nil, page: "multiplayer", label: "Answered today",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerAlwaysAllowRevokeAll: AgentOpSpec(
+      key: .multiplayerAlwaysAllowRevokeAll, kind: .`do`, type: nil, values: [],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Turn off Always allow for everyone",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerHoldAnswersAllOn: AgentOpSpec(
+      key: .multiplayerHoldAnswersAllOn, kind: .`do`, type: nil, values: [],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Hold answers for review for everyone",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
     .multiplayerJoin: AgentOpSpec(
       key: .multiplayerJoin, kind: .`do`, type: nil, values: [],
       min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Have a link? Paste it here",
@@ -705,6 +743,46 @@ public enum AgentOperations {
       min: nil, max: nil, pattern: nil, page: "multiplayer", label: "reset key",
       opClass: .personOnly, exposesWhen: [], agentValues: [],
       card: nil, button: nil, value: .plain, show: "multiplayer"),
+    .multiplayerNearby: AgentOpSpec(
+      key: .multiplayerNearby, kind: .status, type: .int, values: [],
+      min: 0, max: nil, pattern: nil, page: "multiplayer", label: "+ Invite",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerNewKey: AgentOpSpec(
+      key: .multiplayerNewKey, kind: .status, type: .`enum`, values: ["waiting", "none"],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "key changed",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .multiplayerTrustNewKey: AgentOpSpec(
+      key: .multiplayerTrustNewKey, kind: .status, type: .`enum`, values: ["waiting", "none"],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Trust new key",
+      opClass: .personOnly, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: "multiplayer"),
+    .multiplayerTailscaleIdentity: AgentOpSpec(
+      key: .multiplayerTailscaleIdentity, kind: .set, type: .`enum`, values: ["on", "off"],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Confirm with Tailscale",
+      opClass: .exposes, exposesWhen: ["on"], agentValues: [],
+      card: "Tailscale will confirm who is on the other Mac. Trust new key and pairing then need one click, without comparing codes.", button: "Turn on", value: .plain, show: nil),
+    .multiplayerSetup: AgentOpSpec(
+      key: .multiplayerSetup, kind: .status, type: .`enum`, values: ["get tailscale", "sign in", "turn on", "starting", "invite", "done"],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Multiplayer",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .askInstall: AgentOpSpec(
+      key: .askInstall, kind: .`do`, type: nil, values: [],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Install /ask",
+      opClass: .exposes, exposesWhen: [], agentValues: [],
+      card: "Install /ask? Claude can then ask people you paired with. A question you type with /ask goes out without a click; one Claude starts itself waits for Send.", button: "Install /ask", value: .plain, show: nil),
+    .askUninstall: AgentOpSpec(
+      key: .askUninstall, kind: .`do`, type: nil, values: [],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "Remove /ask",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
+    .askCommand: AgentOpSpec(
+      key: .askCommand, kind: .status, type: .`enum`, values: ["installed", "partial", "not installed"],
+      min: nil, max: nil, pattern: nil, page: "multiplayer", label: "/ask in Claude",
+      opClass: .local, exposesWhen: [], agentValues: [],
+      card: nil, button: nil, value: .plain, show: nil),
     .generalOpenAtLogin: AgentOpSpec(
       key: .generalOpenAtLogin, kind: .set, type: .`enum`, values: ["on", "off"],
       min: nil, max: nil, pattern: nil, page: "general", label: "open at login",

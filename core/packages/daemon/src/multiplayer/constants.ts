@@ -10,13 +10,37 @@ export const REQUIRED_EXTENSIONS: readonly string[] = Object.freeze([EXT_MP, EXT
 export const EXT_OWN = "urn:modularos:a2a:ext:own-control:v1";
 
 export const A2A_VERSION = "1.0";
+/** Protocol number of this build (etap 1: 2). Everything up to 2.6.1 is protocol 1 and sends no header. It travels in
+ *  an UNSIGNED header on every request and answer (never in `REQUEST_COMPONENTS`, so the signature base stays as it
+ *  was): a hint for wording and for the form of a refusal, never for trust. */
+export const MP_PROTOCOL = 2;
+/** The lowest protocol of the other Mac this build still talks to. */
+export const MP_PROTOCOL_MIN = 1;
+/** Highest protocol number read from a header (anything else, or no header, reads as 1). */
+export const MP_PROTOCOL_MAX = 999;
+export const PROTOCOL_HEADER = "modularos-protocol";
+export const PROTOCOL_MIN_HEADER = "modularos-protocol-min";
+/** Last release before the wire format of 1.1.0-beta.2 (pairing by link): a Mac whose protocol is not known yet and
+ *  whose version is older than this (or unreadable) needs an update. */
+export const WIRE_FORMAT_SINCE = "1.1.0-beta.2";
 export const A2A_BASE_PATH = "/a2a/v1";
 export const CARD_PATH = "/.well-known/agent-card.json";
 export const PAIR_PATH = "/multiplayer/v1/pair";
 export const PAIR_ACCEPT_PATH = "/multiplayer/v1/pair/accept";
+/** Etap 1: the signed notice "this Mac removed the pair" (body `{ v: 1 }`). An older build answers 404 `{}` from its
+ *  allow-list, which the sender takes as done. */
+export const PAIR_BYE_PATH = "/multiplayer/v1/pair/bye";
+/** Unsigned header of a `pair` request sent by the service itself to repair a pair whose pinned key is unchanged
+ *  (value `repair`). A Mac that removed that pair on purpose refuses it (`removed`); without it (a person's Reconnect,
+ *  an invite) the request is an ordinary invite. An older build ignores it. */
+export const PAIR_INTENT_HEADER = "modularos-pair-intent";
+export const PAIR_INTENT_REPAIR = "repair";
 /** Stage 1c (role `own`): agents of the target Mac without content, and dropping the role from the controlling Mac. */
 export const OWN_AGENTS_PATH = "/multiplayer/v1/own/agents";
 export const OWN_REVOKE_PATH = "/multiplayer/v1/own/revoke";
+/** Etap 5: the key of this Mac at its own address, signed with that key and bound to the nonce of the request (`GET`,
+ *  no body): the proof that whoever answers at a Tailscale name holds this key. An older build answers 404 `{}`. */
+export const KEY_PATH = "/multiplayer/v1/key";
 
 // ── Content limits (A14: every field from the network is bounded) ──
 export const QUOTE_MAX = 4000;
@@ -40,7 +64,9 @@ export const ATTACHMENT_MEDIA_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 // ── Timing ──
-export const DECIDE_MS = 10 * 60 * 1000;
+/** How long a request waits for the person at the recipient (etap 1: 24 h; an older recipient still says 10 minutes in
+ *  its own `decideBy`, which the sender shows instead of this constant). */
+export const DECIDE_MS = 24 * 60 * 60 * 1000;
 export const OUTBOX_TTL_MS = 24 * 60 * 60 * 1000;
 export const LOST_CONTACT_MS = 24 * 60 * 60 * 1000;
 export const SIG_MAX_LIFETIME_S = 300;
@@ -72,11 +98,19 @@ export const OWN_PEER_TIMEOUT_MS = 3_000;
  *  limits), so a silent other Mac never reads as "modularOS didn't answer". Every other local route answers from this
  *  Mac alone (sending a question or an answer queues it; the sender queue talks to the other Mac in the background). */
 export const PEER_WAIT_ROUTES: Readonly<Record<string, number>> = Object.freeze({
-  "POST peers/invite": CLIENT_TIMEOUT_MS,
+  // Etap 5: an invite with the Tailscale identity first proves the key at the address (KEY_PROOF_MS = 3 s).
+  "POST peers/invite": CLIENT_TIMEOUT_MS + 3_000,
   "POST peers/join": CLIENT_TIMEOUT_MS,
   "POST peers/accept": CLIENT_TIMEOUT_MS,
   "GET own/{id}/agents": OWN_PEER_TIMEOUT_MS,
   "POST own/{id}/revoke": OWN_PEER_TIMEOUT_MS,
+  "POST peers/reconnect": OWN_PEER_TIMEOUT_MS,
+  // Etap 5. Every Mac on the list at once: the key route, then (404) the agent card, each within NEARBY_PROBE_MS
+  // (2.5 s); a trust change by the Tailscale identity proves the key first (KEY_PROOF_MS, 3 s).
+  "POST peers/nearby": 2 * 2_500,
+  "POST peers/identity": 3_000,
+  "POST peers/confirm": 3_000,
+  "POST peers/confirm-key": 3_000,
 });
 /** What a local route spends besides its wait on the other Mac (writes to disk, signing). */
 export const PEER_WAIT_MARGIN_MS = 2_000;
@@ -92,6 +126,28 @@ export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 /** Requests of one pair waiting for the person here at most (the next one gets 429 too-many-open). */
 export const OPEN_PER_PAIR_MAX = 5;
 export const INVITES_PER_HOUR_PER_LOGIN = 5;
+
+// ── Etap 5: proof of a key at an address (the list of Macs on the same network, the Tailscale identity) ──
+/** Key route answers per login per minute (beside the entrance's own valves). */
+export const KEYS_PER_MIN_PER_LOGIN = 30;
+/** One proof of a key for the list of Macs, and one look at the agent card of an older build. */
+export const NEARBY_PROBE_MS = 2_500;
+/** Addresses checked by one `peers/nearby` at most. */
+export const NEARBY_MAX = 16;
+/** A fresh proof of a key before a trust change by the Tailscale identity. */
+export const KEY_PROOF_MS = 3_000;
+
+// ── Pair lifecycle (etap 1): removal records, the disconnect notice, the automatic repair ──
+/** Removal records kept at most (the oldest go first) and how long one is kept. */
+export const REMOVED_MAX = 200;
+export const REMOVED_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+/** The disconnect notice waits on the other Mac at most this long (Remove answers at once; the notice goes in the
+ *  background) and is tried again from the tick for this long after a network failure. */
+export const BYE_TIMEOUT_MS = OWN_PEER_TIMEOUT_MS;
+export const BYE_OWED_MS = 24 * 60 * 60 * 1000;
+/** The automatic repair of one pair: at most once per hour and six times per day. */
+export const REPAIR_EVERY_MS = 60 * 60 * 1000;
+export const REPAIR_PER_DAY = 6;
 
 // ── Invite links (one-time secret; only its sha256 is kept on disk) ──
 /** An invite link works once and expires after this long. */
@@ -155,10 +211,11 @@ export const EXEC_CONFIRM_GRACE_MS = 20_000;
 export const BOARD_GRACE_MS = 30_000;
 /** How long an answer waits for the sender's session to become idle before it stays a card only. */
 export const ANSWER_DELIVERY_WAIT_MS = 30 * 60 * 1000;
-/** One-time consent grant lifetime (InputService callers `peer` and `peer-answer`). */
+/** One-time consent grant lifetime (InputService callers `peer` and `peer-answer`). Minted right before each send and
+ *  spent on it, so it stays short: the 24-hour decision window lives in DECIDE_MS, not here. */
 export const GRANT_TTL_MS = 10 * 60 * 1000;
 /** Preview token lifetime ("what will leave"). */
-export const PREVIEW_TTL_MS = 10 * 60 * 1000;
+export const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
 /** Prompt limits of the targets: the host terminals take a multi-line prompt, Terminal.app one short line. */
 export const PROMPT_MAX_HOST = 4000;
 export const PROMPT_MAX_TERMINAL_APP = 200;
@@ -257,3 +314,32 @@ export const DRAFT_SOURCE_MS = 3_000;
 export const DRAFT_STDOUT_MAX = 256 * 1024;
 /** Drafts running at once on this Mac. */
 export const DRAFT_RUNNING_MAX = 2;
+// ── Etap 2: the agent that answers other people (Superagent) ──
+/** Wall-clock limit of one run of the agent (`claude -p` has no turn limit flag in 2.1.341); past it the process group
+ *  ends and the request fails `timeout`. */
+export const AGENT_RUN_MAX_MS = 5 * 60 * 1000;
+/** Runs at once per pair and per Mac: a valve for memory and processes, not a usage limit (more wait in a queue). */
+export const AGENT_RUNNING_PER_PAIR = 1;
+export const AGENT_RUNNING_MAX = 2;
+/** Output of one run read at most; more = the request fails `too-much-output`. */
+export const AGENT_STDOUT_MAX = 256 * 1024;
+/** Characters of past sessions handed to one run (the data file), and the limits inside it. */
+export const AGENT_CONTEXT_MAX = 120_000;
+export const AGENT_CONTEXT_SESSION_MAX = 8_000;
+export const AGENT_CONTEXT_MESSAGE_MAX = 2_000;
+export const AGENT_CONTEXT_SESSIONS_PER_PROJECT = 20;
+export const AGENT_CONTEXT_DAYS = 30;
+/** Bytes read from the end of one session file at most. */
+export const AGENT_CONTEXT_TAIL_BYTES = 512 * 1024;
+/** Environment marker of the agent's process (the peer guard reads it as an agent). */
+export const AGENT_TASK_ENV = "MC_MP_AGENT_TASK";
+/** The agent asks its own person at most this many times per request. */
+export const AGENT_OWNER_ASK_MAX = 1;
+/** Runs of one request at most (a restart puts a run back in the queue once). */
+export const AGENT_TRIES_MAX = 2;
+/** How long "Start an agent" waits for the new session to show on the board. */
+export const AGENT_START_WAIT_MS = 60_000;
+/** One line of the agent's proposal and of its question to its person, after masking. */
+export const AGENT_PROPOSAL_MAX = 300;
+/** Projects on the list "What my agent may read for others" at most. */
+export const AGENT_PROJECTS_MAX = 50;

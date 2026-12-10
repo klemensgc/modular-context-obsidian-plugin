@@ -665,6 +665,7 @@ final class GitUpdater: NSObject, NSWindowDelegate, UNUserNotificationCenterDele
   /// Kandydat do powrotu (`--kopia`, tylko odczyt); nil = brak kopii (przycisk niedostępny).
   func restoreCandidate(_ done: @escaping (RestoreCandidate?) -> Void) {
     guard enabled else { done(nil); return }
+    let done = WindowRegistry.shared.carrying(done)            // okno po odczycie z zamiarem z chwili kliknięcia
     run(["--kopia", "--aplikacja", Bundle.main.bundlePath], timeoutMs: 20_000) { text, _ in done(RestoreCandidate.parse(text)) }
   }
 
@@ -702,6 +703,7 @@ final class GitUpdater: NSObject, NSWindowDelegate, UNUserNotificationCenterDele
 
   /// Ile agentów pracuje i czeka: menu paska (`MenuAgents`) + migawka usługi (`Relaunch.busyProbe`).
   private func impact(_ done: @escaping (RestartImpact) -> Void) {
+    let done = WindowRegistry.shared.carrying(done)            // okno po odpowiedzi usługi z zamiarem z tej chwili
     if let i = GitUpdater.sources.impact { i(done); return }
     let a = StatusMenu.shared.agents
     let working = a?.workingMine ?? 0, waiting = (a?.waitingMine ?? 0) + (a?.waitingOthers ?? 0)
@@ -811,15 +813,21 @@ final class GitUpdater: NSObject, NSWindowDelegate, UNUserNotificationCenterDele
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                               withCompletionHandler completionHandler: @escaping () -> Void) {
     defer { completionHandler() }
-    // Klik w powiadomienie to gest człowieka: okno, które z niego wynika, wychodzi nad okna innych aplikacji.
-    DispatchQueue.main.async { WindowRegistry.shared.noteInput() }
+    // Klik w powiadomienie to gest człowieka: okno, które z niego wynika, wychodzi nad okna innych aplikacji (zamiar
+    // niesiony też przez odpowiedź `impact`).
+    let notice = { (body: @escaping () -> Void) in
+      DispatchQueue.main.async {
+        WindowRegistry.shared.noteInput(.notification)        // krótkie ogony asynchroniczne (Multiplayer) też
+        WindowRegistry.shared.raising(.gesture, source: .notification, body)
+      }
+    }
     // Centrum powiadomień ma jednego delegata: klik w powiadomienie Multiplayera idzie do jego obsługi.
     if response.notification.request.content.categoryIdentifier == MultiplayerNotices.category {
-      DispatchQueue.main.async { MultiplayerNotices.shared.open(response) }
+      notice { MultiplayerNotices.shared.open(response) }
       return
     }
     guard response.notification.request.content.categoryIdentifier == GitUpdater.category else { return }
-    DispatchQueue.main.async { [self] in
+    notice { [self] in
       switch response.actionIdentifier {
       case GitUpdater.actionRestart:
         // M2: powiadomienie mogło wisieć godzinami — stan liczony od nowa; nowa praca do przerwania = okno pytania.

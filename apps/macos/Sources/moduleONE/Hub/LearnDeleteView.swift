@@ -119,7 +119,7 @@ final class LearnDeletePanel: NSWindow {
 enum LearnDeleteSheet {
   static func present(over parent: NSWindow?, model: LearnDelete, done: @escaping (LearnDelete.Outcome) -> Void) {
     let sheet = makeWindow(model: model, done: done)
-    if let parent { parent.beginSheet(sheet) } else {
+    if let parent { Modals.sheet(sheet, on: parent, .learnDelete) } else {
       sheet.center()
       WindowRegistry.shared.show(sheet, kind: .learnDelete, place: false)
     }

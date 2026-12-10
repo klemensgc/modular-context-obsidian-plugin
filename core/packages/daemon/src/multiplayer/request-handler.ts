@@ -1,6 +1,6 @@
 /** Multiplayer: the four A2A operations over our own task store (`A2ARequestHandler` from the SDK).
  *
- *  SendMessage returns at once with a SUBMITTED task (the person decides later, up to 10 minutes); the SDK's
+ *  SendMessage returns at once with a SUBMITTED task (the person decides later, up to 24 hours); the SDK's
  *  DefaultRequestHandler and its event bus are not used. Streaming (live view, stage 1b) is served by the entrance and
  *  `live-hub.ts` straight on the HTTP response, so the SDK stream methods below stay unused; push notifications and
  *  the extended card are not declared and throw the matching SDK errors. Tasks are visible only to the pair (key) that created them, never to another Mac of the same login. */
@@ -113,9 +113,13 @@ export class MultiplayerRequestHandler implements A2ARequestHandler {
       kind: input.meta.kind, quote: input.quote, attachment: input.attachment,
       contentHash: contentHashOf(input), depth: input.meta.chain?.depth ?? 0, parentLogin: input.meta.chain?.parentLogin ?? null,
       referenceTaskIds: input.referenceTaskIds, hasReturnTo: input.meta.returnContext.hasReturnTo,
-      state: own ? "allowed" : input.meta.kind === "ask-person" && peer.alwaysOpenQuestions ? "answering" : "received",
+      // Etap 2: "Always allow" (`alwaysOpenQuestions`) no longer opens a question for the person's answer: a request of
+      // such a pair is handed to this Mac's agent that answers by the flow, right after it is on disk (`onInbound`).
+      state: own ? "allowed" : "received",
       reason: null, declineText: null, decideBy: now + DECIDE_MS, deliveredAt: now, seenAt: null, allowedAt: own ? now : null, workingAt: null,
       answeredAt: null, updatedAt: now, agentSid: own ? own.sid : null, promptMarker: null, answer: null, ...(own ? { live: "ready" as const } : {}),
+      // Protocol 2: the sender's marker (`update` = a request to update modularOS); display only.
+      ...(input.meta.note === "update" ? { note: "update" as const } : {}),
     };
     return t;
   }

@@ -233,4 +233,58 @@ private func data(_ o: Any) throws -> Data { try JSONSerialization.data(withJSON
     #expect(rc.masked.text == (r.sample["masked"] as? [String: Any])?["text"] as? String)
     #expect(rc.confirm == r.sample["confirm"] as? String)
   }
+
+  /// Etap 1: nowe pola (para: `protocol`, `needsUpdate`, `gone`, `repair`, `canReconnect`; wiadomość: `wait`, `decideBy`,
+  /// `note`, `side.why`; karta i wiersz skrzynki: `wait`, `note`) dekodują się ze wzorca, a bez nich (starsza usługa,
+  /// 1.1.0-beta.7 albo 2.6.1) modele dekodują się dalej z wartościami nil.
+  @Test func polaEtapu1ZWzorcaIBezNich() throws {
+    func strip(_ v: Any, _ keys: Set<String>) -> Any {
+      if let o = v as? [String: Any] {
+        var r: [String: Any] = [:]
+        for (k, x) in o where !keys.contains(k) { r[k] = strip(x, keys) }
+        return r
+      }
+      if let a = v as? [Any] { return a.map { strip($0, keys) } }
+      return v
+    }
+    let fresh: Set<String> = ["protocol", "needsUpdate", "gone", "repair", "canReconnect", "wait", "decideBy", "note", "why"]
+
+    let pp = try pattern("peers")
+    let peer = try MultiplayerDecode.peers(try data(pp.sample))[0]
+    #expect(peer.protocol == 2 && peer.needsUpdate == "they" && peer.gone == false && peer.repair == "auto" && peer.canReconnect == true)
+    let oldPeer = try MultiplayerDecode.peers(try data(strip(pp.sample, fresh)))[0]
+    #expect(oldPeer.protocol == nil && oldPeer.needsUpdate == nil && oldPeer.gone == nil && oldPeer.repair == nil && oldPeer.canReconnect == nil)
+    #expect(MPWaitCause.ofPeer(oldPeer) == nil && !oldPeer.reconnectable)
+    // „Za stary” zgadnięty z wersji (protokół nieznany), a próba nie dotarła: najpierw uśpiony / zamknięty.
+    let guessed = MultiplayerPeer(peerId: "p", displayName: "Sam", address: "a", state: "active", needsUpdate: "they")
+    #expect(MPWaitCause.of(why: "offline", reason: "update-needed", peer: guessed) == .offline)
+    #expect(MPWaitCause.of(why: "closed", reason: "update-needed", peer: guessed) == .closed)
+    #expect(MPWaitCause.of(why: "update", reason: "update-needed", peer: guessed) == .updateThem)
+    let known = MultiplayerPeer(peerId: "p", displayName: "Sam", address: "a", state: "active", protocol: 1, needsUpdate: "they")
+    #expect(MPWaitCause.of(why: "offline", reason: "update-needed", peer: known) == .updateThem, "protokół znany: aktualizacja wygrywa")
+
+    let po = try pattern("outbox")
+    let row = try MultiplayerDecode.outbox(try data(po.sample))[0]
+    #expect(row.side?.why == "offline" && row.wait?.why == "repair" && row.wait?.reason == "not-paired" && row.decideBy == 1_800_086_400_000)
+    let oldRow = try MultiplayerDecode.outbox(try data(strip(po.sample, fresh)))[0]
+    #expect(oldRow.side?.why == nil && oldRow.wait == nil && oldRow.decideBy == nil)
+
+    let pt = try pattern("thread")
+    let item = try MultiplayerDecode.thread(try data(pt.sample)).items[0]
+    #expect(item.wait?.why == "offline" && item.decideBy == 1_800_086_400_000 && item.note == "update")
+    let oldItem = try MultiplayerDecode.thread(try data(strip(pt.sample, fresh))).items[0]
+    #expect(oldItem.wait == nil && oldItem.decideBy == nil && oldItem.note == nil)
+
+    let pi = try pattern("inbox")
+    let inRow = try MultiplayerDecode.inbox(try data(pi.sample))[0]
+    #expect(inRow.wait == MPExecWait(reason: "busy", since: 1_800_000_000_000) && inRow.note == "update")
+    let oldIn = try MultiplayerDecode.inbox(try data(strip(pi.sample, fresh)))[0]
+    #expect(oldIn.wait == nil && oldIn.note == nil)
+
+    let pc = try pattern("inbox-card")
+    let card = try MultiplayerDecode.card(try data(pc.sample))
+    #expect(card.wait?.reason == "draft" && card.note == "update")
+    let oldCard = try MultiplayerDecode.card(try data(strip(pc.sample, fresh)))
+    #expect(oldCard.wait == nil && oldCard.note == nil)
+  }
 }

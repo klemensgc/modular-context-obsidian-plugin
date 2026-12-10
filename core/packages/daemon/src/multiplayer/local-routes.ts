@@ -17,7 +17,7 @@
  *
  *  Trust towards another person is raised only by the app process (sealed cores, 403 `app-only` otherwise, and the
  *  approval itself is not minted): `peers/invite`, `peers/accept`, `peers/confirm` (the inviting side compared the
- *  code), `peers/confirm-key`, `peers/resume` and `settings {acceptRequests:true}`. Raising is written before it
+ *  code), `peers/confirm-key`, `peers/resume`, `peers/reconnect` and `settings {acceptRequests:true}`. Raising is written before it
  *  counts (503 `not-saved` = nothing changed). Lowering (pause, remove, decline, switches off) stays open to any human.
  *
  *  Invite links: `peers/link` makes a one-time link for one person (app only, approval `invite-link`; its secret is in
@@ -26,12 +26,20 @@
  *  waits for answers `already` with that same pair, never a second one). A link never accepts anything by
  *  itself: the Mac that made it still answers with the person's Allow (`peers/accept`). The link and its secret never
  *  appear in a journal line, an error or a pair's view.
- *  Every trust change and every refusal of a caller leaves one journal line without content (event, pair, caller). */
+ *  Every trust change and every refusal of a caller leaves one journal line without content (event, pair, caller).
+ *
+ *  Etap 5 (app only, nothing recorded): `peers/nearby {addresses}` says which Macs of the same network answer as
+ *  modularOS; `peers/identity {peerId}` proves which key answers at a pair's address now. `peers/invite`,
+ *  `peers/confirm` and `peers/confirm-key` take an optional `identity: "tailscale"` with `tsLogin` (the account the
+ *  app's `tailscale whois` gave): the service proves the key at the address again and compares the login before the
+ *  change (409 `identity-unconfirmed` otherwise, nothing changed). `peers/link {forLogin}` makes a link for one
+ *  account (approval `invite-link` on `link:<login>`): its pair request is accepted there without a second click. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { multiplayerPeerVerdict, type PeerInfo } from "../core/peer-guard";
-import { SchemaError, parseInviteInput, parseInviteLink, parseJoinInput, parsePeerIdInput, parseSettingsInput } from "./schema";
+import { SchemaError, parseIdentity, parseInviteInput, parseInviteLink, parseJoinInput, parseLinkInput, parseNearbyInput, parsePeerIdInput, parseSettingsInput } from "./schema";
+import { NEARBY_MAX } from "./constants";
 import { mintHumanApproval, TrustError, type ApprovalAction } from "./trust-store";
-import { LinkJoinError, type MultiplayerCore } from "./core";
+import { IdentityError, LinkJoinError, type MultiplayerCore } from "./core";
 import { StoreError } from "./store";
 import { PersistError } from "./fsx";
 
@@ -67,6 +75,8 @@ export class LocalRoutes {
   originOf: (sid: string | null | undefined) => { mpTaskId: string; fromDisplayName: string } | null = () => null;
   /** Set by the flow package (stage 1c): the session works on a prompt from another Mac of ours. */
   controlOf: (sid: string | null | undefined) => { byName: string; taskId: string; since: number } | null = () => null;
+  /** Etap 2: the board's rows of the agent that answers other people (set by the flow); null = none. */
+  runs: () => { taskId: string; name: string; state: string; since: number }[] | null = () => null;
   constructor(private readonly core: MultiplayerCore, private readonly now: () => number = Date.now) {
     installCoreRoutes(this, core);
   }
@@ -133,6 +143,7 @@ export class LocalRoutes {
       if (e instanceof TrustError) return reply(e.code === "unknown-peer" ? 404 : e.code === "no-approval" ? 403 : 409, { ok: false, error: e.code });
       if (e instanceof StoreError) return reply(e.code === "not-found" ? 404 : 409, { ok: false, error: e.code });
       if (e instanceof PersistError) return reply(503, { ok: false, error: "not-saved", cause: e.why, retry: true });
+      if (e instanceof IdentityError) return reply(409, { ok: false, error: e.code });
       throw e;
     }
   }
@@ -192,10 +203,10 @@ function installCoreRoutes(r: LocalRoutes, core: MultiplayerCore): void {
     return { status: 200, body: { ok: true, peer: core.peerView(out.peer), delivered: out.delivered, ...(out.hint ? { hint: out.hint } : {}) } };
   });
   r.register("POST", "peers/link", async (c) => {
-    if (c.body && Object.keys(c.body).length) throw new SchemaError("body");
+    const { forLogin } = parseLinkInput(c.body);
     if (!core.selfAddress) throw new LocalRouteError(409, "no-address");
     appOnly(core, c);
-    const out = await core.createLink(need(c.approve("invite-link", "link")), callerOf(c.peer));
+    const out = await core.createLink(need(c.approve("invite-link", forLogin ? `link:${forLogin}` : "link")), callerOf(c.peer), forLogin);
     return { status: 200, body: { ok: true, link: out.link, expiresAt: out.expiresAt } };
   });
   r.register("POST", "peers/links/revoke", async (c) => {
@@ -232,10 +243,11 @@ function installCoreRoutes(r: LocalRoutes, core: MultiplayerCore): void {
   });
   // The inviting side: the other person accepted, the human here compares their code (the key they saw by words).
   r.register("POST", "peers/confirm", async (c) => {
-    const { peerId, keyId } = parsePeerIdInput(c.body, ["keyId"]);
+    const { peerId, keyId } = parsePeerIdInput(c.body, ["keyId", "identity", "tsLogin"]);
     if (typeof keyId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(keyId)) throw new SchemaError("keyId");
+    const identity = parseIdentity(c.body);
     appOnly(core, c);
-    const p = await core.confirmPair(need(c.approve("confirm-pair", peerId)), peerId, keyId, callerOf(c.peer));
+    const p = await core.confirmPair(need(c.approve("confirm-pair", peerId)), peerId, keyId, callerOf(c.peer), identity ?? undefined);
     return { status: 200, body: { ok: true, peer: core.peerView(p) } };
   });
   // Invitations declined by this process: a retry after a failed write finds the pair already gone and only saves again.
@@ -275,10 +287,11 @@ function installCoreRoutes(r: LocalRoutes, core: MultiplayerCore): void {
     });
   }
   r.register("POST", "peers/confirm-key", async (c) => {
-    const { peerId, keyId } = parsePeerIdInput(c.body, ["keyId"]);
+    const { peerId, keyId } = parsePeerIdInput(c.body, ["keyId", "identity", "tsLogin"]);
     if (typeof keyId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(keyId)) throw new SchemaError("keyId");
+    const identity = parseIdentity(c.body);
     appOnly(core, c);
-    const p = await core.confirmKey(need(c.approve("confirm-key", peerId)), peerId, keyId, callerOf(c.peer));
+    const p = await core.confirmKey(need(c.approve("confirm-key", peerId)), peerId, keyId, callerOf(c.peer), identity ?? undefined);
     return { status: 200, body: { ok: true, peer: core.peerView(p) } };
   });
   // Stage 1c: the role `own` (this Mac takes prompts from that Mac). Only a human on THIS Mac (the app process when
@@ -300,6 +313,31 @@ function installCoreRoutes(r: LocalRoutes, core: MultiplayerCore): void {
     const p = await core.grantOwn(need(c.approve("own", peerId)), peerId, keyId);
     void core.journal.append({ ev: "peer.own-granted", side: "peer", peer: { login: p.login, displayName: p.displayName } });
     return { status: 200, body: { ok: true, peer: core.peerView(p) } };
+  });
+  // Etap 1: Reconnect overwrites a pair in place (same pair id, key and conversation) and asks the other Mac to pair
+  // again with an ordinary request (its person sees a card). Raising: only the app process (approval `reconnect`).
+  // The answer waits on the other Mac at most OWN_PEER_TIMEOUT_MS (PEER_WAIT_ROUTES); not reached = tried again.
+  r.register("POST", "peers/reconnect", async (c) => {
+    const { peerId } = parsePeerIdInput(c.body);
+    appOnly(core, c);
+    const out = await core.reconnect(need(c.approve("reconnect", peerId)), peerId, callerOf(c.peer));
+    return { status: 200, body: { ok: true, peer: core.peerView(out.peer), state: out.state } };
+  });
+  // Etap 5: which Macs of the same network answer as modularOS (the app reads the list from `tailscale status`). Only the
+  // app process; nothing is recorded and nothing is sent but the two reads (key route, agent card).
+  r.register("POST", "peers/nearby", async (c) => {
+    const { addresses } = parseNearbyInput(c.body, { sandbox: core.sandbox }, NEARBY_MAX);
+    appOnly(core, c);
+    return { status: 200, body: { ok: true, nearby: await core.nearby(addresses) } };
+  });
+  // Etap 5: which key answers at a pair's address now (the app compares it with the key it is about to trust and with
+  // its own `tailscale whois`). Only the app process; a read.
+  r.register("POST", "peers/identity", async (c) => {
+    const { peerId } = parsePeerIdInput(c.body);
+    appOnly(core, c);
+    const { peer, proof } = await core.proveAt(peerId);
+    return { status: 200, body: { ok: true, peerId, address: peer.address,
+      ...(proof.kind === "proven" ? { proven: true, keyId: proof.keyId } : { proven: false, why: proof.kind === "absent" ? "absent" : "no-proof" }) } };
   });
   // Pairs removed by this process: a retry after a failed write finds the pair already gone and only saves again.
   const removed = new Set<string>();

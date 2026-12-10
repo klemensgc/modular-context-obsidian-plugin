@@ -2,8 +2,9 @@
  *  carries what the sender's status line needs; the answer is one Artifact named `answer`. */
 import { Task, TaskState, type Artifact } from "@a2a-js/sdk";
 import { ANSWER_MAX, CHAIN_DEPTH_MAX, EXT_MP } from "./constants";
+import { BUSY_REASONS } from "./host";
 import { scrubRemote } from "./schema";
-import { ALL_KINDS, inboundA2AState, type A2AStateName, type InboundTask, type InterruptState, type LiveIn } from "./types";
+import { AGENT_STAGES, ALL_KINDS, inboundA2AState, type AgentStage, type A2AStateName, type InboundTask, type InterruptState, type LiveIn } from "./types";
 
 const STATE: Record<A2AStateName, TaskState> = {
   SUBMITTED: TaskState.TASK_STATE_SUBMITTED, WORKING: TaskState.TASK_STATE_WORKING, COMPLETED: TaskState.TASK_STATE_COMPLETED,
@@ -31,10 +32,18 @@ export interface MpTaskMeta {
   /** Cancel of a working task: interrupt asked, confirmed or not (absent from an older recipient). */
   interrupt?: InterruptState | null;
   /** After approval of a request to the agent: the kind of executor only (never a session name or a project). */
-  executor?: "codex-task" | "claude-session" | null;
+  executor?: "codex-task" | "claude-session" | "superagent" | null;
+  /** Etap 2: where the agent that answers is with the request (`queued`, `working`, `needs-person`, `asks-owner`) and
+   *  since when. A new field: an older reader takes the fields it knows one by one and never sees it; it reads the
+   *  request as "allowed" until the answer. */
+  agent?: { stage: AgentStage; since: number };
+  /** Approved, not typed yet: the input guard of the chosen session that holds the prompt back (a `BUSY_REASONS`
+   *  name). Present only while that is so; an older reader ignores it. */
+  wait?: string | null;
 }
 
-const EXECUTOR: readonly string[] = ["codex-task", "claude-session"];
+// "superagent" is dropped by an older reader (its own list has the two other kinds only).
+const EXECUTOR: readonly string[] = ["codex-task", "claude-session", "superagent"];
 
 const INTERRUPT: readonly string[] = ["requested", "confirmed", "unconfirmed"];
 const LIVE_IN: readonly string[] = ["off", "ready", "on", "stopped", "limit", "ended"];
@@ -45,7 +54,10 @@ export function taskMeta(t: InboundTask): MpTaskMeta {
     deliveredAt: t.deliveredAt, seenAt: t.seenAt, allowedAt: t.allowedAt, workingAt: t.workingAt, answeredAt: t.answeredAt,
     decideBy: t.decideBy, reason: t.reason, declineText: t.declineText, depth: t.depth, live: t.live ?? (t.kind === "ask-person" ? "off" : "ready"),
     interrupt: t.interrupt ?? null,
-    executor: t.kind === "ask-agent" && t.allowedAt ? (t.executor?.kind ?? (t.agentSid ? "claude-session" : null)) : null,
+    executor: t.allowedAt && t.executor?.kind === "superagent" ? "superagent"
+      : t.kind === "ask-agent" && t.allowedAt ? (t.executor?.kind ?? (t.agentSid ? "claude-session" : null)) : null,
+    ...(t.state === "allowed" && t.execWait ? { wait: t.execWait.reason } : {}),
+    ...(t.state === "allowed" && t.executor?.kind === "superagent" && t.agentStage ? { agent: { stage: t.agentStage.stage, since: t.agentStage.since } } : {}),
   };
 }
 
@@ -118,6 +130,15 @@ export function remoteMeta(raw: unknown): Partial<MpTaskMeta> {
   if (typeof o.live === "string" && LIVE_IN.includes(o.live)) out.live = o.live as LiveIn;
   if (typeof o.interrupt === "string" && INTERRUPT.includes(o.interrupt)) out.interrupt = o.interrupt as InterruptState;
   if (typeof o.executor === "string" && EXECUTOR.includes(o.executor)) out.executor = o.executor as MpTaskMeta["executor"];
+  const ag = o.agent;
+  if (ag && typeof ag === "object" && !Array.isArray(ag)) {
+    const a = ag as Record<string, unknown>;
+    if (typeof a.stage === "string" && (AGENT_STAGES as readonly string[]).includes(a.stage) && typeof a.since === "number" && Number.isSafeInteger(a.since) && a.since >= 0) {
+      out.agent = { stage: a.stage as AgentStage, since: a.since };
+    }
+  }
+  // A guard name this build knows, or `busy` for any other text (never the other side's own string).
+  if (typeof o.wait === "string") out.wait = BUSY_REASONS.has(o.wait) ? o.wait : "busy";
   return out;
 }
 

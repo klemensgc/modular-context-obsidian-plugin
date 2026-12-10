@@ -67,7 +67,12 @@ private func agentScreen(outbox: [[String: Any]] = [], list: [String: Any] = ses
 }
 
 private func valueRow(_ m: MultiplayerPaneModel) -> String? {
-  m.lines.compactMap { if case let .valueRow(_, v) = $0 { return v } else { return nil } }.first
+  m.lines.compactMap { if case let .valueRow(_, v, _) = $0 { return v } else { return nil } }.first
+}
+
+/// Projekt przy wartości `answer goes to` (osobna przygaszona etykieta); nil = bez etykiety albo bez wiersza.
+private func valueDetail(_ m: MultiplayerPaneModel) -> String? {
+  m.lines.compactMap { if case let .valueRow(_, _, d) = $0 { return d } else { return nil } }.first ?? nil
 }
 
 /// Szerokość linii klawiszy w pt przy kroju 11 pt (JetBrains Mono: 0,6 em na znak) i 16 pt między pozycjami.
@@ -157,9 +162,10 @@ private func points(_ m: MultiplayerPaneModel) -> Double {
     #expect(a.previews.last?["returnTo"] as? String == sidA)
     #expect(a.texts.last == "answer: pasted into api-refactor, not sent")
     a.panel.press(.tab)
-    #expect(valueRow(a.m) == "billing")
+    #expect(valueRow(a.m) == "billing" && valueDetail(a.m) == "api", "tytuł sesji, projekt osobno")
     a.panel.press(.tab)
     #expect(valueRow(a.m) == "this screen only", "po ostatniej sesji: tylko ten ekran")
+    #expect(valueDetail(a.m) == nil)
     a.panel.press(.tab)
     #expect(valueRow(a.m) == "api-refactor")
     // Wybór zapamiętany dla tej osoby; sesja, której już nie ma na liście, wypada.

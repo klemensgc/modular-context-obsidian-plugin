@@ -1705,7 +1705,7 @@ export class DockCore implements DockServerHooks {
       const cwd = row?.cwd ?? this.sessions?.state.sessions[sid]?.cwd ?? "";
       return this.sessions?.state.sessions[sid]?.transcriptPath || (cwd ? transcriptPath(cwd, sid) : null);
     };
-    return {
+    const host: FlowHost = {
       sessions: (): FlowSession[] => rows().map((a) => {
         const st = this.input.status(a.id, "peer");
         return { sid: a.sessionId as string, name: a.name, cwd: a.cwd ?? null, agent: a.provider === "codex" ? "codex" : "claude",
@@ -1766,6 +1766,24 @@ export class DockCore implements DockServerHooks {
         return () => { stopped = true; off?.(); };
       },
     };
+    // Etap 2 ("Start an agent"): a new Claude Code session, without a first prompt, in the board's project at this real
+    // path (the same start as the board's "+": its checks, its limit and its terminal). null = no such project or no start.
+    const spawn = async (cwd: string): Promise<string | null> => {
+      const start = this.spawnAgent;
+      if (!start || !this.projectList) return null;
+      let proj: ProjectRow | undefined;
+      for (const p of this.currentProjects()) {
+        if (!p.cwd || !p.canSpawn) continue;
+        const real = await fsRealpath(p.cwd).catch(() => null);
+        if (real === cwd) { proj = p; break; }
+      }
+      if (!proj) return null;
+      try {
+        const r = await start({ project: proj.id, prompt: null, provider: "claude", name: null, target: "auto", hostId: null }, null);
+        return r.sessionId;
+      } catch { return null; }
+    };
+    return Object.assign(host, { spawn });
   }
 
   /** Sources of one draft of an answer to another person (see `multiplayer/draft.ts`). The consent is the one the app

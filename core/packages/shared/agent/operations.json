@@ -1675,15 +1675,15 @@
       "key": "multiplayer.invite",
       "kind": "do",
       "page": "multiplayer",
-      "label": "Create invite link",
-      "what": "Makes an invite link for one person and puts it on the clipboard. Turns on Multiplayer and Let people reach this Mac if they are off. The command never shows the link.",
+      "label": "Copy invite link",
+      "what": "Makes an invite link for one person and puts it on the clipboard. Turns on Multiplayer if it is off; the app then keeps this Mac reachable. The command never shows the link. Macs on the same Tailscale network need no link: the person clicks + Invite on the Multiplayer page.",
       "class": "exposes",
       "card": "Make an invite link? Turns on Multiplayer and lets one person reach this Mac. The link goes to your clipboard.",
       "button": "Allow",
       "value": "plain",
       "rows": [
-        "MultiplayerClassicView/invite.create",
-        "MultiplayerClassicView/invite.newLink"
+        "MultiplayerClassicView/invite.createAndCopy",
+        "MultiplayerClassicView/invite.newLinkAndCopy"
       ]
     },
     {
@@ -1695,12 +1695,12 @@
         "not set"
       ],
       "page": "multiplayer",
-      "label": "Copy link",
+      "label": "Copy invite link",
       "what": "Whether an invite link waits to be sent. Only the person copies it.",
       "class": "secret",
       "value": "secret",
       "rows": [
-        "MultiplayerClassicView/invite.copyLink"
+        "MultiplayerClassicView/invite.createAndCopy"
       ]
     },
     {
@@ -1736,7 +1736,7 @@
       ],
       "page": "multiplayer",
       "label": "Questions from people",
-      "what": "People you paired with may send questions and requests to this Mac.",
+      "what": "People you paired with may send questions and requests to this Mac. Part of the one Multiplayer switch, with no row of its own: off shows a paused line with Resume.",
       "class": "exposes",
       "exposesWhen": [
         "on"
@@ -1757,8 +1757,8 @@
         "off"
       ],
       "page": "multiplayer",
-      "label": "Let people reach this Mac",
-      "what": "Lets paired Macs reach this one over Tailscale.",
+      "label": "Reachable",
+      "what": "Keeps this Mac's Multiplayer entrance open over Tailscale while Multiplayer is on; off closes it. Part of the one Multiplayer switch, with no row of its own: turning Multiplayer on opens it.",
       "class": "exposes",
       "exposesWhen": [
         "on"
@@ -1767,8 +1767,8 @@
       "button": "Turn on",
       "value": "plain",
       "rows": [
-        "MultiplayerClassicView/serve.turnOn",
-        "MultiplayerClassicView/serve.turnOff"
+        "MultiplayerClassicView/entrance.hold",
+        "MultiplayerClassicView/entrance.switched"
       ]
     },
     {
@@ -1925,11 +1925,72 @@
       "rows": []
     },
     {
+      "key": "multiplayer.agent-projects",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "What my agent may read for others",
+      "what": "How many projects the agent that answers people may read on this Mac (it also reads what the person wrote to agents there). Only a number. Only the person ticks projects: modularos show multiplayer.",
+      "class": "person-only",
+      "show": "multiplayer",
+      "value": "plain",
+      "rows": [
+        "MultiplayerAgentAnswerActions.tickProject"
+      ]
+    },
+    {
+      "key": "multiplayer.people.always-allow",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Always allow",
+      "what": "How many people have Always allow: their questions go to the agent that answers here, and its answers leave without a click. Only a number: never names. Only the person turns it on, on a request card.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.agent-answers.day",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "Answered today",
+      "what": "How many answers the agent that answers people sent without a click (Always allow) in the last 24 hours. Only a number.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.always-allow.revoke-all",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Turn off Always allow for everyone",
+      "what": "Turns off Always allow for every person: their next questions wait on a card again, and the agent's answers to them that are still running stop.",
+      "class": "local",
+      "value": "plain",
+      "noRow": "Turn off Always allow for everyone in the … menu of What my agent may read for others in Settings… > Plugins > Multiplayer (one person: Turn off Always allow in their ⋯ menu under the notch), or modularos do multiplayer.always-allow.revoke-all.",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.hold-answers.all-on",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Hold answers for review for everyone",
+      "what": "The agent's answers to every person wait for the person here to send them. Only the person turns it off, per person in Settings… > Plugins > Multiplayer.",
+      "class": "local",
+      "value": "plain",
+      "noRow": "Hold answers for review for everyone in the … menu of What my agent may read for others in Settings… > Plugins > Multiplayer (one person: Hold answers for review in their ⋯ menu under the notch), or modularos do multiplayer.hold-answers.all-on.",
+      "rows": []
+    },
+    {
       "key": "multiplayer.join",
       "kind": "do",
       "page": "multiplayer",
       "label": "Have a link? Paste it here",
-      "what": "Joins with an invite link the person copied. modularOS reads the clipboard only after the person clicks Paste link, shows the name and Mac from the link, and connects after the person clicks Connect; it also turns on Multiplayer and Let people reach this Mac if they are off. The command never shows the name, the Mac or the link.",
+      "what": "Joins with an invite link the person copied. modularOS reads the clipboard only after the person clicks Paste link, shows the name and Mac from the link, and connects after the person clicks Connect; it also turns on Multiplayer if it is off. The command never shows the name, the Mac or the link. A modularos:// link opened on this Mac shows the same card.",
       "class": "exposes",
       "card": "Paste the invite link? modularOS reads your clipboard only when you click Paste link, then shows who it is from.",
       "button": "Paste link",
@@ -1999,6 +2060,131 @@
         "MPAction.armReset",
         "MPAction.confirmReset"
       ]
+    },
+    {
+      "key": "multiplayer.nearby",
+      "kind": "status",
+      "type": "int",
+      "min": 0,
+      "page": "multiplayer",
+      "label": "+ Invite",
+      "what": "How many Macs on the person's Tailscale network answered as modularOS the last time + Invite looked. Only a number: never names, logins or addresses. No value until the page looked once.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.new-key",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "waiting",
+        "none"
+      ],
+      "page": "multiplayer",
+      "label": "key changed",
+      "what": "Whether a paired Mac or person set up modularOS again and its new key waits for Trust new key on this Mac.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.trust-new-key",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "waiting",
+        "none"
+      ],
+      "page": "multiplayer",
+      "label": "Trust new key",
+      "what": "Trust new key on the Multiplayer page. Only the person clicks it, once per Mac set up again; with Tailscale identity on, Tailscale confirms the account first.",
+      "class": "person-only",
+      "show": "multiplayer",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.tailscale-identity",
+      "kind": "set",
+      "type": "enum",
+      "values": [
+        "on",
+        "off"
+      ],
+      "page": "multiplayer",
+      "label": "Confirm with Tailscale",
+      "what": "Trust new key and pairing use the account Tailscale confirms for that Mac instead of reading codes aloud. The person still clicks each one.",
+      "class": "exposes",
+      "exposesWhen": [
+        "on"
+      ],
+      "card": "Tailscale will confirm who is on the other Mac. Trust new key and pairing then need one click, without comparing codes.",
+      "button": "Turn on",
+      "value": "plain",
+      "noRow": "Only an agent changes it, with modularos set multiplayer.tailscale-identity; the person sees its effect on Trust new key and on pairing.",
+      "rows": []
+    },
+    {
+      "key": "multiplayer.setup",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "get tailscale",
+        "sign in",
+        "turn on",
+        "starting",
+        "invite",
+        "done"
+      ],
+      "page": "multiplayer",
+      "label": "Multiplayer",
+      "what": "The step of the guided first start under the notch: get Tailscale, sign in, turn on, starting, invite someone, or done.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
+    },
+    {
+      "key": "ask.install",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Install /ask",
+      "what": "Installs /ask for Claude Code on this Mac (a skill, plus a hook where Claude Code supports it) and turns on questions from agents here. A question the person types with /ask goes out without a click; one an agent starts itself waits for Send in modularOS. Undo: modularos do ask.uninstall.",
+      "class": "exposes",
+      "card": "Install /ask? Claude can then ask people you paired with. A question you type with /ask goes out without a click; one Claude starts itself waits for Send.",
+      "button": "Install /ask",
+      "value": "plain",
+      "rows": [
+        "MultiplayerAgentAnswerActions.askInstall"
+      ]
+    },
+    {
+      "key": "ask.uninstall",
+      "kind": "do",
+      "page": "multiplayer",
+      "label": "Remove /ask",
+      "what": "Removes the /ask skill and hook from Claude Code on this Mac and turns off questions from agents here. Claude Code's settings file goes back to how it was, unless something else changed it since.",
+      "class": "local",
+      "value": "plain",
+      "rows": [
+        "MultiplayerAgentAnswerActions.askUninstall"
+      ]
+    },
+    {
+      "key": "ask.command",
+      "kind": "status",
+      "type": "enum",
+      "values": [
+        "installed",
+        "partial",
+        "not installed"
+      ],
+      "page": "multiplayer",
+      "label": "/ask in Claude",
+      "what": "Whether /ask is installed for Claude Code on this Mac. partial means a part is missing or was changed by hand; modularos do ask.install puts it back, unless a file there is not from modularOS.",
+      "class": "local",
+      "value": "plain",
+      "rows": []
     },
     {
       "key": "general.open-at-login",
@@ -2680,6 +2866,10 @@
       "why": "Clears the link when the window closes."
     },
     {
+      "row": "MultiplayerClassicView/entrance.kick",
+      "why": "Asks the entrance guardian for a fresh check; it changes no setting."
+    },
+    {
       "row": "MultiplayerClassicView/invite.listening",
       "why": "Follows the listening state."
     },
@@ -2754,6 +2944,14 @@
     {
       "row": "MPAction.resume",
       "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.reconnect",
+      "why": "Acts on one named person; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.askUpdate",
+      "why": "Sends a message to one named person; names never leave modularOS, so the person does it on the Multiplayer page."
     },
     {
       "row": "MPAction.openQuestion",
@@ -2906,6 +3104,46 @@
     {
       "row": "AboutAction.setAutoInstall",
       "why": "Only the person decides whether the downloaded app installs its own updates."
+    },
+    {
+      "row": "MultiplayerSettingsActions.inviteNearby",
+      "why": "Acts on one named Mac from the Tailscale network; names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MultiplayerSettingsActions.macPrompts",
+      "why": "Acts on one named Mac of yours (its role here, with prompts from your Macs in the same click); names never leave modularOS, so the person does it on the Multiplayer page."
+    },
+    {
+      "row": "MPAction.allowSuperagent",
+      "why": "A decision on one person's request (the agent answering it, Always allow from its card, starting an agent, replying to the agent) stays with the person at the card."
+    },
+    {
+      "row": "MPAction.alwaysAllowSuperagent",
+      "why": "A decision on one person's request (the agent answering it, Always allow from its card, starting an agent, replying to the agent) stays with the person at the card."
+    },
+    {
+      "row": "MPAction.startAgent",
+      "why": "A decision on one person's request (the agent answering it, Always allow from its card, starting an agent, replying to the agent) stays with the person at the card."
+    },
+    {
+      "row": "MPAction.armOwnerReply",
+      "why": "A decision on one person's request (the agent answering it, Always allow from its card, starting an agent, replying to the agent) stays with the person at the card."
+    },
+    {
+      "row": "MPAction.sendOwnerReply",
+      "why": "A decision on one person's request (the agent answering it, Always allow from its card, starting an agent, replying to the agent) stays with the person at the card."
+    },
+    {
+      "row": "MultiplayerAgentAnswerActions.alwaysAllow",
+      "why": "Always allow for one named person is the person's choice; names do not leave the app. To turn it off for everyone: modularos do multiplayer.always-allow.revoke-all."
+    },
+    {
+      "row": "MultiplayerAgentAnswerActions.holdAnswers",
+      "why": "Hold answers for one named person is the person's choice; names do not leave the app. To hold for everyone: modularos do multiplayer.hold-answers.all-on."
+    },
+    {
+      "row": "MPAction.sendHeldAnswer",
+      "why": "Sending a held answer of the agent to one person stays with the person at the card."
     }
   ]
 }

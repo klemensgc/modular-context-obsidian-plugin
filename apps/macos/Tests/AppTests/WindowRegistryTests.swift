@@ -1,7 +1,7 @@
 // Jedna droga wysuwania zwykłego okna (`WindowRegistry`) na atrapach okien: atrapa zapisuje wywołania
 // `makeKeyAndOrderFront` / `orderFrontRegardless` i nigdy nie trafia na ekran (widoczność jest polem atrapy). Rejestr
-// testowy ma własny stan aktywności aplikacji i zegar; polityka aktywacji procesu testów się nie zmienia (`TestRun`),
-// a rejestr mówi, co chciał ustawić (`wantsRegular`).
+// testowy ma własny stan aktywności aplikacji, zegar, ręczny stoper, liczniki aktywacji i dziennik; polityka aktywacji
+// procesu testów się nie zmienia (`TestRun`), a rejestr mówi, co chciał ustawić (`wantsRegular`).
 import AppKit
 import Foundation
 import MOCore
@@ -17,6 +17,7 @@ private final class AtrapaOkna: NSWindow {
   override var isVisible: Bool { naEkranie }
   override var isMiniaturized: Bool { wDoku }
   override var isKeyWindow: Bool { zKlawiatura }
+  override var isOnActiveSpace: Bool { naEkranie }
   override func makeKeyAndOrderFront(_ sender: Any?) { calls.append("key"); naEkranie = true }
   override func orderFrontRegardless() { calls.append("regardless"); naEkranie = true }
   override func deminiaturize(_ sender: Any?) { calls.append("deminiaturize"); wDoku = false }
@@ -36,13 +37,50 @@ private final class AtrapaOkna: NSWindow {
 /// Zegar testu (sekundy).
 private final class Zegar { var t: TimeInterval = 1000 }
 
+/// Stan otoczenia rejestru testowego: aktywność aplikacji, odłożone bloki (stoper ręczny), aktywacje i linie dziennika.
+@MainActor
+private final class Otoczenie {
+  let zegar = Zegar()
+  var active: Bool
+  var keyWindow = false
+  var odlozone: [(at: TimeInterval, body: () -> Void)] = []
+  var force = 0, activate = 0, reactivate = 0, attention = 0
+  var linie: [String] = []
+  /// Wymuszona aktywacja „działa” (aplikacja staje się aktywna) albo nie (przyszły macOS ją ignoruje).
+  var forceWorks = false
+
+  init(active: Bool) { self.active = active }
+
+  /// Przesuwa zegar o `dt` i wykonuje bloki, których czas minął (także te odłożone przez nie).
+  func uplyw(_ dt: TimeInterval) {
+    zegar.t += dt
+    while let i = odlozone.firstIndex(where: { $0.at <= zegar.t }) {
+      let b = odlozone.remove(at: i).body
+      b()
+    }
+  }
+}
+
 @MainActor
 private func rejestr(active: Bool = false) -> (WindowRegistry, Zegar, (Bool) -> Void) {
+  let (r, o) = rejestrZOtoczeniem(active: active)
+  return (r, o.zegar, { o.active = $0 })
+}
+
+@MainActor
+private func rejestrZOtoczeniem(active: Bool = false) -> (WindowRegistry, Otoczenie) {
   _ = NSApplication.shared
-  let zegar = Zegar()
-  var isActive = active
-  let r = WindowRegistry(isAppActive: { isActive }, uptime: { zegar.t })
-  return (r, zegar, { isActive = $0 })
+  let o = Otoczenie(active: active)
+  var a = WindowRegistry.Actions()
+  a.force = { o.force += 1; if o.forceWorks { o.active = true } }
+  a.activate = { o.activate += 1 }
+  a.reactivate = { o.reactivate += 1 }
+  a.attention = { o.attention += 1 }
+  let r = WindowRegistry(isAppActive: { o.active }, uptime: { o.zegar.t }, eventAge: { nil }, frontmost: { .other },
+                         hasKeyWindow: { o.keyWindow },
+                         schedule: { d, b in o.odlozone.append((o.zegar.t + d, b)) },
+                         sink: { o.linie.append($0) }, actions: a)
+  return (r, o)
 }
 
 /// Oddaje wątek główny, żeby przeszły odłożone przeliczenia rejestru (`willClose` liczy po zamknięciu).
@@ -83,25 +121,186 @@ struct WindowRegistryTests {
     #expect(w.calls == ["key", "regardless"])
   }
 
-  /// Bez gestu (polecenie z terminala, zdarzenie w tle) okno nie wychodzi nad okna innych aplikacji i nie czeka na
-  /// aktywację: aplikacja nie zabiera pierwszego planu Terminalowi.
-  @Test func bezGestuBezWysuwaniaNadCudzeOkna() {
-    let (r, zegar, _) = rejestr()
+  /// Bez człowieka (zdarzenie w tle): okno widoczne nad cudzymi oknami, ale żadnej prośby o aktywację, bez ponowienia
+  /// po aktywacji; jedno podskoczenie w Docku.
+  @Test func bezCzlowiekaBezAktywacji() {
+    let (r, o) = rejestrZOtoczeniem()
     let w = AtrapaOkna()
     r.show(w, kind: .settings, place: false)
-    #expect(w.calls == ["key"])
+    #expect(w.calls == ["key", "regardless"])
     #expect(r.pendingWindow == nil)
+    #expect(o.force == 0 && o.activate == 0 && o.attention == 1)
     // Zdarzenie wejścia sprzed kilku sekund nie jest już gestem.
     r.noteInput()
-    zegar.t += WindowRaise.gestureWindow + 1
+    o.zegar.t += WindowRaise.gestureWindow + 1
     let w2 = AtrapaOkna()
     r.show(w2, kind: .report, place: false)
-    #expect(w2.calls == ["key"])
+    #expect(o.force == 0)
     // Zakres jawny kończy się razem z blokiem.
     r.raising(.gesture) {}
     let w3 = AtrapaOkna()
     r.show(w3, kind: .vault, place: false)
-    #expect(w3.calls == ["key"])
+    #expect(o.force == 0)
+    // Jawne tło bije świeże kliknięcie.
+    r.noteInput()
+    let w4 = AtrapaOkna()
+    r.raising(.programmatic, source: .service) { r.show(w4, kind: .wizard, place: false) }
+    #expect(o.force == 0)
+    // Kontrola bez człowieka niczego nie ponawia; linia dziennika mówi `cause=programmatic`.
+    o.uplyw(1)
+    #expect(o.reactivate == 0 && o.attention == 4)
+    #expect(o.linie.count == 4)
+    #expect(o.linie.allSatisfy { $0.contains("cause=programmatic") && $0.contains("follow=none") })
+    #expect(o.linie.last?.contains("what=wizard cause=programmatic src=service") == true)
+  }
+
+  /// Polecenie z terminala (`modularos show`): wymuszona aktywacja, okno z klawiaturą i nad cudzymi oknami, linia
+  /// dziennika `cause=command src=terminal`.
+  @Test func polecenieZTerminala() {
+    let (r, o) = rejestrZOtoczeniem()
+    o.forceWorks = true
+    let w = AtrapaOkna()
+    r.raising(.command, source: .terminal) { r.show(w, kind: .settings, place: false) }
+    #expect(o.force == 1)
+    #expect(w.calls == ["key", "regardless"])
+    #expect(w.collectionBehavior.contains(.moveToActiveSpace))
+    w.zKlawiatura = true
+    o.uplyw(WindowRaise.verifyDelay)
+    #expect(o.force == 1, "drugie wymuszenie tylko przy nadal nieaktywnej aplikacji")
+    #expect(!w.collectionBehavior.contains(.moveToActiveSpace), "bieżący pulpit tylko na czas wysunięcia")
+    #expect(o.linie == ["lifecycle.window raise what=settings cause=command src=terminal steps=regularPolicy,forceActivate,"
+                        + "toActiveSpace,keyAndFront,frontRegardless,retryOnActivation before=inactive/other "
+                        + "after=active,key,space follow=none ms=500"])
+  }
+
+  /// Wymuszona aktywacja zgubiona (śledzenie menu): drugi raz w następnym obrocie pętli razem z `makeKeyAndOrderFront`.
+  @Test func drugieWymuszenie() {
+    let (r, o) = rejestrZOtoczeniem()
+    let w = AtrapaOkna()
+    r.raising(.gesture, source: .menu) { r.show(w, kind: .settings, place: false) }
+    o.uplyw(0)
+    #expect(o.force == 2)
+    #expect(w.calls == ["key", "regardless", "key"])
+  }
+
+  /// Drabina: aplikacja nadal nieaktywna po 0,5 s → drugi szczebel aktywacji i ponowne wysunięcie; po kolejnych
+  /// 0,5 s nadal nic → podskoczenie w Docku; jedna linia z całą drabiną.
+  @Test func drabinaAwaryjna() {
+    let (r, o) = rejestrZOtoczeniem()
+    let w = AtrapaOkna()
+    r.raising(.gesture, source: .hotkey) { r.show(w, kind: .glaukaPermissions, place: false) }
+    o.uplyw(WindowRaise.verifyDelay)
+    #expect(o.reactivate == 1)
+    #expect(w.calls.suffix(2) == ["key", "regardless"])
+    #expect(o.linie.isEmpty)
+    o.uplyw(WindowRaise.verifyDelay)
+    #expect(o.attention == 1)
+    #expect(o.linie.count == 1)
+    #expect(o.linie.first?.contains("cause=gesture src=hotkey") == true)
+    #expect(o.linie.first?.contains("after=inactive,nokey") == true)
+    #expect(o.linie.first?.hasSuffix("follow=reactivate,attention ms=1000") == true)
+    o.uplyw(5)
+    #expect(o.linie.count == 1 && o.reactivate == 1 && o.attention == 1)
+  }
+
+  /// Aplikacja aktywna, ale klawiatura nigdzie: jeszcze raz `makeKeyAndOrderFront`; inne nasze okno z klawiaturą
+  /// zostaje (wybór człowieka).
+  @Test func ponowneKlucze() {
+    let (r, o) = rejestrZOtoczeniem(active: true)
+    let w = AtrapaOkna()
+    r.raising(.gesture) { r.show(w, kind: .settings, place: false) }
+    o.uplyw(WindowRaise.verifyDelay)
+    #expect(w.calls == ["key", "key"])
+    #expect(o.linie.first?.contains("follow=rekey") == true)
+    let w2 = AtrapaOkna()
+    o.keyWindow = true
+    r.raising(.gesture) { r.show(w2, kind: .about, place: false) }
+    o.uplyw(WindowRaise.verifyDelay)
+    #expect(w2.calls == ["key"])
+  }
+
+  /// Zamiar niesiony przez drogę asynchroniczną: 20 s później nadal gest człowieka; po `intentWindow` wygasa.
+  @Test func zamiarNiesiony() {
+    let (r, o) = rejestrZOtoczeniem()
+    r.noteInput(.menu)
+    let intent = r.intent()
+    #expect(intent.cause == .gesture && intent.source == .menu)
+    o.zegar.t += 20
+    let w = AtrapaOkna()
+    r.raising(intent) { r.show(w, kind: .wizard, place: false) }
+    #expect(o.force == 1)
+    o.zegar.t += WindowRaise.intentWindow + 1
+    let w2 = AtrapaOkna()
+    r.raising(intent) { r.show(w2, kind: .report, place: false) }
+    #expect(o.force == 1)
+    o.uplyw(2)
+    #expect(o.linie.contains { $0.contains("what=report cause=programmatic expired src=menu") })
+  }
+
+  /// `carrying`: blok wywołany po odpowiedzi usługi ma zamiar z chwili kliknięcia; bez człowieka nie niesie nic.
+  @Test func carryingNiesieZamiar() {
+    let (r, o) = rejestrZOtoczeniem()
+    r.noteInput(.click)
+    let later = r.carrying { (_: Int) in r.show(AtrapaOkna(), kind: .update, place: false) }
+    o.zegar.t += 10
+    later(1)
+    #expect(o.force == 1)
+    o.zegar.t += 10
+    let bezCzlowieka = r.carrying { (_: Int) in r.show(AtrapaOkna(), kind: .vault, place: false) }
+    bezCzlowieka(1)
+    #expect(o.force == 1)
+    #expect(r.currentCause == .programmatic)
+  }
+
+  /// Alert w nieaktywnej aplikacji: polityka `.regular`, wymuszona aktywacja, bieżący pulpit i `orderFrontRegardless`
+  /// w pierwszym obrocie pętli modalnej; na czas pętli zakres jest pusty, po niej przeliczona polityka.
+  @Test func alertModalny() {
+    let (r, o) = rejestrZOtoczeniem()
+    let a = AtrapaOkna()
+    var wewnatrz: WindowRaiseCause?
+    var wynik = 0
+    r.raising(.gesture, source: .menu) {
+      wynik = r.modal(a, what: "quitBusy") { () -> Int in
+        wewnatrz = r.currentCause
+        o.uplyw(0)                                 // pierwszy obrót pętli modalnej
+        return 7
+      }
+    }
+    #expect(wynik == 7)
+    #expect(wewnatrz == .programmatic)
+    #expect(o.force == 2)
+    #expect(a.calls == ["regardless"])
+    #expect(r.wantsRegular == false, "po alercie bez okien z powrotem .accessory")
+    // Alert bez człowieka: bez aktywacji, z podskoczeniem.
+    let b = AtrapaOkna()
+    r.raising(.programmatic, source: .timer) { _ = r.modal(b, what: "relaunchBusy") { 0 } }
+    #expect(o.force == 2 && o.attention == 1)
+  }
+
+  /// Arkusz: okno-rodzic najpierw na wierzch (także spod cudzej aplikacji), potem arkusz.
+  @Test func arkuszWysuwaRodzica() {
+    let (r, o) = rejestrZOtoczeniem()
+    let host = AtrapaOkna()
+    r.show(host, kind: .settings, place: false)
+    host.calls = []
+    var kolejnosc: [String] = []
+    r.raising(.gesture, source: .click) {
+      r.sheet(on: host, what: "multiplayerRemove") { kolejnosc = host.calls; kolejnosc.append("sheet") }
+    }
+    #expect(kolejnosc == ["key", "regardless", "sheet"])
+    #expect(o.force == 1)
+  }
+
+  /// Menu: wybór pozycji liczy się przed akcją (`willSendAction` → `noteInput(.menu)`).
+  @Test func pozycjaMenuPrzedAkcja() {
+    let (r, o) = rejestrZOtoczeniem()
+    r.noteInput(.menu)
+    let w = AtrapaOkna()
+    r.show(w, kind: .settings, place: false)
+    #expect(o.force == 1)
+    o.uplyw(1)
+    o.uplyw(1)
+    #expect(o.linie.first?.contains("cause=gesture src=menu") == true)
   }
 
   /// Aplikacja aktywna: zwykłe wysunięcie, bez `orderFrontRegardless`.
@@ -183,4 +382,22 @@ struct WindowRegistryTests {
     await spin()
     #expect(r.wantsRegular == false)
   }
+}
+
+/// Start z logowania nie jest gestem człowieka: okna startowe bez wymuszonej aktywacji (bez zabierania klawiatury).
+@Test func startZLogowaniaRozpoznany() {
+  func open(_ prop: OSType?) -> NSAppleEventDescriptor {
+    let e = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEOpenApplication,
+                                   targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+                                   transactionID: AETransactionID(kAnyTransactionID))
+    if let prop { e.setParam(NSAppleEventDescriptor(enumCode: prop), forKeyword: keyAEPropData) }
+    return e
+  }
+  #expect(AppDelegate.launchedAtLogin(open(keyAELaunchedAsLogInItem)))
+  #expect(!AppDelegate.launchedAtLogin(open(nil)))
+  #expect(!AppDelegate.launchedAtLogin(open(keyAELaunchedAsServiceItem)))
+  #expect(!AppDelegate.launchedAtLogin(nil))
+  let reopen = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEReopenApplication, targetDescriptor: nil,
+                                      returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+  #expect(!AppDelegate.launchedAtLogin(reopen))
 }

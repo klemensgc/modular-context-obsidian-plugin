@@ -61,7 +61,9 @@ final class GlaukaHotkeyRegistrar {
         guard id.signature == GlaukaHotkeyRegistrar.signature, let ctx else { return OSStatus(eventNotHandledErr) }
         let r = Unmanaged<GlaukaHotkeyRegistrar>.fromOpaque(ctx).takeUnretainedValue()
         guard id.id == r.id else { return OSStatus(eventNotHandledErr) }   // uchwyt drugiego skrótu Glauki
-        DispatchQueue.main.async { r.onPressed?() }
+        // Skrót Carbon nie przechodzi przez `NSApp.sendEvent` (monitor zdarzeń go nie widzi), a naciska się go zwykle
+        // w cudzej aplikacji: jawny gest, okno z niego (np. zgody Glauki) wychodzi na wierzch.
+        DispatchQueue.main.async { WindowRegistry.shared.raising(.gesture, source: .hotkey) { r.onPressed?() } }
         return noErr
       }, 1, &spec, me, &handler)
     }

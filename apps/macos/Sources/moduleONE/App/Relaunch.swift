@@ -36,11 +36,15 @@ enum Relaunch {
                   completion: ((Bool) -> Void)? = nil) {
     guard !inProgress else { completion?(false); return }
     inProgress = true
-    let go = { proceed(reason, target, completion) }
+    // Zamiar z tej chwili (klik w menu, „Restart” na karcie, stoper zgody): pytanie i alert błędu przychodzą później.
+    let intent = WindowRegistry.shared.intent()
+    let go = { WindowRegistry.shared.raising(intent) { proceed(reason, target, completion) } }
     guard askIfBusy, let probe = busyProbe else { go(); return }
     probe { snap in
       DispatchQueue.main.async {
-        if snap.total > 0, !confirm(snap) {
+        var confirmed = true
+        if snap.total > 0 { WindowRegistry.shared.raising(intent) { confirmed = confirm(snap) } }
+        if !confirmed {
           inProgress = false
           log("lifecycle.relaunch \(reason.rawValue) odłożone (praca w toku)")
           completion?(false)
@@ -62,8 +66,7 @@ enum Relaunch {
       let a = NSAlert()
       a.messageText = L10n.t("relaunch.failed.title", "Couldn't restart modularOS")
       a.informativeText = L10n.t("relaunch.failed.body", "Quit modularOS and open it again from the Applications folder.")
-      NSApp.activate()
-      a.runModal()
+      Modals.run(a, .relaunchFailed)
       completion?(false)
       return
     }
@@ -91,8 +94,7 @@ enum Relaunch {
     a.informativeText = L10n.busyDescription(s)
     a.addButton(withTitle: L10n.t("relaunch.busy.confirm", "Restart"))
     a.addButton(withTitle: L10n.t("common.cancel", "Cancel"))
-    NSApp.activate()
-    return a.runModal() == .alertFirstButtonReturn
+    return Modals.run(a, .relaunchBusy) == .alertFirstButtonReturn
   }
 
   /// Odłączony proces: nowa sesja (`POSIX_SPAWN_SETSID`), żadnych odziedziczonych deskryptorów poza `/dev/null`

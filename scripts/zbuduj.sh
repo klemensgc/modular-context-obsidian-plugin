@@ -350,6 +350,16 @@ if [ -d "$CEL_APP" ]; then
   K="$KOPIE/${NAZWA_APP%.app}-$(date +%Y%m%d-%H%M%S).app"
   ditto "$CEL_APP" "$K" || koniec "could not back up $CEL_APP"
   ok "backup: $K"
+  # Zostają 3 najnowsze kopie aplikacji (jak w aktualizuj.sh): kolejność z daty w nazwie (ditto zachowuje mtime),
+  # świeża $K zostaje zawsze; tylko nazwy z wzoru, moje katalogi bez linków i bez zapisu dla grupy/innych.
+  n=1
+  while IFS= read -r k; do
+    [ -n "$k" ] && [ "$k" != "$K" ] || continue
+    [[ ${k##*/} =~ ^${NAZWA_APP%.app}-[0-9]{8}-[0-9]{6}(-przed-powrotem)?(-[0-9]+)?\.app$ ]] || continue
+    [ -d "$k" ] && [ ! -L "$k" ] && [ "$(stat -f %u "$k")" = "$(id -u)" ] || continue
+    case "$(stat -f %Lp "$k")" in *[2367]?|*[2367]) continue ;; esac
+    n=$((n + 1)); [ $n -le 3 ] || rm -rf "$k" || true
+  done < <(ls -1d "$KOPIE"/"${NAZWA_APP%.app}"-*.app 2>/dev/null | LC_ALL=C sort -r || true)
   rm -rf "$CEL_APP" || koniec "could not remove the old $CEL_APP (permissions?); the backup is in $K"
 fi
 ditto "$APP" "$CEL_APP" || koniec "could not copy to $CEL (permissions?)"

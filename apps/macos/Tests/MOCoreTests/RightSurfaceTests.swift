@@ -602,7 +602,24 @@ private func geometry(_ w: CGFloat, notch: CGFloat, notchX: CGFloat? = nil) -> N
         .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }
     let panel = try flat("Widget/RightSurfacePanel.swift")
-    #expect(panel.contains("RightSurfacePlacement.window(height: h, multiplayer: OwnDraftStore.multiplayerOn(), anchor: anchor)"))
+    // Okno stoi na bramce widoczności: ponowny odczyt pęku po geście (Enter w polu wątku) go nie zdejmuje.
+    // Etap 3: także karta pierwszego startu (przed włączeniem), w rozmiarze People.
+    #expect(panel.contains("RightSurfacePlacement.window(height: h, multiplayer: OwnDraftStore.multiplayerShown() || store.setup != nil, anchor: anchor, size: size)"))
+    #expect(!panel.contains("multiplayer: OwnDraftStore.multiplayerOn(), anchor: anchor"))
+    // People, pole wiadomości i karta pytania gasną tylko na wyłączeniu, nie w czasie odczytu pęku; sowa i znaki
+    // Maków przeczekują go (`holding`).
+    #expect(panel.contains("if peopleOpen, setup == nil, !OwnDraftStore.multiplayerShown() || (peopleModel.peers != nil"))
+    #expect(panel.contains("if !OwnDraftStore.multiplayerShown() { closeAsk(); return }"))
+    #expect(!panel.contains("if !OwnDraftStore.multiplayerOn() { closeAsk(); return }"))
+    #expect(panel.contains("let on = OwnDraftStore.multiplayerShown() && MultiplayerPane.isOn(p.input)"))
+    #expect(panel.contains("if questionOpen, !OwnDraftStore.multiplayerShown(), !questionOff { questionChanged(); return }"))
+    #expect(panel.contains("let holding = { MultiplayerWiring.shared.controller.inboxHolds }"))
+    #expect(panel.contains("band = OwnBandDriver(client: client, isOn: { OwnDraftStore.multiplayerOn() }, holding: holding, clock: clock)"))
+    #expect(panel.contains("people = RightPeopleDriver(client: client, isOn: { OwnDraftStore.multiplayerOn() }, holding: holding, clock: clock"))
+    let widget = try flat("Widget/WidgetController.swift")
+    #expect(widget.contains("guard var o = peopleOwl, OwnDraftStore.multiplayerShown() else { return nil }"))
+    let store = try flat("Multiplayer/OwnDraftStore.swift")
+    #expect(store.contains("return MultiplayerWiring.shared.controller.shownOnThisMac"))
     #expect(panel.contains("liveDriver = OwnLiveDriver(client: client, own: OwnDraftStore.shared.driver, isOn: { OwnDraftStore.multiplayerOn() }"))
     #expect(panel.contains("OwnLive.route(keyCode: e.keyCode, flags: RightKeyFlags(rawValue: e.modifierFlags.rawValue), isRepeat: e.isARepeat)"))
     #expect(panel.contains("isOn: { OwnDraftStore.multiplayerOn() }"))

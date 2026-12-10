@@ -2,6 +2,59 @@
 
 One entry per public release. Fixes that came from a pull request link to it.
 
+## 2.7.2
+
+### Multiplayer, rebuilt
+
+- **A conversation under the notch.** People is now one panel with the people you paired with on the left and your
+  conversation with one of them on the right, like a chat. A click on the People owl opens the last conversation.
+  Questions, requests to your agent, answers and the reason a message is waiting all stand in that conversation;
+  there are no separate Ask screens any more.
+- **Your agent answers for you, read-only.** A request to your agent no longer goes into a session you are working
+  in. A fresh Claude Code process answers it with `Read`, `Glob` and `Grep` only: no shell, no writes, no network.
+  It reads only the projects you tick under **What my agent may read for others**, and files such as `.env` and keys
+  stay out. The request shows **Allow**, **Always allow** (for that person), **More…** and **Decline**; **Hold answers
+  for review** keeps answers until you press **Send**. The agent can also say a request needs changes (**Start an
+  agent**) or ask you one question. While it works, the list under the notch shows `Answering <name>` with **Stop**.
+  The other person sees `<name>’s agent is answering`. Without Claude Code on the Mac, the request says so and nothing
+  runs.
+- **`/ask` from the terminal.** **Install /ask** in People (or `modularos do ask.install`) adds a Claude Code skill.
+  `/ask <name> <question>` in a Claude Code session sends the question, shows its progress in the terminal and brings
+  the answer back into the same session as data, not instructions. A question you type goes out at once; a question
+  an agent writes on its own waits in the conversation for **Send** or **Not now**. **Undo** or **Remove /ask** takes
+  it out again.
+- **A new settings page.** One switch, one line that says whether this Mac can be reached, **Waiting for you**,
+  People (then **Your Macs**), **+ Invite** and folded **Details**. **+ Invite** lists the Macs and people on your
+  Tailscale network that you have not paired with; for anyone else, **Copy invite link** puts a link on your
+  clipboard. A `modularos://` link or an invite link opened on your Mac shows a **Connect** card under the notch.
+  When someone sets up modularOS again, their row offers **Trust new key** or **Compare code**.
+- **Messages wait instead of failing.** A request has 24 hours to arrive and be decided. When it waits, one line
+  says why: the other Mac is asleep, modularOS is closed there, the connection is being repaired, or one of you needs
+  to update (with **Ask <name> to update** or **Update modularOS**). **Reconnect** repairs a broken pair in one click.
+  **Remove** tells the other Mac, and can be undone for a few seconds under the notch.
+- **The app keeps the Tailscale entrance open.** While Multiplayer is on, the app checks `tailscale serve` on port
+  8443 and opens it again when it is missing. It never touches a port used by something else, and turning
+  Multiplayer off closes only the port it opened.
+- **Waiting requests on the menu bar icon.** The icon shows how many requests wait for you, also when the People
+  owl is hidden; **Hide** keeps the owl hidden.
+- **Compatibility.** Both Macs need 2.7.2 for the other person's agent to answer; with an older Mac a question is
+  answered by hand. The old "always open questions" setting of each person is turned off once, because **Always
+  allow** now lets your agent answer.
+
+### Windows
+
+- **A window you open comes to the front with the keyboard.** On macOS 26 the app's windows could open without the
+  keyboard and slip behind other apps. A window you open now comes to the front; windows the app opens on its own
+  stay visible without taking the keyboard, also after a start at login.
+- **No hidden dialog.** Confirming **Remove** in the Multiplayer settings could open a dialog outside the visible
+  desktop and freeze the app. It is now a sheet on the Settings window.
+
+### Fixes
+
+- Sending a message to a person no longer closes the Multiplayer window or hides the owl.
+- Session names in Multiplayer lists no longer start with the project name; the project stands next to them.
+- `scripts/aktualizuj.sh` and `scripts/zbuduj.sh` keep only the 3 newest copies of the app in `~/modularOS-kopie`.
+
 ## 2.6.1
 
 ### One repository, one version

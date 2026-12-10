@@ -439,14 +439,15 @@ final class SettingsPanelWindow: NSWindow {
   override var canBecomeMain: Bool { true }
 
   override func sendEvent(_ e: NSEvent) {
-    if e.type == .keyDown, let onKey, onKey(e) { return }
+    // Z arkuszem (potwierdzenie Remove) klawisze należą do arkusza: skróty okna nie działają pod nim.
+    if e.type == .keyDown, attachedSheet == nil, let onKey, onKey(e) { return }
     super.sendEvent(e)
   }
 
   /// Klawisze z ⌘ (`⌘↵`, `⌘⌫`, `⌘C`, ⌘W) okno bierze, zanim menu główne zobaczy swoje skróty; czego okno nie bierze
   /// (⌘Q, ⌘, i w polu tekstu ⌘C/⌘V), idzie dalej do widoków i menu.
   override func performKeyEquivalent(with e: NSEvent) -> Bool {
-    if let k = SettingsKey(e), k.command, let onKey, onKey(e) { return true }
+    if attachedSheet == nil, let k = SettingsKey(e), k.command, let onKey, onKey(e) { return true }
     return super.performKeyEquivalent(with: e)
   }
 

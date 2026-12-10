@@ -4,11 +4,11 @@
 import { sanitizeJwkP256, type JwkP256 } from "../remote/state-schema";
 import {
   ADDRESS_MAX, ATTACHMENT_MAX, ATTACHMENT_MEDIA_TYPES, CHAIN_DEPTH_MAX, DISPLAY_NAME_MAX, EXT_MP, EXT_OWN, EXT_SIG, FILENAME_MAX, ID_MAX, LINK_MAX, LINK_PREFIX,
-  LINK_TTL_MS, LOGIN_MAX, OWN_TEXT_MAX, QUOTE_MAX,
+  AGENT_PROJECTS_MAX, LINK_TTL_MS, LOGIN_MAX, MP_PROTOCOL, MP_PROTOCOL_MAX, MP_PROTOCOL_MIN, OWN_TEXT_MAX, QUOTE_MAX, WIRE_FORMAT_SINCE,
 } from "./constants";
-import { sanitizeOwnControlSeal, sanitizeOwnGrant, sanitizeSeal } from "./own-seal";
+import { sanitizeExpectSeal, sanitizeOwnControlSeal, sanitizeOwnGrant, sanitizeSeal } from "./own-seal";
 import { sha256hex } from "./signature";
-import { REQUEST_KINDS, type AttachmentRecord, type MpConfig, type PeerRecord, type RequestKind } from "./types";
+import { REQUEST_KINDS, type AttachmentRecord, type MpConfig, type PeerRecord, type RemovalRecord, type RequestKind } from "./types";
 
 export type Obj = Record<string, unknown>;
 export const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -94,7 +94,13 @@ export interface MpMeta {
   /** The sender only asks for the task this messageId already made (a cancel after a send whose answer was lost):
    *  the recipient returns it and never creates one. */
   probe: boolean;
+  /** Protocol 2: a marker the app shows next to the text (`update` = "please update modularOS"); null = none. Sent only
+   *  to a pair that said it speaks protocol 2 (protocol 1 refuses any key it does not know). */
+  note: MpNote | null;
 }
+
+/** The one value of the optional `note` of a request. */
+export type MpNote = "update";
 
 export interface ValidSendMessage {
   messageId: string;
@@ -137,7 +143,7 @@ function attachmentFromPart(p: Obj): AttachmentRecord {
 const OWN_SID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
 function parseMeta(v: unknown, ownExt: boolean): MpMeta {
-  if (!isObj(v) || !onlyKeys(v, ["kind", "senderTaskId", "ttlSeconds", "returnContext", "chain", "sentAt", "own", "probe"])) return fail("metadata");
+  if (!isObj(v) || !onlyKeys(v, ["kind", "senderTaskId", "ttlSeconds", "returnContext", "chain", "sentAt", "own", "probe", "note"])) return fail("metadata");
   // own-prompt exists only with the own-control extension, and the extension only with an own-prompt.
   const kind = ownExt ? (v.kind === "own-prompt" ? "own-prompt" as const : fail("metadata.kind"))
     : REQUEST_KINDS.includes(v.kind as RequestKind) ? v.kind as RequestKind : fail("metadata.kind");
@@ -162,7 +168,12 @@ function parseMeta(v: unknown, ownExt: boolean): MpMeta {
   const sentAt = typeof v.sentAt === "number" && Number.isSafeInteger(v.sentAt) && v.sentAt > 0 ? v.sentAt : fail("metadata.sentAt");
   if (kind === "own-prompt" && chain !== null) return fail("metadata.chain");
   if (v.probe !== undefined && v.probe !== true) return fail("metadata.probe");
-  return { kind, senderTaskId, ttlSeconds, returnContext: { hasReturnTo: rc.hasReturnTo }, chain, sentAt, own, probe: v.probe === true };
+  // A request between people only (never an own-prompt): the single value `update`. It means something only on a
+  // question to the person (the request to update); on any other kind it is read and dropped (never shown as an update
+  // card), rather than refused: a refusal would read as "needs an update" on the sending side.
+  if (v.note !== undefined && (v.note !== "update" || kind === "own-prompt")) return fail("metadata.note");
+  return { kind, senderTaskId, ttlSeconds, returnContext: { hasReturnTo: rc.hasReturnTo }, chain, sentAt, own, probe: v.probe === true,
+    note: v.note === "update" && kind === "ask-person" ? "update" : null };
 }
 
 /** Validates the raw JSON body of `POST /a2a/v1/message:send`. Throws SchemaError(field). */
@@ -292,11 +303,15 @@ export function sanitizePeerRecord(v: unknown, opts: { sandbox?: boolean } = {})
   const displayName = sanitizeDisplayName(v.displayName);
   if (!address || !displayName || (v.login !== null && !login)) return null;
   const candidateKey = v.candidateKey ? sanitizeJwkP256(v.candidateKey) : null;
+  const repairInviteId = key && typeof v.repairInviteId === "string" && INVITE_ID_RE.test(v.repairInviteId)
+    && (v.state === "active" || v.state === "paused") ? v.repairInviteId : null;
   return {
     peerId: v.peerId, login, displayName, address, key, keyId: typeof v.keyId === "string" ? v.keyId : null,
     candidateKey, candidateKeyId: typeof v.candidateKeyId === "string" ? v.candidateKeyId : null,
     keyChangedFrom: v.keyChangedFrom === "paused" ? "paused" : v.keyChangedFrom === "active" ? "active" : null,
     state: v.state as PeerRecord["state"], alwaysOpenQuestions: v.alwaysOpenQuestions === true,
+    // Etap 2: answers of the agent wait for review (a literal true only).
+    ...(v.holdAnswers === true ? { holdAnswers: true } : {}),
     inviteId: typeof v.inviteId === "string" && INVITE_ID_RE.test(v.inviteId) ? v.inviteId : null,
     createdAt: Number(v.createdAt) || 0, updatedAt: Number(v.updatedAt) || 0, createdVia: v.createdVia === "human" ? "human" : "invite",
     // `own` survives a reload only on an active or paused pair with a pinned key (anything else is a person).
@@ -312,22 +327,162 @@ export function sanitizePeerRecord(v: unknown, opts: { sandbox?: boolean } = {})
     ...(typeof v.owedInviteUntil === "number" && Number.isSafeInteger(v.owedInviteUntil) ? { owedInviteUntil: v.owedInviteUntil } : {}),
     ...(v.viaLink === true ? { viaLink: true } : {}),
     ...(v.linkKeyMismatch === true && v.state === "unconfirmed" ? { linkKeyMismatch: true } : {}),
+    ...(protocolNumber(v.peerProtocol) !== null ? { peerProtocol: protocolNumber(v.peerProtocol)! } : {}),
+    ...(protocolNumber(v.peerProtocolMin) !== null ? { peerProtocolMin: protocolNumber(v.peerProtocolMin)! } : {}),
+    // The key a link named, sealed (checked against the installation key by the trust store); only on an invite out.
+    // An open repair exchange (etap 1): only on a pair that keeps a key, with its sealed expected key.
+    ...(repairInviteId ? { repairInviteId } : {}),
+    ...(repairInviteId && safeTimeOf(v.repairSentAt) !== null ? { repairSentAt: safeTimeOf(v.repairSentAt)! } : {}),
+    ...((v.state === "invited-out" || repairInviteId) && typeof v.expectKeyId === "string" && KEY_ID_RE.test(v.expectKeyId) && sanitizeExpectSeal(v.expectSeal)
+      ? { expectKeyId: v.expectKeyId, expectSeal: sanitizeExpectSeal(v.expectSeal)! } : {}),
+    // Etap 5: an invite from the list of the same network (only on an invite out; the account the app confirmed), and
+    // the invite that offered a waiting candidate key (only while a candidate waits).
+    ...(v.viaTailnet === true && v.state === "invited-out" ? { viaTailnet: true } : {}),
+    ...(v.viaTailnet === true && v.state === "invited-out" && sanitizeLogin(v.tsLogin) ? { tsLogin: sanitizeLogin(v.tsLogin)! } : {}),
+    ...(v.state === "key-changed" && candidateKey && typeof v.candidateInviteId === "string" && INVITE_ID_RE.test(v.candidateInviteId)
+      ? { candidateInviteId: v.candidateInviteId } : {}),
+    // The other Mac said goodbye (etap 1; display and a stop of the automatic repair, never trust).
+    ...(isObj(v.gone) && v.gone.by === "peer" && safeTimeOf(v.gone.at) !== null ? { gone: { by: "peer" as const, at: safeTimeOf(v.gone.at)! } } : {}),
   };
+}
+
+const safeTimeOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
+
+/** A removal record as read from `peers.json` (`removed`); anything else = null. */
+export function sanitizeRemoval(v: unknown, opts: { sandbox?: boolean } = {}): RemovalRecord | null {
+  if (!isObj(v)) return null;
+  const login = sanitizeLogin(v.login);
+  const address = sanitizeAddress(v.address, { sandbox: opts.sandbox === true });
+  const at = safeTimeOf(v.at);
+  if (!login || !address || at === null || typeof v.keyId !== "string" || !KEY_ID_RE.test(v.keyId)) return null;
+  const until = safeTimeOf(v.byeOwedUntil);
+  const key = until !== null && v.key ? sanitizeJwkP256(v.key) : null;
+  return { login, keyId: v.keyId, address, at, ...(until !== null && key ? { byeOwedUntil: until, key } : {}) };
+}
+
+// ── Protocol number (unsigned hint, see `MP_PROTOCOL`) ──
+
+/** A protocol number as stored: an integer 1..999; anything else = null. */
+export function protocolNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 1 && v <= MP_PROTOCOL_MAX ? v : null;
+}
+
+/** The protocol a header says: digits only, 1..999; no header or anything else reads as 1 (every build up to 2.6.1). */
+export function protocolFromHeader(v: unknown): number {
+  return typeof v === "string" && /^[0-9]{1,3}$/.test(v) ? protocolNumber(Number(v)) ?? 1 : 1;
+}
+
+/** The lowest protocol the other side still talks to, from its header; null = not said (protocol 1 says nothing). */
+export function protocolMinFromHeader(v: unknown): number | null {
+  return typeof v === "string" && /^[0-9]{1,3}$/.test(v) ? protocolNumber(Number(v)) : null;
+}
+
+/** `X.Y.Z[-pre.release][+build]` in semantic versioning order (the app's `ReleaseVersion`): -1, 0, 1, or null when
+ *  either side is not a version. */
+export function compareVersions(a: string, b: string): -1 | 0 | 1 | null {
+  const parse = (s: string): { core: number[]; pre: string[] } | null => {
+    const m = /^v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:-([0-9A-Za-z.-]{1,64}))?(?:\+.*)?$/.exec(s.trim());
+    if (!m) return null;
+    const pre = m[4] === undefined ? [] : m[4].split(".");
+    if (pre.some((x) => x === "" || x.length > 32)) return null;
+    return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre };
+  };
+  const x = parse(a), y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] < y.core[i] ? -1 : 1;
+  if (!x.pre.length || !y.pre.length) return x.pre.length === y.pre.length ? 0 : x.pre.length ? -1 : 1;
+  for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i], q = y.pre[i];
+    if (p === q) continue;
+    const pn = /^[0-9]+$/.test(p), qn = /^[0-9]+$/.test(q);
+    if (pn && qn) return Number(p) < Number(q) ? -1 : 1;
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return x.pre.length === y.pre.length ? 0 : x.pre.length < y.pre.length ? -1 : 1;
+}
+
+/** Which side needs an update before the two Macs can talk (null = none, or not a pair yet): `they` = the other Mac
+ *  speaks a protocol below `MP_PROTOCOL_MIN`, or nothing told its protocol yet and its version (as said at pairing) is
+ *  older than `WIRE_FORMAT_SINCE` or unreadable; `you` = the lowest protocol the other Mac still talks to is above
+ *  `MP_PROTOCOL`. A protocol learned from the other Mac always wins over the version kept since pairing. A pair with no
+ *  version at all says nothing (every build since the first Multiplayer sends one at pairing, so such a record was not
+ *  made by a pairing): no guess. */
+export function needsUpdate(p: Pick<PeerRecord, "key" | "state" | "peerProtocol" | "peerProtocolMin" | "peerVersion">): "they" | "you" | null {
+  if (!p.key || p.state === "invited-out" || p.state === "invited-in") return null;
+  if (typeof p.peerProtocolMin === "number" && p.peerProtocolMin > MP_PROTOCOL) return "you";
+  if (typeof p.peerProtocol === "number") return p.peerProtocol < MP_PROTOCOL_MIN ? "they" : null;
+  const v = p.peerVersion ?? null;
+  if (!v) return null;
+  const c = compareVersions(v, WIRE_FORMAT_SINCE);
+  return c === null || c < 0 ? "they" : null;
 }
 
 export function sanitizeConfig(v: unknown): MpConfig {
   const o = isObj(v) ? v : {};
   const seal = o.ownControl === true ? sanitizeOwnControlSeal(o.ownControlSeal) : null;
+  const projects = sanitizeAgentProjects(o.agentProjects);
+  const projectsSeal = projects && projects.length ? sanitizeOwnControlSeal(o.agentProjectsSeal) : null;
   return { v: 1, acceptRequests: o.acceptRequests !== false, reviewAnswers: o.reviewAnswers === true, ownControl: o.ownControl === true,
-    ...(seal ? { ownControlSeal: seal } : {}) };
+    ...(seal ? { ownControlSeal: seal } : {}),
+    // Etap 2: the list of projects the agent may read for others (absolute paths, no duplicates; anything else = none).
+    ...(projects && projects.length ? { agentProjects: projects } : {}), ...(projectsSeal ? { agentProjectsSeal: projectsSeal } : {}),
+    ...(o.agentV === 1 ? { agentV: 1 as const } : {}) };
+}
+
+/** The list "What my agent may read for others" as read from disk: absolute paths without `..`, control characters
+ *  or duplicates, at most AGENT_PROJECTS_MAX; any other shape = null (the list reads as empty). */
+export function sanitizeAgentProjects(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.length > AGENT_PROJECTS_MAX) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string" || x.length < 2 || x.length > 1024 || !x.startsWith("/") || /[\u0000-\u001f\u007f]/.test(x)) return null;
+    if (x.split("/").some((part) => part === "..")) return null;
+    if (!out.includes(x)) out.push(x);
+  }
+  return out;
 }
 
 // ── Local routes (R) ──
 
-export function parseInviteInput(body: unknown, opts: { sandbox?: boolean }): { address: string; displayName: string } {
-  if (!isObj(body) || !onlyKeys(body, ["address", "displayName"])) return fail("body");
-  return { address: sanitizeAddress(body.address, opts) ?? fail("address"), displayName: sanitizeDisplayName(body.displayName) ?? fail("displayName") };
+export function parseInviteInput(body: unknown, opts: { sandbox?: boolean }): { address: string; displayName: string; identity?: TailscaleIdentityInput } {
+  if (!isObj(body) || !onlyKeys(body, ["address", "displayName", "identity", "tsLogin"])) return fail("body");
+  const identity = parseIdentity(body);
+  return { address: sanitizeAddress(body.address, opts) ?? fail("address"), displayName: sanitizeDisplayName(body.displayName) ?? fail("displayName"),
+    ...(identity ? { identity } : {}) };
 }
+
+/** Etap 5: a trust change by the Tailscale identity (optional on `peers/invite`, `peers/confirm`, `peers/confirm-key`):
+ *  `identity: "tailscale"` and the login the app's `tailscale whois` gave for that address. Both or neither. */
+export interface TailscaleIdentityInput { via: "tailscale"; tsLogin: string }
+export function parseIdentity(body: Obj): TailscaleIdentityInput | null {
+  if (body.identity === undefined && body.tsLogin === undefined) return null;
+  if (body.identity !== "tailscale") return fail("identity");
+  return { via: "tailscale", tsLogin: sanitizeLogin(body.tsLogin) ?? fail("tsLogin") };
+}
+
+/** `peers/link`: empty, or `{ forLogin }` (a link for one Tailscale account: its pair request is accepted without a
+ *  second click here). */
+export function parseLinkInput(body: unknown): { forLogin: string | null } {
+  if (!isObj(body) || !onlyKeys(body, ["forLogin"])) return fail("body");
+  if (body.forLogin === undefined) return { forLogin: null };
+  return { forLogin: sanitizeLogin(typeof body.forLogin === "string" ? body.forLogin.trim().toLowerCase() : null) ?? fail("forLogin") };
+}
+
+/** `peers/nearby`: addresses of Macs on the same network (at most NEARBY_MAX, each a peer address). */
+export function parseNearbyInput(body: unknown, opts: { sandbox?: boolean }, max: number): { addresses: string[] } {
+  if (!isObj(body) || !onlyKeys(body, ["addresses"]) || !Array.isArray(body.addresses) || body.addresses.length > max) return fail("addresses");
+  const out: string[] = [];
+  for (const a of body.addresses) {
+    const v = sanitizeAddress(a, opts) ?? fail("addresses");
+    if (!out.includes(v)) out.push(v);
+  }
+  return { addresses: out };
+}
+
+/** Logins compared as Tailscale shows them (case does not matter). */
+export const sameLogin = (a: string | null | undefined, b: string | null | undefined): boolean =>
+  typeof a === "string" && typeof b === "string" && a.length > 0 && a.toLowerCase() === b.toLowerCase();
 
 /** `peers/join`: only the link text. */
 export function parseJoinInput(body: unknown): { link: string } {

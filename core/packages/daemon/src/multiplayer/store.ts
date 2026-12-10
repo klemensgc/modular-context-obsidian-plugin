@@ -19,8 +19,8 @@ import { FILES } from "./constants";
 import { AtomicJsonFile, PersistError, persistCause, readJsonFile } from "./fsx";
 import { isObj, sanitizeConfig } from "./schema";
 import {
-  DEFAULT_CONFIG, INBOUND_TRANSITIONS, OUTBOUND_TRANSITIONS, type InboundState, type InboundTask, type MpConfig, type OutboundState,
-  type OutboundTask,
+  AGENT_STAGES, DEFAULT_CONFIG, INBOUND_TRANSITIONS, LAST_TRY_WHYS, type AgentStage, OUTBOUND_TRANSITIONS, type InboundState, type InboundTask, type LastTryWhy, type MpConfig,
+  type OutboundState, type OutboundTask,
 } from "./types";
 
 export class StoreError extends Error {
@@ -29,12 +29,14 @@ export class StoreError extends Error {
     readonly detail: string | null = null) { super(code); }
 }
 
-type ConfigPatch = Partial<Pick<MpConfig, "acceptRequests" | "reviewAnswers" | "ownControl" | "ownControlSeal">>;
+type ConfigPatch = Partial<Pick<MpConfig, "acceptRequests" | "reviewAnswers" | "ownControl" | "ownControlSeal" | "agentProjects" | "agentProjectsSeal" | "agentV">>;
 
 /** Only the state "on" carries a seal; turning the switch off drops it. */
 function mergeConfig(cfg: MpConfig, patch: ConfigPatch): MpConfig {
   const next: MpConfig = { ...cfg, ...patch, v: 1 };
   if (next.ownControl !== true) next.ownControlSeal = null;
+  // An empty list carries neither the list nor its seal.
+  if (!next.agentProjects?.length) { delete next.agentProjects; delete next.agentProjectsSeal; }
   return next;
 }
 
@@ -69,9 +71,9 @@ export class MultiplayerStore {
     const outbox = await readJsonFile(this.outboxFile.path, this.now);
     const cfg = await readJsonFile(this.configFile.path, this.now);
     this.inbox = isObj(inbox) && inbox.v === 1 && Array.isArray(inbox.tasks)
-      ? inbox.tasks.filter((t): t is InboundTask => isObj(t) && typeof t.id === "string" && INBOUND_STATES.has(t.state as string)) : [];
+      ? inbox.tasks.filter((t): t is InboundTask => isObj(t) && typeof t.id === "string" && INBOUND_STATES.has(t.state as string)).map(cleanInbound) : [];
     this.outbox = isObj(outbox) && outbox.v === 1 && Array.isArray(outbox.tasks)
-      ? outbox.tasks.filter((t): t is OutboundTask => isObj(t) && typeof t.id === "string" && OUTBOUND_STATES.has(t.state as string)) : [];
+      ? outbox.tasks.filter((t): t is OutboundTask => isObj(t) && typeof t.id === "string" && OUTBOUND_STATES.has(t.state as string)).map(cleanOutbound) : [];
     this.cfg = sanitizeConfig(cfg);
     if (controlValid && this.cfg.ownControl && !controlValid(this.cfg)) this.cfg = { ...this.cfg, ownControl: false, ownControlSeal: null };
     if (opts.reviewOff) this.cfg = { ...this.cfg, reviewAnswers: false };
@@ -129,7 +131,10 @@ export class MultiplayerStore {
   listInbound(): InboundTask[] { return this.inbox.map(clone); }
   /** Requests of a pair still waiting for the person here (received or answering). */
   openInboundCount(peerId: string): number {
-    return this.inbox.filter((t) => t.peerId === peerId && (t.state === "received" || t.state === "answering")).length;
+    // Etap 2: a request the agent that answers still has (queued or reading, no proposal yet) counts as open too, so one
+    // pair cannot pile up runs past OPEN_PER_PAIR_MAX (the next request is held at the sender and tried again later).
+    return this.inbox.filter((t) => t.peerId === peerId && (t.state === "received" || t.state === "answering"
+      || (t.state === "allowed" && t.executor?.kind === "superagent" && !t.proposal))).length;
   }
   persistInbox(): Promise<void> {
     return this.inboxFile.commit(() => { this.took("inbox"); return { v: 1, tasks: this.inbox }; }, () => this.landed("inbox"))
@@ -219,6 +224,15 @@ export class MultiplayerStore {
     if (this.onInboundChange) { try { this.onInboundChange(clone(t)); } catch { /* listener */ } }
     return clone(t);
   }
+  /** A field change kept in memory only (no state change, no write of its own): the next write of the inbox carries
+   *  it. For counters that change often and matter little after a restart. */
+  noteInbound(id: string, patch: Partial<Omit<InboundTask, "state">>, opts: { expectState?: InboundState | readonly InboundState[] } = {}): InboundTask {
+    const t = this.inbox.find((x) => x.id === id);
+    if (!t) throw new StoreError("not-found");
+    checkTransition(t.state, undefined, opts.expectState, INBOUND_TRANSITIONS);
+    Object.assign(t, patch);
+    return clone(t);
+  }
 
   // ── outbox ──
   listOutbound(): OutboundTask[] { return this.outbox.map(clone); }
@@ -306,3 +320,54 @@ function notSaved(e: unknown): never {
 }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+const CODE_RE = /^[a-z][a-z0-9-]{0,39}$/;
+const isStamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/** Optional fields of etap 1 read from disk: kept only in their own shape, anything else is dropped (an older build
+ *  never wrote them; a damaged file never puts garbage on a screen). */
+function cleanOutbound(t: OutboundTask): OutboundTask {
+  const lt = t.lastTry as unknown;
+  if (lt !== undefined) {
+    const ok = isObj(lt) && isStamp(lt.at) && (LAST_TRY_WHYS as readonly unknown[]).includes(lt.why);
+    t.lastTry = ok ? { at: (lt as { at: number }).at, why: (lt as { why: LastTryWhy }).why } : null;
+  }
+  if (t.remoteWait !== undefined && !(typeof t.remoteWait === "string" && CODE_RE.test(t.remoteWait))) t.remoteWait = null;
+  if (t.remoteDecideBy !== undefined && !isStamp(t.remoteDecideBy)) t.remoteDecideBy = null;
+  if (t.note !== undefined && t.note !== "update") delete t.note;
+  if (t.hidden !== undefined && !(isStamp(t.hidden) && t.hidden > 0 && t.hidden < 1000)) delete t.hidden;
+  const ra = t.remoteAgent as unknown;
+  if (ra !== undefined) t.remoteAgent = isObj(ra) && (AGENT_STAGES as readonly unknown[]).includes(ra.stage) && isStamp(ra.since)
+    ? { stage: ra.stage as AgentStage, since: ra.since as number } : null;
+  if (t.executorKind !== undefined && t.executorKind !== null && !["codex-task", "claude-session", "superagent"].includes(t.executorKind)) t.executorKind = null;
+  return t;
+}
+
+function cleanInbound(t: InboundTask): InboundTask {
+  const w = t.execWait as unknown;
+  if (w !== undefined) {
+    const ok = isObj(w) && typeof w.reason === "string" && CODE_RE.test(w.reason) && isStamp(w.since) && isStamp(w.tries);
+    t.execWait = ok ? { reason: (w as { reason: string }).reason, since: (w as { since: number }).since, tries: (w as { tries: number }).tries } : null;
+  }
+  if (t.note !== undefined && t.note !== "update") delete t.note;
+  // Etap 2 (executor `superagent`): each field only in its own shape; a damaged one is dropped.
+  const ex = t.executor as unknown;
+  if (isObj(ex) && ex.kind === "superagent") {
+    const ok = typeof ex.auto === "boolean" && Array.isArray(ex.projects) && ex.projects.every((p) => typeof p === "string" && p.startsWith("/"));
+    t.executor = ok ? { kind: "superagent", auto: ex.auto as boolean, projects: (ex.projects as string[]).slice(0, 50) } : null;
+  }
+  const st = t.agentStage as unknown;
+  if (st !== undefined) t.agentStage = isObj(st) && (AGENT_STAGES as readonly unknown[]).includes(st.stage) && isStamp(st.since)
+    ? { stage: st.stage as AgentStage, since: st.since as number } : null;
+  const ag = t.agent as unknown;
+  if (ag !== undefined) t.agent = isObj(ag) && isStamp(ag.pid) && typeof ag.started === "string" && typeof ag.bin === "string" && isStamp(ag.tries)
+    ? { pid: ag.pid as number, started: ag.started as string, bin: ag.bin as string, tries: ag.tries as number, ...(typeof ag.ended === "boolean" ? { ended: ag.ended } : {}) } : null;
+  const pr = t.proposal as unknown;
+  if (pr !== undefined) t.proposal = isObj(pr) && typeof pr.summary === "string" && isStamp(pr.at) && (pr.project === null || typeof pr.project === "string")
+    ? { summary: (pr.summary as string).slice(0, 400), project: pr.project as string | null, at: pr.at as number } : null;
+  const oa = t.ownerAsk as unknown;
+  if (oa !== undefined) t.ownerAsk = isObj(oa) && typeof oa.text === "string" && isStamp(oa.askedAt)
+    ? { text: (oa.text as string).slice(0, 400), askedAt: oa.askedAt as number,
+      ...(typeof oa.reply === "string" && isStamp(oa.repliedAt) ? { reply: (oa.reply as string).slice(0, 4000), repliedAt: oa.repliedAt as number } : {}) } : null;
+  return t;
+}

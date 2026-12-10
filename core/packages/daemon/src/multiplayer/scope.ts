@@ -58,3 +58,15 @@ export function agentRequestScope(fromName: string): string[] {
     "What it reads can be in its reply. Masking hides known secret shapes only.",
   ];
 }
+
+/** Etap 2: scope lines of the agent that answers (Superagent): the projects it reads (folder names), that it only
+ *  reads, where its answer goes, and the plan and time limit. The same lines go into the hash of the approval. */
+export function superagentScope(e: { projects: string[]; hold: boolean; minutes: number }, fromName: string): string[] {
+  return [
+    `Reads: ${e.projects.join(", ")}.`,
+    "Only reads: no commands, no changes, no files with keys. Includes what you wrote to agents there.",
+    e.hold ? `You read the answer before it goes to ${fromName}.` : `The answer goes back to ${fromName} automatically. You don't read it first.`,
+    "What it reads can be in its answer. Masking hides known secret shapes only.",
+    `${PLAN_NOTE} · stops after ${e.minutes} min.`,
+  ];
+}

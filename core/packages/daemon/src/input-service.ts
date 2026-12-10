@@ -224,6 +224,9 @@ export class InputService {
   private open = false;
   private closed = false;
   private readonly held = new Set<string>();
+  /** Etap 4: sessions with a send from outside under way (phone, another person, another Mac): sid → count. The
+   *  foreign-turn marker is set only after such a send returns, so `/ask` asks this as well. */
+  private readonly outsideNow = new Map<string, number>();
   private readonly lastExec = new Map<string, number>();
   private readonly hourly = new Map<string, number[]>();
   /** Kubełek godzinowy nadawcy `remote` (osobny od api/nudge). */
@@ -301,7 +304,23 @@ export class InputService {
 
   // ── Wysyłka ─────────────────────────────────────────────────────────────────
 
+  /** Etap 4: a send from outside to this session is under way (`/ask` typed now cannot be told from it). */
+  sendingTo(sid: string): boolean {
+    return (this.outsideNow.get(sid.toLowerCase()) ?? 0) > 0;
+  }
+
   async send(r: InputRequest): Promise<InputResult> {
+    if (!FOREIGN_TURN_CALLERS.has(r.caller)) return this.sendOnce(r);
+    // The target's session is known only after resolving; counting by the resolved sid covers the whole send.
+    let k: string | null = null;
+    try { const res = this.d.resolve(r.target); k = res?.sid ? res.sid.toLowerCase() : null; } catch { k = null; }
+    if (k) this.outsideNow.set(k, (this.outsideNow.get(k) ?? 0) + 1);
+    try { return await this.sendOnce(r); } finally {
+      if (k) { const n = (this.outsideNow.get(k) ?? 1) - 1; if (n > 0) this.outsideNow.set(k, n); else this.outsideNow.delete(k); }
+    }
+  }
+
+  private async sendOnce(r: InputRequest): Promise<InputResult> {
     const rid = randomUUID();
     if (PEER_CALLERS.has(r.caller) && r.pin) return this.finish(r, rid, { outcome: "refused", reason: "disabled" }, null);
     if (r.pin) return this.sendPinned(r, rid);

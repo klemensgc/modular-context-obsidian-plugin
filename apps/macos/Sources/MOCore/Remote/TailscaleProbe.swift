@@ -5,6 +5,8 @@
 // Binarka aplikacji przechodzi w tryb wiersza poleceń dopiero z `TAILSCALE_BE_CLI=1` w środowisku (bez tego, uruchomiona
 // z aplikacji ze stdin = /dev/null, kończy się od razu bez JSON-a) — probe dokłada tę zmienną, resztę zostawia.
 // Wynik nigdy nie trafia do logu w treści (tylko klasa).
+// Odczyt wejścia Multiplayera (`serve status --json`, też tylko odczyt) woła wyłącznie strażnik wejścia
+// (`MultiplayerServeGuard`); tutaj stoją czyste parsery jego wyniku (`entrance(fromServeStatusJSON:)`).
 import Foundation
 
 public protocol TailscaleRunner: Sendable {
@@ -127,6 +129,70 @@ public struct TailscaleProbe: Sendable {
     while name.hasSuffix(".") { name.removeLast() }
     guard !name.isEmpty else { return nil }
     return RemoteVault.normalizeOrigin("https://" + name)
+  }
+}
+
+/// Wejście Multiplayera w konfiguracji `tailscale serve` (port 8443), odczytane bez zmieniania czegokolwiek.
+public enum MPEntranceProbe: String, Equatable, Sendable {
+  /// TCP 8443 podaje HTTPS, a obsługa sieciowa `<ten Mac>:8443` przekazuje `/` do `http://127.0.0.1:<port usługi>`.
+  case ok
+  /// Port 8443 nie jest skonfigurowany (albo tylko resztka wejścia Multiplayera pod inną nazwą Maca).
+  case missing
+  /// Port 8443 jest skonfigurowany, ale prowadzi gdzie indziej: strażnik go nie nadpisuje.
+  case foreign
+  /// Kod wyjścia inny niż 0, limit czasu albo nieczytelny JSON: strażnik niczego nie zmienia.
+  case unknown
+}
+
+extension TailscaleProbe {
+  /// Jedyne argumenty odczytu wejścia (tylko odczyt).
+  public static let serveStatusArgs = ["serve", "status", "--json"]
+
+  /// `Self.DNSName` bez końcowej kropki („studio-mac.tail1234.ts.net”); nil = brak albo nie JSON.
+  public static func selfDNSName(fromStatusJSON d: Data) -> String? {
+    guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
+          let me = o["Self"] as? [String: Any], var name = me["DNSName"] as? String else { return nil }
+    while name.hasSuffix(".") { name.removeLast() }
+    return name.isEmpty ? nil : name.lowercased()
+  }
+
+  /// Wejście Multiplayera z `tailscale serve status --json` (konfiguracja tła, `--bg`). Czysta funkcja:
+  ///   · brak `TCP["8443"]` i brak obsługi `*:8443` w `Web` → `.missing`;
+  ///   · `TCP["8443"]` bez `HTTPS: true` (np. przekazanie TCP) → `.foreign`;
+  ///   · obsługa `<selfName>:8443` (bez nazwy: jedyna obsługa `*:8443`) z `/` → `Proxy` na adres usługi → `.ok`
+  ///     (przy braku `TCP["8443"]` → `.missing`, bo naprawa to to samo polecenie), z innym celem → `.foreign`;
+  ///   · bez obsługi dla tego Maca: wszystkie obsługi `*:8443` Multiplayera (stara nazwa Maca) → `.missing`,
+  ///     cokolwiek innego → `.foreign`;
+  ///   · nie obiekt JSON → `.unknown`.
+  public static func entrance(fromServeStatusJSON d: Data, selfName: String?,
+                              port: Int = DOCK_MP_PORT_DEFAULT, https: Int = MultiplayerAddress.servePort) -> MPEntranceProbe {
+    guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return .unknown }
+    let suffix = ":\(https)"
+    let tcp = (o["TCP"] as? [String: Any])?[String(https)]
+    let web = (o["Web"] as? [String: Any] ?? [:]).filter { $0.key.hasSuffix(suffix) }
+    if tcp == nil && web.isEmpty { return .missing }
+    if let t = tcp {
+      guard let h = t as? [String: Any], (h["HTTPS"] as? Bool) == true else { return .foreign }
+    }
+    let ours = { (v: Any) -> Bool in
+      guard let w = v as? [String: Any], let handlers = w["Handlers"] as? [String: Any],
+            let root = handlers["/"] as? [String: Any], let proxy = root["Proxy"] as? String else { return false }
+      return Self.isServiceProxy(proxy, port: port)
+    }
+    let mine: Any? = selfName.map { n in web.first { $0.key.lowercased() == n.lowercased() + suffix }?.value }
+      ?? (web.count == 1 ? web.first?.value : nil)
+    if let m = mine {
+      guard ours(m) else { return .foreign }
+      return tcp == nil ? .missing : .ok
+    }
+    return web.values.allSatisfy(ours) ? .missing : .foreign
+  }
+
+  /// Cel przekazania to lokalne wejście usługi (`http://127.0.0.1:<port>`, z ukośnikiem na końcu lub bez).
+  static func isServiceProxy(_ proxy: String, port: Int) -> Bool {
+    var p = proxy
+    while p.hasSuffix("/") { p.removeLast() }
+    return p == "http://127.0.0.1:\(port)"
   }
 }
 

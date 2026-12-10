@@ -181,7 +181,8 @@ test("send previews again: an expired preview token still sends the same content
   const c = await rig(true);
   try {
     const a = await c.api.call("POST", "agent/ask", { to: c.to, quote: "Port?" }, ASKING);
-    c.r.clock.advance(11 * 60 * 1000);
+    // The preview lives as long as the request (24 h): its token is dropped here as if it had run out.
+    (c.n.flow.outbound as unknown as { pending: Map<string, unknown> }).pending.clear();
     assert.equal((await c.api.call("POST", `agent/ask/${a.json.ask.id}/send`, {}, APP)).status, 200, "past the preview's lifetime");
     c.r.clock.advance(ASK_QUIET_MS);
     const b = await c.api.call("POST", "agent/ask", { to: c.to, quote: "Branch?" }, ASKING);
@@ -203,7 +204,10 @@ test("send previews again: an expired preview token still sends the same content
     assert.equal((await c.api.call("GET", "agent/asks", undefined, APP)).json.asks.some((x: { quote: string }) => x.quote.includes("ghp_")), false);
     // A request nobody decided on expires.
     const late = await c.api.call("POST", "agent/ask", { to: c.to, quote: "Later?" }, ASKING);
-    c.r.clock.advance(ASK_TTL_MS);
+    assert.equal(ASK_TTL_MS, 24 * 60 * 60 * 1000, "a request waits a day for the person");
+    c.r.clock.advance(ASK_TTL_MS - 60_000);
+    assert.equal((await c.api.call("GET", `agent/ask/${late.json.ask.id}`, undefined, ASKING)).json.ask.state, "waiting", "open at 23 h 59 min");
+    c.r.clock.advance(60_000);
     assert.equal((await c.api.call("GET", `agent/ask/${late.json.ask.id}`, undefined, ASKING)).json.ask.state, "expired");
     assert.equal((await c.api.call("POST", `agent/ask/${late.json.ask.id}/send`, {}, APP)).json.error, "bad-state");
   } finally { await close(c); }

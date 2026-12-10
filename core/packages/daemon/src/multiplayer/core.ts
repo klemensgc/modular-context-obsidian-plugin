@@ -21,30 +21,40 @@
  *  person's agent exist, one text part each; the second only once the app's frame says it shows them
  *  (`agentRequests`). Files for review, chains, answer review and the live view have no screens
  *  yet: the entrance refuses them (`not-in-beta`), the agent card does not announce them and the local routes refuse
- *  to start them. */
+ *  to start them.
+ *
+ *  Etap 5 (connecting without a link): `nearby` tells which Macs of a list (the app reads them from `tailscale status`)
+ *  answer as modularOS, by the key route (`GET key`, a key proven at that address) or, for an older build, its agent
+ *  card. A trust change may carry the Tailscale identity the app confirmed (`identity`, `tsLogin`): the service then
+ *  proves the key at the pair's address again and compares the login before anything changes (409
+ *  `identity-unconfirmed` otherwise, nothing changed). The human's click (`HumanApproval` from the app) is still
+ *  required. A link may be made for one account (`forLogin`): its pair request is accepted without a second click. */
 import { randomBytes } from "node:crypto";
 import type { AgentCard } from "@a2a-js/sdk";
-import { A2A_BASE_PATH, A2A_VERSION, DECIDE_MS, EXT_MP, EXT_OWN, EXT_SIG, LINK_BAD_REQUEST, LINK_ENDS_MAX, OUTBOX_TTL_MS, OWED_RETRY_FIRST_MS, RETRY_MAX_MS, RUNNER_TICK_MS } from "./constants";
+import { A2A_BASE_PATH, A2A_VERSION, BYE_OWED_MS, DECIDE_MS, EXT_MP, EXT_OWN, EXT_SIG, LINK_BAD_REQUEST, LINK_ENDS_MAX, MP_PROTOCOL, MP_PROTOCOL_MIN, OUTBOX_TTL_MS, OWED_RETRY_FIRST_MS,
+  OWN_PEER_TIMEOUT_MS, RETRY_MAX_MS, RUNNER_TICK_MS, KEY_PROOF_MS, NEARBY_PROBE_MS } from "./constants";
 import { OutboundError } from "./outbound";
 import { parseMultiplayerFrame, parseMultiplayerKeyFrame, type MultiplayerStateFrame } from "./frames";
 import { ensurePrivateDir } from "./fsx";
 import { MpJournal } from "./journal";
 import { NonceCache } from "./nonce-cache";
-import { PeerClient, type ConnectTarget } from "./peer-client";
+import { PeerClient, type ConnectTarget, type KeyProof, type PeerResult } from "./peer-client";
 import { PeerGate, type PeerGateStatus } from "./peer-gate";
 import { canonicalHash, MultiplayerRequestHandler } from "./request-handler";
 import { newMessageId, OutboxRunner } from "./outbox-runner";
 import { keyWords, loadFileSigner, retireIdentityFile, signerFromJwk, type RetireOutcome, type Signer } from "./signer";
-import { canonicalJson, contentSealValid, ownControlSealValid, ownGrantValid, pairSealCheck, sealContent, sealOwnControl, sealOwnGrant, sealPair, type ContentSubject } from "./own-seal";
+import { canonicalJson, contentSealValid, expectSealValid, ownControlSealValid, ownGrantValid, pairSealCheck, sealContent, sealExpect, sealOwnControl, sealOwnGrant, sealPair,
+  type ContentSubject, agentProjectsSealValid, sealAgentProjects } from "./own-seal";
 import { sha256hex } from "./signature";
 import { MultiplayerStore } from "./store";
 import { APP_ONLY_ACTIONS, FileTrustStore, HumanApproval, TrustError, type LinkRecord, type PeerChange, type TrustStore } from "./trust-store";
-import { encodeInviteLink, parseInviteLink, sanitizeDisplayName } from "./schema";
+import { encodeInviteLink, needsUpdate, parseInviteLink, sameLogin, sanitizeDisplayName, type TailscaleIdentityInput } from "./schema";
 import { verifyP256 } from "../remote/envelope";
 import { LiveHub } from "./live-hub";
 import { LiveWatcher } from "./live-client";
 import type { PeopleAsk } from "../remote/people";
-import { INBOUND_TERMINAL, OUTBOUND_TERMINAL, type AttachmentRecord, type InboundTask, type JournalEvent, type MpConfig, type OutboundTask, type PeerRecord, type RequestKind } from "./types";
+import { INBOUND_TERMINAL, OUTBOUND_TERMINAL, type AttachmentRecord, type InboundTask, type JournalEvent, type JwkP256, type MpConfig, type OutboundTask, type PeerRecord,
+  type RemovalRecord, type RequestKind } from "./types";
 
 type LogFn = (event: string, fields?: Record<string, string | number | boolean | null>) => void;
 
@@ -119,6 +129,10 @@ export interface NewOutbound {
   parentLogin?: string | null;
   /** own-prompt (stage 1c): the session on the target Mac. */
   ownSid?: string | null;
+  /** `update`: a request to update modularOS (a question to the person; see `OutboundTask.note`). */
+  note?: "update" | null;
+  /** Etap 3: fragments the mask hid at the preview (see `OutboundTask.hidden`). */
+  hidden?: number;
 }
 
 export class MultiplayerCore {
@@ -222,14 +236,19 @@ export class MultiplayerCore {
       const signer = this.signer;
       // Addresses on local test ports are read from the file only in a sandbox.
       this.trust.sandbox = this.o.sandbox;
+      // The key a link named is kept on disk only under a seal of the installation key (every core has one), so a file
+      // edit never makes a pair active without the code comparison, and a restart before the answer keeps it.
+      this.trust.expectSealer = { seal: (e) => sealExpect(signer, e, this.now()), check: (e, seal) => expectSealValid(signer, e, seal) };
       if (this.sealed) {
         // Only the seal of the pair proves its address. The role seal binds the key and login, never the address, so it
         // never stands in for a pair seal that is missing or does not match: such a pair waits for the code comparison.
         this.trust.sealer = { seal: (p) => sealPair(signer, p, this.now()), check: (p) => pairSealCheck(signer, p) };
         this.trust.appOnly = true;
         // A link written into links.json by hand is never read (its seal binds its id, hash and times).
+        // Etap 5: a link for one account seals that account too (a second variant: an older build reads such a link
+        // without the field, its seal fails and the link is dropped, never widened to anyone).
         const linkPayload = (l: LinkRecord) => canonicalJson({ d: "modularos-invite-link-v1", selfKeyId: signer.keyId(), id: l.id, hash: l.hash,
-          createdAt: l.createdAt, expiresAt: l.expiresAt });
+          createdAt: l.createdAt, expiresAt: l.expiresAt, ...(l.forLogin ? { forLogin: l.forLogin } : {}) });
         this.trust.linkSealer = {
           seal: async (l) => Buffer.from(await signer.sign(Buffer.from(linkPayload(l), "utf8"))).toString("base64url"),
           check: (l) => verifyP256(signer.publicJwk(), linkPayload(l), l.seal),
@@ -258,10 +277,14 @@ export class MultiplayerCore {
         ownReady: () => this.ownReady, ownRole: (p) => this.ownRoleValid(p), ownControl: () => this.ownControlOn,
         selfLogin: () => this.selfLogin, ownAgents: () => this.ownAgents?.() ?? [], beta: () => this.beta, agentRequests: () => this.agentRequests,
         recordInvite: (input) => this.recordInvite(input), completeInvite: (id, login, key, inv, ver) => this.completeInvite(id, login, key, inv, ver),
+        onBye: (p) => this.peerGone(p), removedFor: (login, keyId) => this.trust.removedFor(login, keyId),
+        repairOf: (inv, keyId, login, address) => this.trust.repairOf(inv, keyId, login, address), finishRepair: (p) => this.finishRepair(p.peerId),
+        rejoin: (p, inviteId) => this.rejoin(p.peerId, inviteId), acceptByLink: (p, forLogin) => this.acceptByLink(p.peerId, forLogin),
         onPeerEvent: (ev, p) => { void this.journal.append({ ev: `peer.${ev}`, side: "peer", peer: { login: p.login, displayName: p.displayName } }); this.events.onPeer?.(ev, p); } });
       this.client = new PeerClient({ signer: this.signer, now: this.now, ...(this.o.connect ? { connect: this.o.connect } : {}) });
       this.runner = new OutboxRunner({ store: this.store, trust: this.trust, client: this.client, journal: this.journal, now: this.now, log: this.log,
-        onUpdate: (t) => { this.events.onOutboundUpdate?.(t); this.watcher?.sync(); }, repair: (p) => this.offerKey(p), active: () => this.enabled });
+        onUpdate: (t) => { this.events.onOutboundUpdate?.(t); this.watcher?.sync(); }, repair: (p) => this.offerKey(p), active: () => this.enabled,
+        autoRepair: (p) => this.autoRepair(p) });
       if (live) {
         this.watcher = new LiveWatcher({ store: this.store, trust: this.trust, client: this.client, journal: this.journal, now: this.now, log: this.log,
           poke: (id) => this.runner.wake(id), ...(lt.silenceMs ? { silenceMs: lt.silenceMs } : {}), ...(lt.reconnectMs ? { reconnectMs: lt.reconnectMs } : {}) });
@@ -314,7 +337,7 @@ export class MultiplayerCore {
 
   /** What the seal of an outgoing task binds: its id, pair, the exact content (kind, quote, attachment, chain) and the
    *  session an answer may be typed into (`returnTo`). */
-  outSubject(t: Pick<OutboundTask, "id" | "peerId" | "kind" | "quote" | "attachment" | "depth" | "parentLogin" | "returnTo">): ContentSubject {
+  outSubject(t: Pick<OutboundTask, "id" | "peerId" | "kind" | "quote" | "attachment" | "depth" | "parentLogin" | "returnTo" | "note">): ContentSubject {
     // The attachment is bound by its text, not by the hash stored next to it.
     const attachment = t.attachment ? { ...t.attachment, sha256: sha256hex(t.attachment.text) } : null;
     const content = outContent({ ...t, attachment });
@@ -400,6 +423,34 @@ export class MultiplayerCore {
     if (raise.ownControl && this.sealed) raise.ownControlSeal = await sealOwnControl(this.signer, this.now());
     return this.store.commitConfig(raise);
   }
+  /** Etap 2: the list "What my agent may read for others" as the service trusts it: the list in config.json when it is
+   *  not sealed (tests, file-ok) or its seal covers exactly that list; otherwise none (a list written by hand reads
+   *  nothing). */
+  agentProjectList(): string[] {
+    const c = this.store?.config();
+    const list = c?.agentProjects ?? [];
+    if (!list.length) return [];
+    if (!this.sealed) return [...list];
+    return this.signer && agentProjectsSealValid(this.signer, list, c?.agentProjectsSeal) ? [...list] : [];
+  }
+
+  /** Etap 2: a new list. Adding a project raises (the agent may read more): it counts only once on disk and sealed.
+   *  Removing lowers: in memory at once, sealed and written in the background (a failed write keeps it lowered here). */
+  async setAgentProjects(next: string[], raise: boolean): Promise<string[]> {
+    const seal = next.length && this.sealed ? await sealAgentProjects(this.signer, next, this.now()) : null;
+    const patch = { agentProjects: next, agentProjectsSeal: seal };
+    if (raise) await this.store.commitConfig(patch);
+    else this.store.setConfig(patch);
+    return this.agentProjectList();
+  }
+
+  /** Etap 2 (set by the flow): answers of the agent that left by "Always allow" in the last 24 hours, and how many
+   *  projects it may read. Absent = none. */
+  agentCounts: (() => { answersDay: (peerId?: string) => number; projects: number }) | null = null;
+  private agentCountsNow(): { answersDay: (peerId?: string) => number; projects: number } | null {
+    try { return this.agentCounts?.() ?? null; } catch { return null; }
+  }
+
   get enabled(): boolean { return this.frame?.enabled === true; }
   get selfAddress(): string | null { return this.frame?.selfAddress ?? null; }
   get displayName(): string { return this.frame?.displayName ?? "modularOS"; }
@@ -483,6 +534,7 @@ export class MultiplayerCore {
   async tick(): Promise<void> {
     if (!this.enabled) return;
     await this.runner.tick();
+    await this.runner.settled();
     await this.tickExtras();
   }
 
@@ -500,7 +552,7 @@ export class MultiplayerCore {
   private readonly owedNext = new Map<string, { at: number; wait: number }>();
   private owing: Promise<void> | null = null;
   /** Why the last try of an owed message failed (memory only, by the same key): what a second paste of a link says. */
-  private readonly owedWhy = new Map<string, "unreachable" | "clock-skew">();
+  private readonly owedWhy = new Map<string, "unreachable" | "clock-skew" | "key-changed">();
   /** Owed messages on the way now (same keys): a route and the owed pass never send two copies at once. */
   private readonly sending = new Set<string>();
 
@@ -509,7 +561,7 @@ export class MultiplayerCore {
     this.sending.add(key);
     try {
       const r = await send();
-      if (r === "unreachable" || r === "clock-skew") this.owedWhy.set(key, r as "unreachable" | "clock-skew");
+      if (r === "unreachable" || r === "clock-skew" || r === "key-changed") this.owedWhy.set(key, r as "unreachable" | "clock-skew" | "key-changed");
       else this.owedWhy.delete(key);
       return r;
     } finally { this.sending.delete(key); }
@@ -538,17 +590,15 @@ export class MultiplayerCore {
 
   /** Pauses are kept only for messages still owed: a debt that expired, was paid or whose pair is gone drops its entry. */
   private owedPrune(): void {
-    for (const key of [...this.owedNext.keys()]) {
+    const owes = (key: string): boolean => {
       const sep = key.indexOf(":");
-      const p = this.trust.byId(key.slice(sep + 1));
-      const owes = key.slice(0, sep) === "accept" ? p?.owedAcceptUntil : p?.owedInviteUntil;
-      if (!owes) this.owedNext.delete(key);
-    }
-    for (const key of [...this.owedWhy.keys()]) {
-      const sep = key.indexOf(":");
-      const p = this.trust.byId(key.slice(sep + 1));
-      if (!(key.slice(0, sep) === "accept" ? p?.owedAcceptUntil : p?.owedInviteUntil)) this.owedWhy.delete(key);
-    }
+      const kind = key.slice(0, sep), id = key.slice(sep + 1);
+      if (kind === "bye") return this.trust.removals().some((r) => r.keyId === id && !!r.byeOwedUntil);
+      const p = this.trust.byId(id);
+      return !!(kind === "accept" ? p?.owedAcceptUntil : p?.owedInviteUntil);
+    };
+    for (const key of [...this.owedNext.keys()]) if (!owes(key)) this.owedNext.delete(key);
+    for (const key of [...this.owedWhy.keys()]) if (!owes(key)) this.owedWhy.delete(key);
   }
 
   private async owedSend(): Promise<void> {
@@ -566,14 +616,21 @@ export class MultiplayerCore {
       }
       const q = this.trust.byId(peerId);
       if (!this.enabled) return;
-      if (q?.owedInviteUntil && !q.untrusted) {
+      if (q?.owedInviteUntil && q.repairInviteId && q.key && (q.state === "active" || q.state === "paused")) {
+        // Etap 1: a person's Reconnect that did not reach the other Mac yet (sent again without the repair header).
+        if (now > q.owedInviteUntil) this.trust.setOwed(peerId, { owedInviteUntil: null });
+        else if (await this.owedTry(`invite:${peerId}`, async () => {
+          const st = await this.sendRepair(peerId, { repair: false });
+          return st === "unreachable" ? "unreachable" : "ok";
+        })) this.trust.setOwed(peerId, { owedInviteUntil: null });
+      } else if (q?.owedInviteUntil && !q.untrusted) {
         // An invite made by a link is sent again only while this process still holds its secret (never on disk).
         if (now > q.owedInviteUntil || q.state !== "invited-out" || (q.viaLink === true && !this.joinSecrets.has(peerId))) this.trust.setOwed(peerId, { owedInviteUntil: null });
         else if (q.viaLink === true) {
           // A refusal of the link ends the invite here: the secret is forgotten and never sent again.
           if (await this.owedTry(`invite:${peerId}`, async () => {
             const r = await this.sendPair(q);
-            if (r !== "ok" && r !== "clock-skew" && r !== "unreachable") await this.endLinkInvite(q, r);
+            if (r !== "ok" && r !== "clock-skew" && r !== "unreachable" && r !== "key-changed") await this.endLinkInvite(q, r);
             return r;
           })) {
             this.joinSecrets.delete(peerId);
@@ -581,6 +638,18 @@ export class MultiplayerCore {
           }
         } else if (await this.owedTry(`invite:${peerId}`, () => this.sendInvite(q))) this.trust.setOwed(peerId, { owedInviteUntil: null });
       }
+    }
+    // Etap 1: disconnect notices still owed to Macs whose pair a person removed here (until BYE_OWED_MS after Remove).
+    for (const r of this.trust.removals()) {
+      if (!this.enabled) return;
+      if (!r.byeOwedUntil || !r.key) continue;
+      if (now > r.byeOwedUntil) {
+        this.trust.setByeOwed(r.keyId, r.login, null);
+        this.journalPeer("peer.bye-sent", { login: r.login, displayName: "" }, undefined, "dropped");
+        continue;
+      }
+      const key = r.key;
+      await this.owedTry(`bye:${r.keyId}`, () => this.sendBye({ ...r, key }, false));
     }
   }
 
@@ -631,7 +700,13 @@ export class MultiplayerCore {
       keyId: this.signer?.keyId() ?? null, words: this.signer ? keyWords(this.signer.publicJwk()) : null,
       acceptRequests: cfg?.acceptRequests ?? true, reviewAnswers: cfg?.reviewAnswers ?? false, ownControl: this.store ? this.ownControlOn : false,
       selfLogin: this.selfLogin,
+      // This build's protocol number (the other Mac reads it in a header; see `MP_PROTOCOL`).
+      protocol: MP_PROTOCOL, protocolMin: MP_PROTOCOL_MIN,
       counts: { peers: this.trust?.list().length ?? 0, inbox: inbox.length, outbox: outbox.length },
+      // Etap 2: the agent that answers other people: how many people have "Always allow", how many projects it may
+      // read, and its answers that left without a click in the last 24 hours.
+      agent: { alwaysAllow: this.trust?.list().filter((p) => p.alwaysOpenQuestions && p.state === "active").length ?? 0,
+        projects: this.agentCountsNow()?.projects ?? 0, answersDay: this.agentCountsNow()?.answersDay() ?? 0 },
     };
   }
 
@@ -643,7 +718,11 @@ export class MultiplayerCore {
     // A record read without its seal is shown as waiting for the code comparison (the app offers "confirm" or "remove").
     return { peerId: p.peerId, login: p.login, displayName: p.displayName, address: p.address, state: p.untrusted ? "unconfirmed" : p.state, keyId: p.keyId,
       words: p.key ? keyWords(p.key) : null, candidateKeyId: p.candidateKeyId ?? null, candidateWords: p.candidateKey ? keyWords(p.candidateKey) : null,
-      alwaysOpenQuestions: p.alwaysOpenQuestions, createdAt: p.createdAt, updatedAt: p.updatedAt, version: p.peerVersion ?? null,
+      alwaysOpenQuestions: p.alwaysOpenQuestions,
+      // Etap 2: "Always allow" (the same flag, its new meaning), "Hold answers for review" and the agent's answers to
+      // this person that left without a click in the last 24 hours.
+      alwaysAllow: p.alwaysOpenQuestions, holdAnswers: p.holdAnswers === true, agentAnswers24h: this.agentCountsNow()?.answersDay(p.peerId) ?? 0,
+      createdAt: p.createdAt, updatedAt: p.updatedAt, version: p.peerVersion ?? null,
       pausedBy: p.pausedBy ?? null,
       // Why a pair waits for the code comparison although it was paired before (`update` / `check`; null otherwise).
       untrustedBy: p.untrusted ? (p.untrustedBy ?? "check") : null,
@@ -651,6 +730,17 @@ export class MultiplayerCore {
       role: this.ownRoleValid(p) ? "own" : "person", sameLogin: !!this.selfLogin && p.login === this.selfLogin,
       // Started from an invite link (never the link or its secret); joined by a link but answered with another key.
       ...(p.viaLink === true ? { viaLink: true } : {}), ...(p.linkKeyMismatch === true ? { linkKeyMismatch: true } : {}),
+      // The protocol the other Mac last said (null = not yet) and which side must update before the two can talk
+      // (`they` / `you`; null = none). The app shows the update request from this, never from comparing versions.
+      protocol: p.peerProtocol ?? null, needsUpdate: needsUpdate(p),
+      // Etap 1, pair lifecycle: the other Mac said it removed this pair; a repair under way (`auto`: this Mac asks by
+      // itself; `waiting-them`: the other person sees a card); whether a person may reconnect it in place.
+      gone: !!p.gone, repair: p.repairInviteId ? (p.repairSentAt ? "waiting-them" : "auto") : null,
+      canReconnect: !!p.key && !!p.login && (p.state === "active" || p.state === "paused"),
+      // Etap 5: an invite from the list of the same network (display only), and an invite the other Mac answered with
+      // "key changed" (this Mac was set up again): it waits for their person to trust this Mac's new key.
+      ...(p.viaTailnet === true ? { viaTailnet: true } : {}),
+      ...(p.state === "invited-out" && this.owedWhy.get(`invite:${p.peerId}`) === "key-changed" ? { trustWait: true } : {}),
       ...(p.state === "invited-in" && !!this.selfLogin && p.login === this.selfLogin ? { notice: "A new Mac claims to be yours." } : {}) };
   }
 
@@ -660,18 +750,34 @@ export class MultiplayerCore {
   }
 
   /** One journal line for a change of trust: the event, the pair and who made it (never content). */
-  journalPeer(ev: string, p: Pick<PeerRecord, "login" | "displayName"> | null, caller?: JournalEvent["caller"]): void {
-    void this.journal.append({ ev, side: "peer", peer: p ? { login: p.login, displayName: p.displayName } : null, ...(caller ? { caller } : {}) });
+  journalPeer(ev: string, p: Pick<PeerRecord, "login" | "displayName"> | null, caller?: JournalEvent["caller"], verdict?: string): void {
+    void this.journal.append({ ev, side: "peer", peer: p ? { login: p.login, displayName: p.displayName } : null, ...(caller ? { caller } : {}),
+      ...(verdict ? { verdict } : {}) });
   }
 
   // ── pairing (local routes call these with a HumanApproval; raising trust is on disk before it counts) ──
 
-  async invite(a: HumanApproval, input: { address: string; displayName: string }, caller?: JournalEvent["caller"]): Promise<{ peer: PeerRecord; delivered: boolean; hint: string | null }> {
+  async invite(a: HumanApproval, input: { address: string; displayName: string; identity?: TailscaleIdentityInput }, caller?: JournalEvent["caller"]): Promise<{ peer: PeerRecord; delivered: boolean; hint: string | null }> {
     if (!this.selfAddress) throw new TrustError("bad-state");
-    const ch = this.trust.planInvite(a, input);
+    // Etap 5: from the list of the same network with the account the app confirmed: the key at that address is proven
+    // first (a build without the key route, or no answer, refuses here and nothing is recorded).
+    let proven: string | null = null;
+    if (input.identity) {
+      const pr = await this.client.proveKey(input.address, KEY_PROOF_MS);
+      if (pr.kind !== "proven" || pr.keyId === this.signer.keyId()) {
+        this.journalPeer("peer.identity-unconfirmed", { login: null, displayName: input.displayName }, caller, pr.kind === "absent" ? "absent" : "no-proof");
+        throw new IdentityError();
+      }
+      proven = pr.keyId;
+    }
+    const ch = this.trust.planInvite(a, { address: input.address, displayName: input.displayName });
     ch.next.owedInviteUntil = this.now() + OUTBOX_TTL_MS;
+    if (proven && input.identity) { ch.next.viaTailnet = true; ch.next.tsLogin = input.identity.tsLogin.toLowerCase(); }
     const p = await this.trust.commit(ch);
-    this.journalPeer("peer.invited-out", { login: null, displayName: p.displayName }, caller);
+    // On disk before the invite leaves (as a link's key): the answer may come after a restart of this service.
+    if (proven) await this.trust.expectKey(p.peerId, proven);
+    this.trust.forgetRemoval({ address: p.address });
+    this.journalPeer("peer.invited-out", { login: null, displayName: p.displayName }, caller, proven ? "tailscale" : undefined);
     this.owedNext.delete(`invite:${p.peerId}`);
     const r = await this.sendOnce(`invite:${p.peerId}`, () => this.sendInvite(p));
     if (r === "ok") this.trust.setOwed(p.peerId, { owedInviteUntil: null });
@@ -679,9 +785,9 @@ export class MultiplayerCore {
   }
 
   /** "ok", "clock-skew" (the other Mac refused our time only) or "unreachable". */
-  private async sendInvite(p: PeerRecord): Promise<"ok" | "clock-skew" | "unreachable"> {
+  private async sendInvite(p: PeerRecord): Promise<"ok" | "clock-skew" | "unreachable" | "key-changed"> {
     const r = await this.sendPair(p);
-    if (r === "ok" || r === "clock-skew") return r;
+    if (r === "ok" || r === "clock-skew" || r === "key-changed") return r;
     return "unreachable";
   }
 
@@ -689,12 +795,16 @@ export class MultiplayerCore {
    *  `link-*` (the other Mac spent, lost or never made that link), `not-accepting` (the other Mac takes no new invites
    *  now), `bad-request` (a version that knows links refused the request) and `update-needed` (a version that does not
    *  know links refuses the field with a plain 400; the invite is never sent again without it). */
-  private async sendPair(p: PeerRecord): Promise<"ok" | "clock-skew" | "unreachable" | LinkEnd> {
+  private async sendPair(p: PeerRecord): Promise<"ok" | "clock-skew" | "unreachable" | "key-changed" | LinkEnd> {
     const link = p.viaLink === true ? this.joinSecrets.get(p.peerId) : undefined;
     if (p.viaLink === true && !link) return "link-invalid";
     const r = await this.client.pair(p.address, this.pairBody(p.inviteId!, link));
     if (r.kind === "ok") return "ok";
     if (r.kind === "refused" && r.error === "clock-skew") return "clock-skew";
+    // Etap 5: that Mac knows this one by another key (this Mac was set up again): its person sees "Trust new key" and,
+    // once they click it, answers this same invite. Retried like an unreachable Mac meanwhile.
+    if (!link && (r.kind === "refused" || r.kind === "error") && r.status === 403
+      && (r.kind === "refused" ? r.error : (r.json as { error?: unknown } | null)?.error) === "key-changed") return "key-changed";
     if (link && r.kind === "refused") {
       if (r.error === "link-used" || r.error === "link-expired" || r.error === "link-invalid" || r.error === "not-accepting") return r.error;
       if (r.status === 400) return r.error === LINK_BAD_REQUEST ? "bad-request" : "update-needed";
@@ -732,11 +842,11 @@ export class MultiplayerCore {
 
   /** A one-time link for one person (human approval `invite-link`, from the app when seals apply). Only its hash is
    *  on disk, before the link is returned. */
-  async createLink(a: HumanApproval, caller?: JournalEvent["caller"]): Promise<{ link: string; expiresAt: number }> {
+  async createLink(a: HumanApproval, caller?: JournalEvent["caller"], forLogin: string | null = null): Promise<{ link: string; expiresAt: number }> {
     const address = this.selfAddress;
     if (!address) throw new TrustError("bad-state");
-    const { secret, expiresAt } = await this.trust.createLink(a);
-    this.journalPeer("peer.link-created", null, caller);
+    const { secret, expiresAt } = await this.trust.createLink(a, forLogin);
+    this.journalPeer("peer.link-created", null, caller, forLogin ? "for-login" : undefined);
     return { link: encodeInviteLink({ address, displayName: sanitizeDisplayName(this.displayName) ?? "modularOS", keyId: this.signer.keyId(), secret, expiresAt }), expiresAt };
   }
 
@@ -754,13 +864,19 @@ export class MultiplayerCore {
   async join(a: HumanApproval, link: ReturnType<typeof parseInviteLink>, caller?: JournalEvent["caller"]): Promise<JoinOutcome> {
     if (!this.selfAddress) throw new TrustError("bad-state");
     if (link.address === this.selfAddress || link.keyId === this.signer.keyId()) throw new LinkJoinError("own-link");
+    // Etap 1: a pair with that address already stands here: the same pair is repaired in place with the link's key as
+    // the key expected (the pinned one = a repair; another = today's key change, compared by the code).
+    const standing = this.trust.list().find((x) => x.address === link.address && !!x.key && (x.state === "active" || x.state === "paused"));
+    if (standing) return this.joinInPlace(a, standing, link, caller);
     const waiting = this.trust.list().find((x) => x.address === link.address);
     if (waiting && waiting.state === "invited-out" && waiting.viaLink === true && !waiting.untrusted) return this.joinAgain(a, waiting.peerId, link);
     const ch = this.trust.planInvite(a, { address: link.address, displayName: link.displayName });
     ch.next.viaLink = true;
     ch.next.owedInviteUntil = Math.min(this.now() + OUTBOX_TTL_MS, link.expiresAt);
     const p = await this.trust.commit(ch);
-    this.trust.expectKey(p.peerId, link.keyId);
+    this.trust.forgetRemoval({ address: p.address });
+    // On disk before the invite leaves: the answer may come after a restart of this service.
+    await this.trust.expectKey(p.peerId, link.keyId);
     this.joinSecrets.set(p.peerId, link.secret);
     this.journalPeer("peer.joined-link", { login: null, displayName: p.displayName }, caller);
     return this.joinSend(p);
@@ -776,7 +892,7 @@ export class MultiplayerCore {
       this.trust.setOwed(p.peerId, { owedInviteUntil: null });
       return { peer: this.trust.byId(p.peerId) ?? p, delivered: true, hint: null, ...(already ? { already } : {}) };
     }
-    if (r === "clock-skew" || r === "unreachable") return { peer: this.trust.byId(p.peerId) ?? p, delivered: false, hint: r, ...(already ? { already } : {}) };
+    if (r === "clock-skew" || r === "unreachable" || r === "key-changed") return { peer: this.trust.byId(p.peerId) ?? p, delivered: false, hint: r, ...(already ? { already } : {}) };
     this.joinSecrets.delete(p.peerId);
     await this.trust.dropInvitedOut(p.peerId);
     throw new LinkJoinError(r);
@@ -797,7 +913,7 @@ export class MultiplayerCore {
       return { peer: p, delivered: false, hint: this.owedWhy.get(key) ?? null, already: true };
     }
     this.joinSecrets.set(peerId, link.secret);
-    if (!this.trust.expectedKey(peerId)) this.trust.expectKey(peerId, link.keyId);
+    if (!this.trust.expectedKey(peerId)) await this.trust.expectKey(peerId, link.keyId);
     this.trust.setOwed(peerId, { owedInviteUntil: Math.min(this.now() + OUTBOX_TTL_MS, link.expiresAt) });
     return this.joinSend(this.trust.byId(peerId) ?? p, true);
   }
@@ -806,6 +922,7 @@ export class MultiplayerCore {
     const ch = this.trust.planAccept(a, peerId, keyId);
     ch.next.owedAcceptUntil = this.now() + OUTBOX_TTL_MS;
     const p = await this.trust.commit(ch);
+    this.trust.forgetRemoval({ login: p.login, keyId: p.keyId });
     this.journalPeer("peer.accepted", p, caller);
     this.owedNext.delete(`accept:${peerId}`);
     const r = await this.sendOnce(`accept:${peerId}`, () => this.sendAccept(peerId));
@@ -817,27 +934,91 @@ export class MultiplayerCore {
     const p = this.trust.byId(peerId);
     if (!p || !p.key || !p.inviteId || !this.selfAddress) return "unreachable";
     const r = await this.client.pairAccept(p.address, p.key, this.pairBody(p.inviteId));
+    // A verified answer of the pinned key tells the pair's protocol (a hint only).
+    if ((r.kind === "ok" || r.kind === "error") && typeof r.protocol === "number") this.trust.noteProtocol(p.peerId, r.protocol, r.protocolMin ?? null);
     if (r.kind === "ok") return "ok";
     return r.kind === "refused" && r.error === "clock-skew" ? "clock-skew" : "unreachable";
   }
 
   /** The inviting side compared the code of the person who accepted (state `unconfirmed`, or a record read without its seal). */
-  async confirmPair(a: HumanApproval, peerId: string, keyId: string, caller?: JournalEvent["caller"]): Promise<PeerRecord> {
+  async confirmPair(a: HumanApproval, peerId: string, keyId: string, caller?: JournalEvent["caller"], identity?: TailscaleIdentityInput): Promise<PeerRecord> {
+    if (identity) await this.checkIdentity(peerId, keyId, identity, caller);
     const p = await this.trust.commit(this.trust.planConfirmPair(a, peerId, keyId));
-    this.journalPeer("peer.confirmed", p, caller);
+    this.journalPeer("peer.confirmed", p, caller, identity ? "tailscale" : undefined);
     this.runner?.wakePeer(peerId);
     return p;
   }
 
   /** A new key of a pair: its open requests and answers not yet read are closed first (the new key never reads what
    *  was asked with the old one), then the key is trusted once it is on disk. */
-  async confirmKey(a: HumanApproval, peerId: string, keyId: string, caller?: JournalEvent["caller"]): Promise<PeerRecord> {
+  async confirmKey(a: HumanApproval, peerId: string, keyId: string, caller?: JournalEvent["caller"], identity?: TailscaleIdentityInput): Promise<PeerRecord> {
+    if (identity) await this.checkIdentity(peerId, keyId, identity, caller);
+    // Etap 5: the Mac set up again invited this one with its new key: once the key is trusted, that invite is answered.
+    const invite = this.trust.byId(peerId)?.candidateInviteId;
     const ch = this.trust.planConfirmKey(a, peerId, keyId);
+    if (invite) ch.next.owedAcceptUntil = this.now() + OUTBOX_TTL_MS;
     for (const t of this.store.listInbound()) if (t.peerId === peerId) this.closeInbound(t, "key-changed");
     await this.store.persistInbox();
     const p = await this.trust.commit(ch);
-    this.journalPeer("peer.key-confirmed", p, caller);
+    this.journalPeer("peer.key-confirmed", p, caller, identity ? "tailscale" : undefined);
+    if (invite) this.acceptSoon(peerId);
     return p;
+  }
+
+  /** The owed `pair/accept` of a pair, sent now in the background (a local route never waits on the other Mac for it);
+   *  a failure waits for the owed pass. */
+  private acceptSoon(peerId: string): void {
+    this.owedNext.delete(`accept:${peerId}`);
+    if (!this.enabled) return;
+    const run = this.owedTry(`accept:${peerId}`, () => this.sendAccept(peerId))
+      .then((ok) => { if (ok) this.trust.setOwed(peerId, { owedAcceptUntil: null }); }, () => undefined);
+    this.rejoins = Promise.all([this.rejoins, run]);
+  }
+
+  // ── etap 5: the key at an address, the list of Macs on the network, the Tailscale identity ──
+
+  /** Which Macs of a list answer as modularOS: `modularos` (its key proven at that address; the key id comes along),
+   *  `older` (no key route, but the agent card of modularOS: a build before etap 5), `none` (anything else, this Mac
+   *  itself included). All at once, each within NEARBY_PROBE_MS twice at most. Nothing is recorded. */
+  async nearby(addresses: string[]): Promise<{ address: string; state: "modularos" | "older" | "none"; keyId?: string }[]> {
+    return Promise.all(addresses.map(async (address) => {
+      if (address === this.selfAddress) return { address, state: "none" as const };
+      const p = await this.client.proveKey(address, NEARBY_PROBE_MS);
+      if (p.kind === "proven") return p.keyId === this.signer.keyId() ? { address, state: "none" as const } : { address, state: "modularos" as const, keyId: p.keyId };
+      if (p.kind === "absent") return { address, state: (await this.client.probeCard(address, NEARBY_PROBE_MS)) ? "older" as const : "none" as const };
+      return { address, state: "none" as const };
+    }));
+  }
+
+  /** A fresh proof of the key at a pair's address (`peers/identity`): which key answers there now. */
+  async proveAt(peerId: string): Promise<{ peer: PeerRecord; proof: KeyProof }> {
+    const p = this.trust.byId(peerId);
+    if (!p) throw new TrustError("unknown-peer");
+    return { peer: p, proof: await this.client.proveKey(p.address, KEY_PROOF_MS) };
+  }
+
+  /** Before a trust change by the Tailscale identity: the login the app's `whois` gave is the pair's login, and the
+   *  key proven at the pair's address right now is the key about to be trusted. Anything else: `IdentityError`
+   *  (nothing changes; the app goes back to the code comparison). */
+  private async checkIdentity(peerId: string, keyId: string, identity: TailscaleIdentityInput, caller?: JournalEvent["caller"]): Promise<void> {
+    const p = this.trust.byId(peerId);
+    if (!p) throw new TrustError("unknown-peer");
+    const proof = sameLogin(p.login, identity.tsLogin) ? await this.client.proveKey(p.address, KEY_PROOF_MS) : null;
+    if (!proof || proof.kind !== "proven" || proof.keyId !== keyId) {
+      this.journalPeer("peer.identity-unconfirmed", p, caller, !proof ? "login" : proof.kind === "proven" ? "key" : proof.kind === "absent" ? "absent" : "no-proof");
+      throw new IdentityError();
+    }
+  }
+
+  /** Gate: an invite in that spent a link made for exactly its login: accepted without a second click (on disk first),
+   *  and our `pair/accept` goes in the background (owed for OUTBOX_TTL_MS). */
+  private async acceptByLink(peerId: string, forLogin: string): Promise<void> {
+    const ch = this.trust.planAcceptByLink(peerId, forLogin);
+    ch.next.owedAcceptUntil = this.now() + OUTBOX_TTL_MS;
+    const p = await this.trust.commit(ch);
+    this.trust.forgetRemoval({ login: p.login, keyId: p.keyId });
+    this.journalPeer("peer.accepted", p, undefined, "link-for");
+    this.acceptSoon(peerId);
   }
 
   async resume(a: HumanApproval, peerId: string, caller?: JournalEvent["caller"]): Promise<PeerRecord> {
@@ -846,17 +1027,198 @@ export class MultiplayerCore {
     return p;
   }
 
-  /** Removing a pair closes its open requests in the same step (pair-removed); both files are on disk before 200. */
+  /** Removing a pair closes its open requests in the same step (pair-removed); both files are on disk before 200.
+   *  Etap 1: a person's Remove of a pair with a key also leaves a removal record and tells the other Mac
+   *  (`pair/bye`) in the background, after the local removal: the route never waits on the other Mac. */
   async removePair(a: HumanApproval, peerId: string, caller?: JournalEvent["caller"]): Promise<void> {
     const p = this.trust.byId(peerId);
     if (!p) throw new TrustError("unknown-peer");
     const ev = p.state === "invited-in" && a?.action === "decline" ? "peer.declined" : "peer.removed";
+    // What the notice needs, taken before the record goes (its address and pinned key).
+    const was = { ...p };
     this.trust.remove(a, peerId);
     // A link invite removed here is never sent again: its secret leaves memory with the pair.
     this.joinSecrets.delete(peerId);
     for (const t of this.store.listInbound()) if (t.peerId === peerId) this.closeInbound(t, "pair-removed");
     this.journalPeer(ev, p, caller);
     await Promise.all([this.store.persistInbox(), this.trust.persist()]);
+    const rec = was.login && was.keyId && was.key ? this.trust.removals().find((r) => r.login === was.login && r.keyId === was.keyId) : undefined;
+    // A pair read without its seal has an unproven address: nothing goes there.
+    if (rec && was.key && !was.untrusted && this.enabled) {
+      const key = was.key;
+      const run = this.sendOnce(`bye:${rec.keyId}`, () => this.sendBye({ ...rec, key }, true)).catch(() => undefined);
+      this.byes = Promise.all([this.byes, run]);
+    }
+  }
+
+  /** Disconnect notices on the way (tests wait on it; Remove never does). */
+  byes: Promise<unknown> = Promise.resolve();
+
+  /** One disconnect notice to the Mac of a removal record. 200 (the other Mac took it), 403 and 404 (it does not know
+   *  this Mac, or an older build without the route) end it; anything else is owed until BYE_OWED_MS after the first
+   *  try and sent again from the tick. */
+  private async sendBye(r: RemovalRecord & { key: JwkP256 }, first: boolean): Promise<"ok" | "unreachable"> {
+    const res = await this.client.bye(r.address, r.key);
+    const status = res.kind === "network" ? null : res.status;
+    const done = res.kind === "ok" || ((res.kind === "error" || res.kind === "refused") && (status === 403 || status === 404));
+    const who = { login: r.login, displayName: "" };
+    if (done) {
+      if (!first) this.trust.setByeOwed(r.keyId, r.login, null);
+      this.journalPeer("peer.bye-sent", who, undefined, res.kind === "ok" ? "delivered" : status === 404 ? "unknown-route" : "refused");
+      return "ok";
+    }
+    if (first) {
+      this.trust.setByeOwed(r.keyId, r.login, this.now() + BYE_OWED_MS, r.key);
+      this.journalPeer("peer.bye-sent", who, undefined, "owed");
+    }
+    return "unreachable";
+  }
+
+  // ── pair lifecycle (etap 1) ──
+
+  /** Gate: the other Mac removed the pair (`pair/bye`): `gone`, its open requests here closed (`pair-removed`), both
+   *  files on disk before the answer (PersistError otherwise; the lowering holds in memory). */
+  private async peerGone(p: PeerRecord): Promise<PeerRecord | null> {
+    const g = this.trust.markGone(p.peerId);
+    for (const t of this.store.listInbound()) if (t.peerId === p.peerId) this.closeInbound(t, "pair-removed");
+    await Promise.all([this.store.persistInbox(), this.trust.persist()]);
+    return g;
+  }
+
+  /** Gate: the other Mac said goodbye and its person now invites this Mac again with the same pinned key: the pair
+   *  here takes their invite (`gone` cleared, on disk first) and our `pair/accept` goes from the owed pass (kept for
+   *  OUTBOX_TTL_MS, so a restart or a closed entrance retries it). */
+  private async rejoin(peerId: string, inviteId: string): Promise<PeerRecord | null> {
+    const p = await this.trust.rejoin(peerId, inviteId, this.now() + OUTBOX_TTL_MS);
+    if (!p) return null;
+    // Sent right away in the background (the inviting side has its invite on disk before it sends `pair`); a failure
+    // waits for the owed pass.
+    this.owedNext.delete(`accept:${peerId}`);
+    if (this.enabled) {
+      const run = this.owedTry(`accept:${peerId}`, () => this.sendAccept(peerId))
+        .then((ok) => { if (ok) this.trust.setOwed(peerId, { owedAcceptUntil: null }); }, () => undefined);
+      this.rejoins = Promise.all([this.rejoins, run]);
+    }
+    return p;
+  }
+  /** Answers of `rejoin` on the way (tests wait on it). */
+  rejoins: Promise<unknown> = Promise.resolve();
+
+  /** A repair exchange ended with the pinned key: requests that wait for the pair go now. */
+  private async finishRepair(peerId: string): Promise<PeerRecord | null> {
+    const p = await this.trust.finishRepair(peerId);
+    if (p) this.runner?.wakePeer(peerId);
+    return p;
+  }
+
+  /** The automatic repair of a pair the other Mac no longer knows while this Mac keeps its pinned key (the runner
+   *  calls it, at most once per hour and six times a day; only for an active pair, never one that is `gone`, paused or
+   *  untrusted). The Mac that
+   *  accepted the first pairing sends its `pair/accept` again (also long after the owed window); otherwise, or when
+   *  that answer is refused, a `pair` request with the repair header and the pinned key as the key expected. The pair
+   *  here stays as it is (same id, key and state). */
+  async autoRepair(given: PeerRecord): Promise<void> {
+    const p = this.trust.byId(given.peerId);
+    if (!this.selfAddress || !this.enabled || !p || !p.key || p.gone || p.untrusted || p.state !== "active") return;
+    // A person's Reconnect still being delivered goes by the owed pass (without the header).
+    if (p.owedInviteUntil) return;
+    this.journalPeer("peer.repair-tried", p, undefined, p.inviteId ? "accept" : "pair");
+    if (p.inviteId) {
+      const r = await this.client.pairAccept(p.address, p.key, this.pairBody(p.inviteId));
+      if ((r.kind === "ok" || r.kind === "error") && typeof r.protocol === "number") this.trust.noteProtocol(p.peerId, r.protocol, r.protocolMin ?? null);
+      if (r.kind === "ok") { this.runner?.wakePeer(p.peerId); return; }
+      // Only a refusal says the other Mac lost our accepted invite too; anything else waits for the next try.
+      if (!((r.kind === "refused" || r.kind === "error") && r.status === 403)) return;
+    }
+    try { await this.sendRepair(p.peerId, { repair: true }); } catch (e) {
+      if (!(e instanceof TrustError)) throw e;
+    }
+  }
+
+  /** One repair request: the exchange (invite id, sealed expected key) is on disk first, then `pair` goes with the
+   *  pinned key verifying the answer. `invited` = the other person sees a card; the pinned key already active there =
+   *  done at once; a signed `removed` (only to the repair header) = `gone`. */
+  private async sendRepair(peerId: string, opts: { repair: boolean; approval?: { a: HumanApproval; action: "reconnect" | "invite"; subject: string };
+    expectKeyId?: string; link?: string; timeoutMs?: number }): Promise<ReconnectState> {
+    const p = await this.trust.commitRepair(await this.trust.planRepair(peerId, { ...(opts.approval ? { approval: opts.approval } : {}),
+      ...(opts.expectKeyId ? { expectKeyId: opts.expectKeyId } : {}) }));
+    if (!this.selfAddress || !p.repairInviteId || !p.key) return "unreachable";
+    if (needsUpdate(p) === "you") return "update-needed";
+    const r = await this.client.pair(p.address, this.pairBody(p.repairInviteId, opts.link), { key: p.key, repair: opts.repair,
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
+    if ((r.kind === "ok" || r.kind === "error") && typeof r.protocol === "number") this.trust.noteProtocol(p.peerId, r.protocol, r.protocolMin ?? null);
+    return this.repairAnswer(p, r);
+  }
+
+  private async repairAnswer(p: PeerRecord, r: PeerResult): Promise<ReconnectState> {
+    const state = r.kind === "ok" ? (r.json as { state?: unknown } | null)?.state : undefined;
+    if (r.kind === "ok" && (state === "active" || state === "paused")) {
+      // The other Mac already has this key active: nothing to wait for.
+      await this.finishRepair(p.peerId).catch(() => undefined);
+      return "active";
+    }
+    // The request reached that Mac (a 2xx; one signed by a key other than the pinned one comes from a Mac set up
+    // again, and its person still sees the card).
+    if (r.kind === "ok" || (r.kind === "network" && (r.why === "bad-signature" || r.why === "unsigned") && (r.status ?? 0) >= 200 && (r.status ?? 0) < 300)) {
+      this.trust.noteRepairSent(p.peerId, this.now());
+      return "waiting-for-them";
+    }
+    if (r.kind === "error" && r.status === 403 && (r.json as { error?: unknown } | null)?.error === "removed") {
+      // Its person removed this pair on purpose: no more automatic repairs (a person's Reconnect still may).
+      this.trust.markGone(p.peerId);
+      this.journalPeer("peer.repair-refused", p, undefined, "removed");
+      await this.trust.persist().catch(() => undefined);
+      return "waiting-for-them";
+    }
+    if (r.kind === "refused" && r.status === 403 && typeof r.error === "string" && r.error.startsWith("link-")) throw new LinkJoinError(r.error as LinkEnd);
+    if ((r.kind === "refused" || r.kind === "error") && r.status === 400) return "update-needed";
+    return "unreachable";
+  }
+
+  /** A person's Reconnect (approval `reconnect`, the app only): the pair is overwritten in place (same id, name,
+   *  address, login and key; `gone` cleared; a fresh repair exchange) and the other Mac gets a `pair` request without
+   *  the repair header, which shows its person an ordinary card. A pair read without its seal stays untrusted (the code
+   *  comparison is still needed here). Not delivered yet = owed for 24 h. */
+  async reconnect(a: HumanApproval, peerId: string, caller?: JournalEvent["caller"]): Promise<{ peer: PeerRecord; state: ReconnectState }> {
+    const before = this.trust.byId(peerId);
+    if (!before) throw new TrustError("unknown-peer");
+    const key = `invite:${peerId}`;
+    this.owedNext.delete(key);
+    const state = await this.sendOnce(key, () => this.sendRepair(peerId, { repair: false, approval: { a, action: "reconnect", subject: peerId }, timeoutMs: OWN_PEER_TIMEOUT_MS }));
+    const p = this.trust.byId(peerId) ?? before;
+    this.trust.forgetRemoval({ login: p.login, keyId: p.keyId });
+    this.trust.setOwed(peerId, { owedInviteUntil: state === "unreachable" ? this.now() + OUTBOX_TTL_MS : null });
+    this.journalPeer("peer.reconnect", p, caller, state);
+    // Etap 5: the other Mac does not know this one any more (it shows an ordinary card): it may have been set up again.
+    // The key at its address is proven in the background; another key there waits as a candidate for a person's
+    // "Trust new key" (only a lowering, at this person's Reconnect), so their Connect then completes the repair.
+    if (state === "waiting-for-them") this.rejoins = Promise.all([this.rejoins, this.proveNewKey(peerId).catch(() => undefined)]);
+    return { peer: this.trust.byId(peerId) ?? p, state };
+  }
+
+  private async proveNewKey(peerId: string): Promise<void> {
+    const p = this.trust.byId(peerId);
+    if (!p || !p.keyId) return;
+    const proof = await this.client.proveKey(p.address, KEY_PROOF_MS);
+    const now = this.trust.byId(peerId);
+    if (proof.kind !== "proven" || !now || now.address !== p.address || proof.keyId === now.keyId || proof.keyId === this.signer.keyId()) return;
+    const changed = this.trust.markKeyChanged(peerId, proof.key);
+    if (changed) { this.journalPeer("peer.key-changed", changed, undefined, "reconnect"); this.events.onPeer?.("key-changed", changed); }
+  }
+
+  /** `peers/join` with a link of a Mac whose pair stands here: the same pair, repaired in place (approval `invite`
+   *  for the link's address, as a first paste), with the link's key as the key expected and its secret in the request. */
+  private async joinInPlace(a: HumanApproval, p: PeerRecord, link: ReturnType<typeof parseInviteLink>, caller?: JournalEvent["caller"]): Promise<JoinOutcome> {
+    const key = `invite:${p.peerId}`;
+    this.owedNext.delete(key);
+    const state = await this.sendOnce(key, () => this.sendRepair(p.peerId, { repair: false, approval: { a, action: "invite", subject: link.address },
+      expectKeyId: link.keyId, link: link.secret }));
+    this.trust.forgetRemoval({ address: link.address });
+    this.trust.setOwed(p.peerId, { owedInviteUntil: state === "unreachable" ? Math.min(this.now() + OUTBOX_TTL_MS, link.expiresAt) : null });
+    this.journalPeer("peer.reconnect", p, caller, state);
+    const peer = this.trust.byId(p.peerId) ?? p;
+    if (state === "update-needed") throw new LinkJoinError("update-needed");
+    return { peer, delivered: state === "active" || state === "waiting-for-them", hint: state === "unreachable" ? "unreachable" : null, already: true };
   }
 
   /** Gate: an incoming invite, on disk before 202 (`viaLink`: it spent a link made here). */
@@ -867,7 +1229,9 @@ export class MultiplayerCore {
   /** Gate: the other Mac accepted our invite, on disk before 200; it waits for the code comparison here (sealed cores:
    *  whatever login it claims). */
   async completeInvite(peerId: string, login: string, key: import("./types").JwkP256, inviteId: string, version: string | null): Promise<PeerRecord> {
-    return this.trust.commit(this.trust.planCompleteOutgoing(peerId, login, key, inviteId, { selfLogin: this.selfLogin, version }));
+    const p = await this.trust.commit(this.trust.planCompleteOutgoing(peerId, login, key, inviteId, { selfLogin: this.selfLogin, version }));
+    this.trust.forgetRemoval({ login: p.login, keyId: p.keyId });
+    return p;
   }
 
   /** After a key-changed answer: offer our current key with a fresh pairing request (their person confirms it). */
@@ -915,12 +1279,15 @@ export class MultiplayerCore {
     } else if (input.ownSid) throw new OutboundError(400, "own-sid");
     const t: OutboundTask = {
       id: `mpo_${randomBytes(12).toString("hex")}`, peerId: input.peerId, kind: input.kind, quote: input.quote, attachment: input.attachment,
-      contentHash: canonicalHash(outContent({ kind: input.kind, quote: input.quote, attachment: input.attachment, depth: input.depth ?? 0, parentLogin: input.parentLogin ?? null })),
+      contentHash: canonicalHash(outContent({ kind: input.kind, quote: input.quote, attachment: input.attachment, depth: input.depth ?? 0, parentLogin: input.parentLogin ?? null,
+        note: input.note === "update" && input.kind === "ask-person" ? "update" : null })),
       returnTo: input.returnTo, depth: input.depth ?? 0, chainParent: input.chainParent ?? null, parentLogin: input.parentLogin ?? null, referenceTaskIds: input.referenceTaskIds ?? [],
       state: "queued", heldReason: null, failReason: null, declineText: null, remoteTaskId: null, messageId: newMessageId(), attempts: 0,
       nextAttemptAt: now, pollDelayMs: 0, createdAt: now, lastContactAt: null, statusAt: { sent: now }, answer: null, delivery: null,
       ...(input.kind === "own-prompt" ? { ownSid: input.ownSid } : {}),
+      ...(input.note === "update" && input.kind === "ask-person" ? { note: "update" as const } : {}),
       ...(input.returnTo && input.returnName ? { returnName: input.returnName } : {}),
+      ...(typeof input.hidden === "number" && Number.isSafeInteger(input.hidden) && input.hidden > 0 ? { hidden: Math.min(input.hidden, 999) } : {}),
     };
     return t;
   }
@@ -962,6 +1329,16 @@ export type { TrustStore, PeerChange };
  *  `clock-skew`; the tries go on) and `already` when the link was pasted again for a pair that already waits. */
 export interface JoinOutcome { peer: PeerRecord; delivered: boolean; hint: string | null; already?: true }
 
+/** What a Reconnect answers: the pair works again, the other person sees a card, the other Mac did not answer (tried
+ *  again for 24 h), or one of the two Macs must update first. */
+export type ReconnectState = "active" | "waiting-for-them" | "unreachable" | "update-needed";
+
+/** Etap 5: the Tailscale identity did not confirm the pair (another login, another key at the address, no proof). */
+export class IdentityError extends Error {
+  readonly code = "identity-unconfirmed";
+  constructor() { super("identity-unconfirmed"); }
+}
+
 export class LinkJoinError extends Error {
   constructor(readonly code: LinkEnd | "own-link") { super(code); }
 }
@@ -970,8 +1347,10 @@ export class LinkJoinError extends Error {
  *  now, refused the request, or needs an update to know links. */
 export type LinkEnd = "link-used" | "link-expired" | "link-invalid" | "not-accepting" | "bad-request" | "update-needed";
 
-/** The content an outgoing task carries, as hashed for `contentHash` and for its seal. */
-export function outContent(t: Pick<OutboundTask, "kind" | "quote" | "attachment" | "depth"> & { parentLogin?: string | null }): object {
+/** The content an outgoing task carries, as hashed for `contentHash` and for its seal (`note` only when there is one,
+ *  so the hash of every task without it stays what it was). */
+export function outContent(t: Pick<OutboundTask, "kind" | "quote" | "attachment" | "depth"> & { parentLogin?: string | null; note?: "update" | null }): object {
   return { attachment: t.attachment ? { filename: t.attachment.filename, mediaType: t.attachment.mediaType, sha256: t.attachment.sha256 } : null,
-    chain: (t.depth ?? 0) > 0 ? { depth: t.depth, parentLogin: t.parentLogin ?? null } : null, kind: t.kind, quote: t.quote };
+    chain: (t.depth ?? 0) > 0 ? { depth: t.depth, parentLogin: t.parentLogin ?? null } : null, kind: t.kind, quote: t.quote,
+    ...(t.note === "update" ? { note: "update" } : {}) };
 }

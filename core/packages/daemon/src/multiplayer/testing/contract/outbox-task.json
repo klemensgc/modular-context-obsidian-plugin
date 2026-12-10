@@ -20,15 +20,25 @@
       ],
       "side": {
         "label": "Waiting for his Mac",
-        "reason": "asleep"
+        "reason": "asleep",
+        "why": "offline"
       },
       "stop": "interrupt-confirmed",
+      "wait": {
+        "why": "repair",
+        "reason": "not-paired"
+      },
+      "decideBy": 1800086400000,
       "delivery": "card-only",
       "returnTo": "00000000-0000-4000-8000-000000000001",
       "deliveryNote": "pasted",
       "deliveryAt": 1800000060000,
       "returnName": "api-refactor",
       "executor": "codex-task",
+      "agent": {
+        "stage": "working",
+        "since": 1800000000000
+      },
       "depth": 0,
       "createdAt": 1800000000000,
       "endedAt": 1800000060000,
@@ -71,9 +81,16 @@
     "task.live",
     "task.live.lastContactAt",
     "task.attachment",
-    "task.answer"
+    "task.answer",
+    "task.side.why",
+    "task.wait",
+    "task.wait.why",
+    "task.wait.reason",
+    "task.decideBy",
+    "task.agent"
   ],
   "optional": [
-    "task.cancelSaved"
+    "task.cancelSaved",
+    "task.side.why"
   ]
 }

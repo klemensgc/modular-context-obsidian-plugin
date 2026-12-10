@@ -13,6 +13,12 @@ public enum SurfaceTokens {
   public static let minWidth: CGFloat = 300
   /// Najwyżej 320 pt wysokości; dłuższa treść przewija się w środku.
   public static let maxHeight: CGFloat = 320
+  /// Etap 3: większy panel People (rozmowa): 560 pt (najmniej 440), wysokość 300…520 pt. Tylko People; pozostałe
+  /// karty pod wcięciem zachowują 360 × ≤320 (MULTIPLAYER-OD-NOWA §6 interpretacja 1).
+  public static let peopleWidth: CGFloat = 560
+  public static let peopleMinWidth: CGFloat = 440
+  public static let peopleMinHeight: CGFloat = 300
+  public static let peopleMaxHeight: CGFloat = 520
   public static let radius: CGFloat = 14
   /// Wnętrze: góra 11, boki 14, dół 10.
   public static let padTop: CGFloat = 11

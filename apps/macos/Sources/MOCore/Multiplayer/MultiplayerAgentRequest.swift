@@ -14,7 +14,9 @@
 //   · „stopped” pochodzi wyłącznie z karty usługi (`stop: confirmed`); po geście stan to „stopping”, a zatrzymanie
 //     niepotwierdzone mówi to wprost; hamulec to mała ikona w wierszu tytułu;
 //   · odpowiedź agenta i każdy tekst od osoby są danymi: bez znaków sterujących i znaków zmiany kierunku pisma;
-//   · kropka agenta, który skończył, zostaje zielona.
+//   · kropka agenta, który skończył, zostaje zielona;
+//   · sesja na liście „who answers” to krótki tytuł zadania (usługa: `sessionTitle` w dock-model.ts) i obok, osobną
+//     przygaszoną kolumną, projekt; nazwa projektu nie stoi przed tytułem.
 import Foundation
 
 // MARK: odpowiedzi usługi
@@ -134,6 +136,8 @@ public struct MPAgentRequestState: Equatable, Sendable {
     case project
     /// Wybór trybu nowego zadania Codexa.
     case access
+    /// Etap 2: odpowiedź osoby tutaj na pytanie agenta (pole w `reason`).
+    case ownerReply
   }
   /// Wiersz z fokusem na karcie.
   public enum Focus: Hashable, Sendable {
@@ -172,6 +176,8 @@ public struct MPAgentRequestState: Equatable, Sendable {
   /// Wybór widoczny na ekranie (`MPAgentPick.key`) i chwila, od której `allow` może go zatwierdzić.
   public var armKey = ""
   public var armedAt: Double = 0
+  /// Etap 2: chwila, gdy „let my agent answer” stanęło na ekranie (zgoda dopiero po `armMs`, jak przy sesji).
+  public var agentArmedAt: Double?
   /// Chwila, od której wiersz `can change files` stoi pod fokusem w kroku `access?` (zapis liczy się po `armMs`).
   public var writeArmedAt: Double = 0
 
@@ -212,6 +218,12 @@ public enum MultiplayerAgentRequestPane {
   public static func armed(_ r: MPAgentRequestState, now: Double) -> Bool {
     guard let p = pick(r) else { return false }
     return p.key == r.armKey && now - r.armedAt >= armMs
+  }
+
+  /// Etap 2: „Allow”/„Always allow” dla agenta, który odpowiada, liczy się po `armMs` od pokazania tej propozycji.
+  public static func agentArmed(_ r: MPAgentRequestState, now: Double) -> Bool {
+    guard r.card?.superagent?.available == true, let at = r.agentArmedAt else { return false }
+    return now - at >= armMs
   }
 
   /// Zapis plików w kroku `access?` liczy się w chwili `now`: wiersz zapisu był pod fokusem co najmniej `armMs`.
@@ -283,6 +295,21 @@ public enum MultiplayerAgentRequestPane {
   }
 
   /// Nazwa (sesji, projektu) w zdaniu: w jednej linii, ucięta wielokropkiem.
+  /// Szerokość kolumn wiersza „who answers” w znakach: tytuł sesji i projekt obok niego.
+  public static let titleChars = 18
+  public static let projectChars = 16
+
+  /// Tytuł sesji bez nazwy projektu z przodu. Regułę trzyma usługa (`sessionTitle`); tu tylko zabezpieczenie na starszą
+  /// usługę, która jeszcze podaje „<projekt> · <tytuł>”: przedrostek równy projektowi (bez względu na wielkość liter)
+  /// znika, każda inna nazwa zostaje.
+  public static func sessionTitle(_ name: String, project: String?) -> String {
+    let n = MultiplayerPane.clean(name).trimmingCharacters(in: .whitespaces)
+    guard let p = project.map({ MultiplayerPane.clean($0).trimmingCharacters(in: .whitespaces) }), !p.isEmpty else { return n }
+    let lead = p + " · "
+    guard n.count > lead.count, n.lowercased().hasPrefix(lead.lowercased()) else { return n }
+    return String(n.dropFirst(lead.count)).trimmingCharacters(in: .whitespaces)
+  }
+
   static func short(_ s: String, _ max: Int = 20) -> String {
     let n = MultiplayerPane.clean(s)
     return n.count <= max ? n : String(n.prefix(max - 1)) + "…"
@@ -361,9 +388,42 @@ public enum MultiplayerAgentRequestPane {
     switch outcome(r, now: now) {
     case nil:
       pending(&m, r, c, who: who, quote: quote, now: now)
+    case "answer-ready"?:
+      // Etap 2: odpowiedź agenta czeka na Ciebie („Hold answers for review”); wychodzi dopiero po kliknięciu.
+      m.state = "your agent’s answer"; m.stateTone = .tx2
+      m.lines = [.quote(quote, done: true), .gap]
+      if let a = c.answer { m.lines.append(.signed("✓", MultiplayerQuestionPane.cleanMultiline(a.text), sign: .tx2, tone: .tx)) }
+      m.lines.append(.text(MultiplayerPane.fit("\(who) gets it when you send it", "they get it when you send it", max: 44), .dim))
+      m.keys = [MPKey(.cmdEnter, "⌘↵", "send", .sendHeldAnswer), back]
+    case "allowed"? where c.executor?.kind == "superagent" && !r.stopping:
+      // Etap 2: agent, który odpowiada innym. Propozycja pracy i pytanie do Ciebie czekają na Twój ruch.
+      let sa = c.superagent
+      m.lines = [.quote(quote, done: true), .gap]
+      m.state = MPSuperagentText.stage(sa).lowercased(); m.stateTone = .tx2; m.stateDot = sa?.stage == "working" || sa?.stage == "queued"
+      m.brake = MPBrake(enabled: true, help: "Stop ⌘.", action: .stopWork)
+      m.keys = [back]
+      switch sa?.stage {
+      case "needs-person"?:
+        if let p = sa?.proposal { m.lines.append(.signed("→", MultiplayerPane.clean(p.summary), sign: .tx2, tone: .tx)) }
+        if c.startHash != nil { m.keys = [MPKey(.cmdEnter, "⌘↵", "start an agent", .startAgent), back] }
+      case "asks-owner"?:
+        if let q = sa?.ownerAsk { m.lines.append(.signed("?", MultiplayerPane.clean(q.text), sign: .tx2, tone: .tx)) }
+        if r.step == .ownerReply {
+          m.lines.append(.answerField(r.reason, placeholder: "your reply", focused: true))
+          m.keys = [MPKey(.enter, "↵", "send", .sendOwnerReply), MPKey(.esc, "esc", "back", .back)]
+        } else if sa?.ownerAsk?.replied != true {
+          m.keys = [MPKey(.enter, "↵", "reply", .armOwnerReply), back]
+        }
+      default:
+        m.lines.append(.text(sa?.projects.isEmpty == false ? "reads \(sa!.projects.joined(separator: ", ")) · only reads" : "only reads", .dim))
+      }
     case "allowed"?, "working"?:
       let working = c.state == "working"
       m.lines = [.quote(quote, done: true), .gap] + executorRows(c, codex: codex, session: session, project: project)
+      if !working, !codex, c.wait != nil, c.startHash != nil, !r.stopping {
+        // Sesja zajęta: zamiast czekać, nowa sesja w tym samym projekcie.
+        m.keys = [MPKey(.cmdEnter, "⌘↵", "start a new agent instead", .startAgent)]
+      }
       if r.stopping {
         m.state = "stopping"; m.stateTone = .amber
         m.lines += [.text(codex ? "asked Codex to stop · waiting for it to end"
@@ -371,7 +431,11 @@ public enum MultiplayerAgentRequestPane {
         m.brake = MPBrake(enabled: false, help: "Stop", action: .stopWork)
       } else {
         m.state = working ? "working" : "allowed"; m.stateTone = .tx2; m.stateDot = true
-        if !working {
+        if !working, !codex, let w = c.wait {
+          // Zgoda jest, prompt nie wpisany: która blokada sesji go trzyma i jak długo usługa próbuje.
+          m.lines += [.text("waiting for \(session ?? "the session") · \(MPExecWait.why(w.reason))", .tx2),
+                      .text("it tries for 10 min", .dim)]
+        } else if !working {
           m.lines += [.text(codex ? "the Codex task is starting" : "waiting for \(session ?? "the session") to be free", .tx2)]
         } else {
           m.lines += [.text(codex ? "Codex works on it in \(project ?? "the project")"
@@ -380,7 +444,7 @@ public enum MultiplayerAgentRequestPane {
         m.lines.append(.text(unreviewed, .dim))
         m.brake = MPBrake(enabled: true, help: working ? "Stop ⌘." : "Cancel ⌘.", action: .stopWork)
       }
-      m.keys = [back]
+      m.keys += [back]
     case "answered"?:
       m.state = tail("answered"); m.stateTone = .tx2
       m.lines = [.quote(quote, done: true), .gap,
@@ -505,11 +569,15 @@ public enum MultiplayerAgentRequestPane {
   private static func pending(_ m: inout MultiplayerPaneModel, _ r: MPAgentRequestState, _ c: MultiplayerInboxCard, who: String,
                               quote: String, now: Double) {
     let left = remaining(r, now: now)
-    m.side = MPSide(text: "expires \(MultiplayerQuestionPane.clock(left))", tone: (left / 1000).rounded(.up) < 120 ? .amber : .dim)
+    m.side = MPSide(text: "expires \(MultiplayerPersonPane.left(left))", tone: (left / 1000).rounded(.up) < 120 ? .amber : .dim)
     let decline = MPKey(.cmdDelete, "⌘⌫", "decline", .armDecline, keeps: true)
     let later = MPKey(.esc, "esc", "later", .later)
     let projects = r.answerers?.codex?.projects ?? []
     switch r.step {
+    case .ownerReply:
+      // Krok pytania agenta stoi tylko po zgodzie; przed decyzją nie ma czego odpowiadać.
+      m.lines = [.quote(quote, done: true)]
+      m.keys = [later]
     case .reason:
       m.state = "decline?"; m.stateTone = .amber
       m.lines = [.quote(quote, done: true), .gap,
@@ -574,8 +642,10 @@ public enum MultiplayerAgentRequestPane {
       for s in sessions where shown.contains(s.sid) {
         // Stan nieznany (usługa go nie podała) nie jest „idle”: kropka jak przy pracy i słowo `unknown`.
         let idle = s.idle == true
-        lines.append(.answerer(MPAnswererRow(id: s.sid, sign: .dot(idle ? .idle : .working), name: short(s.name, 18),
-                                             detail: s.project.map { short($0, 16) } ?? "",
+        // Tytuł sesji i projekt jako dwie kolumny (projekt przygaszony, nigdy przed tytułem).
+        lines.append(.answerer(MPAnswererRow(id: s.sid, sign: .dot(idle ? .idle : .working),
+                                             name: short(sessionTitle(s.name, project: s.project), titleChars),
+                                             detail: s.project.map { short($0, projectChars) } ?? "",
                                              state: idle ? "idle" : (s.idle == false ? "working" : "unknown"),
                                              stateTone: s.idle == nil ? .dim : .tx2, focused: r.focus == .session(s.sid), dimmed: false)))
       }
@@ -631,7 +701,14 @@ public enum MultiplayerAgentRequestPane {
         // `↵ choose` (nie `project`): z czasem po prawej linia mieści `decline` w całości.
         m.keys = [MPKey(.enter, "↵", "choose", .openProject), decline, later]
       default:
-        m.keys = (p == nil ? [] : [MPKey(.cmdEnter, "⌘↵", "allow", .allowAgent)]) + [decline, later]
+        // Etap 2: gdy agent, który odpowiada, może wziąć prośbę, „Allow” to on (`⌘↵`), „Always allow” to `⌘G`,
+        // a wybrana sesja zostaje pod `⌘R` (karta pokazuje ją pod „More”).
+        if let sa = c.superagent, sa.available, sa.contentHash != nil {
+          m.keys = [MPKey(.cmdEnter, "⌘↵", "let my agent answer", .allowSuperagent), MPKey(.cmdG, "⌘G", "always allow", .alwaysAllowSuperagent)]
+            + (p == nil ? [] : [MPKey(.cmdR, "⌘R", "this session", .allowAgent, side: true)]) + [decline, later]
+        } else {
+          m.keys = (p == nil ? [] : [MPKey(.cmdEnter, "⌘↵", "allow", .allowAgent)]) + [decline, later]
+        }
       }
       if r.saving { m.sentence = ("saving…", .dim) }
     }

@@ -3,8 +3,10 @@
  *  - One prompt, built by code from a template, sent through InputService as caller `peer` with a one-time grant.
  *    The grant is minted only while the task is `allowed` and nothing was handed off yet; a send whose text may
  *    have reached the terminal is never repeated.
- *  - Busy session: retry every 2 s up to 10 minutes, then FAILED `agent-unavailable` (nothing was typed). Codex:
- *    FAILED `codex-unsupported` without any send.
+ *  - Busy session: retry every 2 s up to 10 minutes, then FAILED `agent-unavailable` (nothing was typed). Meanwhile the
+ *    task keeps the input guard that refuses it (`execWait`, shown on the card and to the sender as `wait`), and the
+ *    journal names each new guard once (`in.exec-wait`, `exec.code`) and the last one on the failure. Codex: FAILED
+ *    `codex-unsupported` without any send.
  *  - Nothing is sent once the pair no longer allows it (paused, removed, untrusted; for a prompt from another Mac of
  *    ours also the role `own` and the switch `ownControl`), checked right before every try: FAILED, nothing typed.
  *  - Another person's request is sent only while the session's permission mode is as the person approved it, checked
@@ -39,6 +41,8 @@ import type { InboundReason, InboundTask } from "./types";
  *  failing for FINISH_GIVE_UP_MS; before that it stays working and a later Stop or a restart reads the turn again. */
 const FINISH_TRIES = 5;
 const FINISH_GIVE_UP_MS = FINISH_TRIES * EXEC_RETRY_MS;
+/** An InputService refusal reason as it may be written to the journal (a short code). */
+const GUARD_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
 type LogFn = (event: string, fields?: Record<string, string | number | boolean | null>) => void;
 
@@ -87,13 +91,32 @@ export class Executor {
   private readonly ends = new Map<string, { at: number; failed: boolean }>();
   detach(): void { this.off?.(); this.off = null; this.stopped = true; }
 
-  private fail(t: InboundTask, reason: InboundReason, expect: InboundTask["state"]): void {
+  /** `guard`: the input guard that refused the prompt last (journal `exec.code`, a class only). */
+  private fail(t: InboundTask, reason: InboundReason, expect: InboundTask["state"], guard?: string | null): void {
     try {
       this.d.store.updateInbound(t.id, { state: "failed", reason }, { expectState: expect });
       this.d.grants.revokeTask(t.id);
       void this.d.journal.append({ ev: "in.failed", side: "in", taskId: t.id, kind: t.kind, peer: { login: t.owner, displayName: this.nameOf(t) },
-        content: { reason } });
+        content: { reason }, ...(guard ? { exec: { executor: "claude-session" as const, outcome: reason, code: guard } } : {}) });
     } catch (e) { if (!(e instanceof StoreError)) throw e; }
+  }
+
+  /** An input guard refused the prompt of an approved task (it will be tried again): the task keeps the guard, since
+   *  when and the number of tries. A new guard is written to disk and named once in the journal and the service log
+   *  (a class only, never the text); the same guard again only counts the try in memory. */
+  private noteWait(t: InboundTask, reason: string): void {
+    const now = this.d.now();
+    const prev = t.execWait ?? null;
+    try {
+      if (prev && prev.reason === reason) {
+        this.d.store.noteInbound(t.id, { execWait: { ...prev, tries: prev.tries + 1 } }, { expectState: "allowed" });
+        return;
+      }
+      this.d.store.updateInbound(t.id, { execWait: { reason, since: now, tries: 1 } }, { expectState: "allowed" });
+    } catch (e) { if (!(e instanceof StoreError)) throw e; return; }
+    this.log("mp.exec.wait", { reason });
+    void this.d.journal.append({ ev: "in.exec-wait", side: "in", taskId: t.id, kind: t.kind, peer: { login: t.owner, displayName: this.nameOf(t) },
+      exec: { executor: "claude-session", outcome: "waiting", code: reason } });
   }
 
   private unpermittedReason(t: InboundTask): InboundReason {
@@ -148,7 +171,7 @@ export class Executor {
   private async run(taskId: string): Promise<void> {
     let t = this.d.store.getInbound(taskId);
     if (!t || t.state !== "allowed" || !t.agentSid || t.executor?.kind === "codex-task") return;
-    const sid = t.agentSid;
+    let sid = t.agentSid;
     const session = this.d.host.sessions().find((s) => s.sid === sid);
     if (!session) { this.fail(t, "agent-unavailable", "allowed"); return; }
     if (session.agent === "codex") { this.fail(t, "codex-unsupported", "allowed"); return; }
@@ -166,6 +189,9 @@ export class Executor {
     for (;;) {
       t = this.d.store.getInbound(taskId);
       if (!t || t.state !== "allowed" || t.handedOffAt) return;
+      // Etap 2 ("Start a new agent instead"): the person moved the request from a busy session to a new one; the same
+      // prompt goes there (the session is read again before every try).
+      if (t.agentSid && t.agentSid !== sid) sid = t.agentSid;
       const s = this.d.host.sessions().find((x) => x.sid === sid);
       if (!s) { this.fail(t, "agent-unavailable", "allowed"); return; }
       const bar = Executor.permissionBar(t, s);
@@ -207,7 +233,7 @@ export class Executor {
           if (!cur || cur.state !== "allowed") return;
         }
         if (typed) {
-          const w = this.d.store.updateInbound(t.id, { state: "working", workingAt: this.d.now() }, { expectState: "allowed" });
+          const w = this.d.store.updateInbound(t.id, { state: "working", workingAt: this.d.now(), execWait: null }, { expectState: "allowed" });
           void this.d.journal.append({ ev: "in.working", side: "in", taskId: w.id, kind: w.kind, peer: { login: w.owner, displayName: name } });
           try { this.d.onWorking?.(w); } catch { /* live view never fails the hand-off */ }
           // Confirmed late: the turn may have ended while it waited (its Stop found no working task then).
@@ -220,11 +246,15 @@ export class Executor {
         }
         return;
       }
-      if (!r.reason || !BUSY_REASONS.has(r.reason) || this.d.now() >= deadline) {
+      const busy = !!r.reason && BUSY_REASONS.has(r.reason);
+      if (!busy || this.d.now() >= deadline) {
         const cur = this.d.store.getInbound(taskId);
-        if (cur && cur.state === "allowed") this.fail(cur, r.reason === "unsupported" ? "codex-unsupported" : "agent-unavailable", "allowed");
+        // The guard that refused last is named in the journal (a short class from InputService, never text).
+        const guard = r.reason && GUARD_RE.test(r.reason) ? r.reason : null;
+        if (cur && cur.state === "allowed") this.fail(cur, r.reason === "unsupported" ? "codex-unsupported" : "agent-unavailable", "allowed", guard);
         return;
       }
+      this.noteWait(t, r.reason!);
       await this.sleep(EXEC_RETRY_MS);
     }
   }

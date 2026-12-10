@@ -236,7 +236,8 @@ final class BoardBridge {
   private func handoff(_ h: BridgeHandoff) {
     var shot: String?
     if case let .draft(d) = h.target, let name = d.shotName, shots.handoff(name) { shot = name }
-    MacBoardWindow.show()
+    // Dotyk modułu idzie z IOHID wprost do strony (nie przez `NSEvent`): jawny gest człowieka.
+    WindowRegistry.shared.raising(.gesture, source: .moduleTouch) { MacBoardWindow.show() }
     guard let w = MacBoardWindow.current else { return }
     switch h.target {
     case .draft: w.deliver(h.target.openScript(shotName: shot), to: .moOpenTask)
@@ -411,8 +412,7 @@ final class ProjectPicker {
       completion(r == .OK ? p.url?.standardizedFileURL.path : nil)
     }
     if let w = window, w.isVisible {
-      WindowRegistry.shared.front(w)
-      p.beginSheetModal(for: w, completionHandler: done)
+      Modals.sheet(p, on: w, done: done)                 // okno tablicy najpierw na wierzch, potem arkusz
       return true
     }
     p.begin(completionHandler: done)

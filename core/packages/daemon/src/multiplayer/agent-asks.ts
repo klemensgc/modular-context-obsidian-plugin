@@ -12,7 +12,15 @@
  *
  *  Limits: one waiting request per session, five per Mac, a quiet period for a session after a decline, and a daily
  *  cap of requests per Mac (kept on disk, so a restart does not reset it). Every send leaves a journal line and an
- *  entry in the trail the app lists (`agent/asks` → `sent`). Requests themselves live in memory (lost on restart). */
+ *  entry in the trail the app lists (`agent/asks` → `sent`). Requests themselves live in memory (lost on restart).
+ *
+ *  Etap 4, `/ask` from the terminal (`modularos ask`): the session is the one the `modularos` verdict found, the person
+ *  is named by the first words of the question (a confirmed pair of another person, `resolvePerson`). A question the
+ *  person typed and the service vouched for (`ask-typed.ts`) is sent at once (`sendTyped`, mode `typed`); any other is
+ *  a request that waits for "Send" here with the limits above (mode `agent`). Such questions carry no `returnTo`:
+ *  nothing is pasted, the answer is handed once to the command that waits in the asking session (`returnAnswer`,
+ *  recorded on disk before the text leaves), and only to a session that asks permission questions. The trail keeps
+ *  the session of every sent question, so a restart does not lose who waits for it. */
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { PeerInfo } from "../core/peer-guard";
@@ -20,8 +28,10 @@ import type { MultiplayerCore } from "./core";
 import { AtomicJsonFile, PersistError, persistCause, readJsonFile } from "./fsx";
 import type { FlowHost } from "./host";
 import { OutboundError, parseDraft, type Outbound, type OutboundDraft, type Preview } from "./outbound";
-import { isObj, SchemaError } from "./schema";
-import { outboundLabel, type OutboundTask } from "./types";
+import { isObj, needsUpdate, SchemaError } from "./schema";
+import { outboundLabel, type OutboundTask, type PeerRecord } from "./types";
+import { sessionTitle } from "../core/dock-model";
+import { ASK_FINAL, askStage, safeAskName, type AskPosition } from "./ask-line";
 
 export const AGENT_ASKS_FILE = "agent-asks.json";
 /** Waiting requests one session may have. */
@@ -33,7 +43,7 @@ export const ASK_QUIET_MS = 10 * 60 * 1000;
 /** Requests agents of this Mac may record in 24 hours. */
 export const ASK_DAY_MAX = 20;
 /** A request nobody decided on expires after this long. */
-export const ASK_TTL_MS = 60 * 60 * 1000;
+export const ASK_TTL_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TRAIL_MAX = 200;
 const TRAIL_KEEP_MS = 30 * DAY_MS;
@@ -42,6 +52,10 @@ const FINISHED_KEEP = 50;
 const NAME_MAX = 64;
 
 export type AskState = "waiting" | "sent" | "declined" | "expired" | "withdrawn";
+/** `typed`: the person typed `/ask` and the service vouched for it (sent without a click); `agent`: everything else. */
+export type AskMode = "agent" | "typed";
+/** Longest question `modularos ask` takes (stdin or a typed `/ask`). */
+export const ASK_COMMAND_TEXT_MAX = 4000;
 
 export interface AgentAsk {
   id: string;
@@ -53,9 +67,21 @@ export interface AgentAsk {
   state: AskState;
   decidedAt: number | null;
   outboundId: string | null;
+  /** Etap 4: how the question came (absent = `agent`, the MCP path). */
+  mode?: AskMode;
+  /** Etap 4: asked through `modularos ask` (the answer goes to the waiting command, never pasted). */
+  command?: boolean;
 }
 
-interface TrailEntry { outId: string; askId: string; sid: string; to: string; at: number }
+/** `mode`, `command`, `returned` (etap 4, optional: an older build skips them): how it was asked, through the command,
+ *  and when its answer was handed to the waiting command (once). */
+interface TrailEntry { outId: string; askId: string; sid: string; to: string; at: number; mode?: AskMode; command?: boolean; returned?: number }
+
+/** Why a person named in `modularos ask` cannot be asked (codes; the command holds the sentences). */
+export type PersonRefusal = "no-person" | "unknown-person" | "ambiguous-person" | "no-question" | "too-long" | "paused" | "update-needed" | "not-connected";
+
+/** A person as `modularos people` shows them: a safe name and a state from a closed list. */
+export type PersonState = "connected" | "asleep or offline" | "app closed" | "needs reconnect" | "update needed" | "paused" | "waiting to connect";
 interface Saved { v: 1; on: boolean; created: number[]; sent: TrailEntry[] }
 
 const ID_RE = /^mpa_[0-9a-f]{24}$/;
@@ -112,6 +138,178 @@ export class AgentAsks {
     return found.size === 1 ? [...found][0] : null;
   }
 
+  /** Etap 4: people `modularos people` lists and `/ask` may name: pairs of other people (not this login), each with a
+   *  safe name (`safeAskName`) and a state from the last contact (no network probe). */
+  peopleView(): { name: string; state: PersonState }[] {
+    const self = this.core.selfLogin;
+    const outs = this.core.store.listOutbound();
+    return this.core.trust.list()
+      .filter((p) => !!p.key && !(self && p.login === self) && p.state !== "invited-out" && p.state !== "invited-in")
+      .map((p) => ({ name: safeAskName(p.displayName) || "Unnamed", state: this.personState(p, outs) }))
+      .slice(0, 50);
+  }
+
+  private personState(p: PeerRecord, outs: OutboundTask[]): PersonState {
+    if (needsUpdate(p)) return "update needed";
+    if (p.gone || p.repairInviteId) return "needs reconnect";
+    if (p.untrusted || p.state === "unconfirmed" || p.state === "key-changed") return "waiting to connect";
+    if (p.state === "paused") return "paused";
+    if (p.state !== "active") return "waiting to connect";
+    // The newest question still waiting for that Mac says what the last try found.
+    const w = outs.filter((t) => t.peerId === p.peerId && (t.state === "queued" || t.state === "waiting-for-peer" || t.state === "held") && t.lastTry)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    const why = w?.lastTry?.why;
+    return why === "offline" ? "asleep or offline" : why === "closed" ? "app closed" : why === "repair" ? "needs reconnect" : why === "update" ? "update needed" : "connected";
+  }
+
+  /** Etap 4: the person named at the start of a `/ask` text and the question after the name. The longest name that
+   *  matches wins (a whole display name, or its first word when only one person has it); case does not matter. */
+  resolvePerson(args: string): { peerId: string; name: string; question: string } | PersonRefusal {
+    const text = args.replace(/\r\n?/g, "\n").trim();
+    if (!text) return "no-person";
+    const self = this.core.selfLogin;
+    const pairs = this.core.trust.list().filter((p) => !!p.key && !(self && p.login === self) && p.state !== "invited-out" && p.state !== "invited-in");
+    const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("en");
+    const lower = fold(text);
+    const hits: { peerId: string; name: string; len: number; full: boolean }[] = [];
+    for (const p of pairs) {
+      const full = safeAskName(p.displayName);
+      if (!full) continue;
+      const first = full.split(" ")[0];
+      for (const [cand, isFull] of [[full, true], [first, false]] as const) {
+        const c = fold(cand);
+        if (lower.startsWith(c) && (lower.length === c.length || /[\s,:;!?]/.test(lower[c.length]))) hits.push({ peerId: p.peerId, name: full, len: c.length, full: isFull });
+      }
+    }
+    if (!hits.length) return "unknown-person";
+    const best = Math.max(...hits.map((h) => h.len));
+    const top = hits.filter((h) => h.len === best);
+    const ids = new Set(top.map((h) => h.peerId));
+    if (ids.size > 1) return "ambiguous-person";
+    const h = top[0];
+    const question = text.slice(h.len).replace(/^[\s,:;]+/, "").trim();
+    if (!question) return "no-question";
+    if ([...question].length > ASK_COMMAND_TEXT_MAX) return "too-long";
+    const p = this.core.trust.byId(h.peerId)!;
+    if (needsUpdate(p)) return "update-needed";
+    if (p.state === "paused") return "paused";
+    if (p.untrusted || p.state !== "active") return "not-connected";
+    return { peerId: h.peerId, name: h.name, question };
+  }
+
+  /** Etap 4, `modularos ask PERSON` (question on stdin) or a typed `/ask` without the service's consent: a request that
+   *  waits for "Send" here, under the same limits as every agent's request. Nothing is pasted back. */
+  async proposeFromCommand(sid: string, args: string, mode: AskMode = "agent"): Promise<AgentAsk> {
+    const who = this.resolvePerson(args);
+    if (typeof who === "string") throw new OutboundError(409, who);
+    return this.proposeFor(sid, { to: who.peerId, kind: "ask-person", quote: who.question, attachment: null, returnTo: null }, { command: true, mode });
+  }
+
+  /** Etap 4: a `/ask` the person typed, with the service's consent for this one send: previewed (a strong secret blocks,
+   *  a masked part leaves masked) and sent at once, on disk before it is queued. */
+  async sendTyped(sid: string, args: string): Promise<{ ask: AgentAsk; task: OutboundTask; masked: number }> {
+    const who = this.resolvePerson(args);
+    if (typeof who === "string") throw new OutboundError(409, who);
+    const draft: OutboundDraft = { to: who.peerId, kind: "ask-person", quote: who.question, attachment: null, returnTo: null };
+    const preview = await this.outbound.preview(draft, null, { fromAgentAsk: true });
+    if (preview.blocked || !preview.previewToken) throw new OutboundError(422, "strong-secret");
+    // The person typed this text and the service vouched for it: that is the consent to the masked text too.
+    const t = await this.outbound.sendDurable(preview.previewToken, preview.confirm);
+    const now = this.now();
+    const a: AgentAsk = { id: `mpa_${randomBytes(12).toString("hex")}`, sid, createdAt: now, draft, preview, state: "sent", decidedAt: now,
+      outboundId: t.id, mode: "typed", command: true };
+    this.asks.set(a.id, a);
+    this.prune();
+    this.trail(a, t);
+    const p = this.core.trust.byId(draft.to);
+    void this.core.journal.append({ ev: "agent-ask.typed", side: "out", taskId: t.id, kind: "ask-person", caller: "agent",
+      peer: p ? { login: p.login, displayName: p.displayName } : null, content: { quote: preview.exact.quote } });
+    return { ask: a, task: t, masked: preview.masked.hits };
+  }
+
+  /** Etap 4: the newest question of a session asked through the command whose answer was not handed back yet, as the
+   *  command sees it (code, minutes, safe name); null = none. A waiting request is in memory; a sent one is found in
+   *  the trail on disk, so a restart does not lose it. */
+  position(sid: string): { askId: string; outId: string | null; pos: AskPosition; name: string } | null {
+    const now = this.now();
+    this.expire(now);
+    const k = sid.toLowerCase();
+    const mem = [...this.asks.values()].filter((a) => a.command && a.sid.toLowerCase() === k).sort((a, b) => b.createdAt - a.createdAt)[0];
+    const trail = [...this.saved.sent].filter((e) => e.command && e.sid.toLowerCase() === k).sort((a, b) => b.at - a.at)[0];
+    const nameOf = (peerId: string) => safeAskName(this.core.trust.byId(peerId)?.displayName ?? "");
+    if (mem && (!trail || mem.createdAt >= trail.at || mem.outboundId === trail.outId)) {
+      if (mem.state !== "sent") {
+        const stage = mem.state === "waiting" ? "needs-send" : mem.state === "expired" ? "expired" : mem.state === "declined" ? "declined" : "not-sent";
+        return { askId: mem.id, outId: null, pos: { stage }, name: nameOf(mem.draft.to) };
+      }
+    }
+    if (!trail || trail.returned) return null;
+    const t = this.core.store.getOutbound(trail.outId);
+    if (!t) return { askId: trail.askId, outId: trail.outId, pos: { stage: "failed" }, name: nameOf(trail.to) };
+    const p = this.core.trust.byId(t.peerId);
+    const byHand = typeof p?.peerProtocol === "number" && p.peerProtocol < 2;
+    return { askId: trail.askId, outId: t.id, pos: askStage(t, now, { byHand }), name: nameOf(t.peerId) };
+  }
+
+  /** Etap 4: the answer of a sent question, handed once to the command that waits in the asking session. Recorded on
+   *  disk first (`returned`, and on the task `delivered-to-agent` / `returned`); a failed write gives no text (the
+   *  answer stays in the conversation). A session that skips permission questions, or whose mode is not known, gets
+   *  no text from another person. */
+  async returnAnswer(sid: string, outId: string): Promise<{ text: string; from: string; viaAgent: boolean } | "permissions" | "not-saved" | "returned" | null> {
+    const k = sid.toLowerCase();
+    const e = this.saved.sent.find((x) => x.outId === outId && x.command && x.sid.toLowerCase() === k);
+    if (!e) return null;
+    if (e.returned) return "returned";
+    const t = this.core.store.getOutbound(outId);
+    if (!t || t.state !== "answered" || !t.answer || typeof t.answer.text !== "string") return null;
+    const s = this.host.sessions().find((x) => x.sid.toLowerCase() === k);
+    if (!s || !s.permissionMode || s.permissionMode === "bypassPermissions") return "permissions";
+    const now = this.now();
+    try {
+      await this.file.commit(() => {
+        const sent = this.saved.sent.map((x) => x.outId === outId ? { ...x, returned: now } : x);
+        return { ...this.saved, sent };
+      }, () => { this.saved = { ...this.saved, sent: this.saved.sent.map((x) => x.outId === outId ? { ...x, returned: now } : x) }; });
+      await this.core.store.commitOutbound(outId, { delivery: "delivered-to-agent", deliveryNote: "returned", deliveryAt: now }, { expectState: "answered" });
+    } catch { return "not-saved"; }
+    void this.core.journal.append({ ev: "out.delivery", side: "out", taskId: outId, kind: t.kind, content: { reason: "delivered-to-agent returned" } });
+    const p = this.core.trust.byId(t.peerId);
+    return { text: t.answer.text, from: safeAskName(p?.displayName ?? ""), viaAgent: t.answer.viaAgent === true || t.executorKind === "superagent" };
+  }
+
+  /** Etap 4: the command stopped waiting (Ctrl+C) before "Send": the request is withdrawn and the pill goes away. A
+   *  sent question stays (its answer goes to the conversation). */
+  withdraw(sid: string): "withdrawn" | "kept" | "none" {
+    const k = sid.toLowerCase();
+    const a = [...this.asks.values()].filter((x) => x.command && x.sid.toLowerCase() === k && x.state === "waiting").sort((x, y) => y.createdAt - x.createdAt)[0];
+    if (a) { a.state = "withdrawn"; a.decidedAt = this.now(); return "withdrawn"; }
+    return this.position(sid) ? "kept" : "none";
+  }
+
+  /** Etap 4: requests waiting for "Send" (the menu bar counter). */
+  waitingCount(): number {
+    this.expire(this.now());
+    return [...this.asks.values()].filter((a) => a.state === "waiting").length;
+  }
+
+  /** Etap 4: the pairs that have a request waiting for "Send" (a dot at the person in the People column). */
+  waitingPeers(): string[] {
+    this.expire(this.now());
+    return [...new Set([...this.asks.values()].filter((a) => a.state === "waiting").map((a) => a.draft.to))].sort();
+  }
+
+  /** Etap 4: requests waiting for "Send" to one pair, for its conversation (the app shows a "Send" pill). */
+  waitingFor(peerId: string): AgentAsk[] {
+    this.expire(this.now());
+    return [...this.asks.values()].filter((a) => a.state === "waiting" && a.draft.to === peerId);
+  }
+
+  /** Etap 4: how an outgoing task was asked (`thread`): by an agent or `/ask` of a session of this Mac. */
+  askOf(outId: string): { sid: string; mode: AskMode; command: boolean; returned: boolean } | null {
+    const e = this.saved.sent.find((x) => x.outId === outId);
+    return e ? { sid: e.sid, mode: e.mode ?? "agent", command: e.command === true, returned: !!e.returned } : null;
+  }
+
   /** People an agent may ask: confirmed pairs of other people, name and pair state only. */
   people(): { id: string; name: string; state: string }[] {
     const self = this.core.selfLogin;
@@ -126,6 +324,12 @@ export class AgentAsks {
     const draft = parseDraft({ to: body.to, kind: "ask-person", quote: body.quote }, { allowReturnTo: false });
     const sid = this.sessionOf(peer);
     if (!sid) throw new OutboundError(409, "no-session");
+    return this.proposeFor(sid, { ...draft, returnTo: sid }, {});
+  }
+
+  /** A request of session `sid` (resolved by the service) with the limits; `draft.returnTo` is the session the answer
+   *  is pasted into (the MCP path) or null (etap 4: the command waits for it). */
+  private async proposeFor(sid: string, draft: OutboundDraft, o: { command?: boolean; mode?: AskMode }): Promise<AgentAsk> {
     const now = this.now();
     this.expire(now);
     const quiet = this.quietUntil.get(sid) ?? 0;
@@ -136,14 +340,13 @@ export class AgentAsks {
     const waiting = [...this.asks.values()].filter((a) => a.state === "waiting");
     const mine = waiting.filter((a) => a.sid === sid);
     // The same question again (an agent retrying) is the request already waiting, not a new one.
-    const same = mine.find((a) => a.draft.to === draft.to && a.draft.quote === draft.quote);
+    const same = mine.find((a) => a.draft.to === draft.to && a.draft.quote === draft.quote && a.draft.returnTo === draft.returnTo);
     if (same) return same;
     if (mine.length >= ASK_PENDING_PER_SESSION) throw new OutboundError(409, "one-pending");
     if (waiting.length >= ASK_PENDING_PER_MAC) throw new OutboundError(409, "too-many-pending");
     const created = this.saved.created.filter((t) => now - t < DAY_MS);
     if (created.length >= ASK_DAY_MAX) throw new OutboundError(429, "daily-limit", { retryAfter: Math.ceil((created[0] + DAY_MS - now) / 1000) });
-    const withReturn: OutboundDraft = { ...draft, returnTo: sid };
-    const preview = await this.outbound.preview(withReturn, null, { fromAgentAsk: true });
+    const preview = await this.outbound.preview(draft, null, { fromAgentAsk: true });
     if (preview.blocked) throw new OutboundError(422, "strong-secret");
     // The count is on disk before the request exists (503 `not-saved` = no request).
     await this.persist((cur) => ({ created: [...cur.created.filter((t) => now - t < DAY_MS), now] }));
@@ -151,7 +354,8 @@ export class AgentAsks {
     const now2 = [...this.asks.values()].filter((x) => x.state === "waiting");
     if (now2.some((x) => x.sid === sid)) throw new OutboundError(409, "one-pending");
     if (now2.length >= ASK_PENDING_PER_MAC) throw new OutboundError(409, "too-many-pending");
-    const a: AgentAsk = { id: `mpa_${randomBytes(12).toString("hex")}`, sid, createdAt: now, draft: withReturn, preview, state: "waiting", decidedAt: null, outboundId: null };
+    const a: AgentAsk = { id: `mpa_${randomBytes(12).toString("hex")}`, sid, createdAt: now, draft, preview, state: "waiting", decidedAt: null, outboundId: null,
+      ...(o.command ? { command: true, mode: o.mode ?? "agent" } : {}) };
     this.asks.set(a.id, a);
     this.prune();
     void this.core.journal.append({ ev: "agent-ask.proposed", side: "out", kind: "ask-person", caller: "agent",
@@ -181,14 +385,17 @@ export class AgentAsks {
   /** The app's list: every request with its exact text and the session name from the board, plus the trail of sends. */
   list(): { enabled: boolean; asks: object[]; sent: object[] } {
     this.expire(this.now());
-    const names = new Map(this.host.sessions().map((s) => [s.sid, s.name]));
+    // The session's short title, without the project in front (`sessionTitle`, the rule of every Multiplayer list).
+    const names = new Map(this.host.sessions().map((s) => [s.sid, sessionTitle(s.name, s.cwd).title]));
     const asks = [...this.asks.values()].sort((a, b) => b.createdAt - a.createdAt).map((a) => {
       const p = this.core.trust.byId(a.draft.to);
       return { id: a.id, state: a.state, session: { sid: a.sid, name: names.get(a.sid)?.slice(0, 80) ?? null },
         to: { peerId: a.draft.to, displayName: p?.displayName ?? null }, quote: a.preview.exact.quote, masked: a.preview.masked,
-        confirm: a.preview.confirm, contentHash: a.preview.contentHash, createdAt: a.createdAt, decidedAt: a.decidedAt, outboundId: a.outboundId };
+        confirm: a.preview.confirm, contentHash: a.preview.contentHash, createdAt: a.createdAt, decidedAt: a.decidedAt, outboundId: a.outboundId,
+        ...(a.command ? { mode: a.mode ?? "agent", command: true } : {}) };
     });
-    const sent = [...this.saved.sent].sort((a, b) => b.at - a.at).map((e) => ({ outboundId: e.outId, askId: e.askId, sid: e.sid, to: e.to, at: e.at }));
+    const sent = [...this.saved.sent].sort((a, b) => b.at - a.at).map((e) => ({ outboundId: e.outId, askId: e.askId, sid: e.sid, to: e.to, at: e.at,
+      ...(e.mode ? { mode: e.mode } : {}), ...(e.command ? { command: true } : {}), ...(e.returned ? { returned: e.returned } : {}) }));
     return { enabled: this.on, asks, sent };
   }
 
@@ -205,15 +412,21 @@ export class AgentAsks {
     a.state = "sent";
     a.decidedAt = this.now();
     a.outboundId = t.id;
-    const entry: TrailEntry = { outId: t.id, askId: a.id, sid: a.sid, to: a.draft.to, at: a.decidedAt };
-    const keep = this.saved.sent.filter((e) => a.decidedAt! - e.at < TRAIL_KEEP_MS).slice(-(TRAIL_MAX - 1));
-    this.saved = { ...this.saved, sent: [...keep, entry] };
-    // The task is already on disk and queued; a failed trail write is retried with the next change.
-    void this.file.write(() => this.saved);
+    this.trail(a, t);
     const p = this.core.trust.byId(a.draft.to);
     void this.core.journal.append({ ev: "agent-ask.sent", side: "out", taskId: t.id, kind: "ask-person", caller: "app",
       peer: p ? { login: p.login, displayName: p.displayName } : null, content: { quote: a.preview.exact.quote } });
     return t;
+  }
+
+  /** A sent request in the trail the app lists (and, etap 4, the session the waiting command finds after a restart).
+   *  The task is already on disk and queued; a failed trail write is retried with the next change. */
+  private trail(a: AgentAsk, t: OutboundTask): void {
+    const at = a.decidedAt ?? this.now();
+    const entry: TrailEntry = { outId: t.id, askId: a.id, sid: a.sid, to: a.draft.to, at, ...(a.mode ? { mode: a.mode } : {}), ...(a.command ? { command: true } : {}) };
+    const keep = this.saved.sent.filter((e) => at - e.at < TRAIL_KEEP_MS).slice(-(TRAIL_MAX - 1));
+    this.saved = { ...this.saved, sent: [...keep, entry] };
+    void this.file.write(() => this.saved);
   }
 
   /** The person here declines: the session stays quiet for a while. */
@@ -252,6 +465,10 @@ function parseSaved(raw: unknown): Saved {
   if (!isObj(raw) || raw.v !== 1) return { v: 1, on: false, created: [], sent: [] };
   const created = Array.isArray(raw.created) ? raw.created.filter((t): t is number => typeof t === "number" && Number.isFinite(t)).slice(-ASK_DAY_MAX * 2) : [];
   const sent = Array.isArray(raw.sent) ? raw.sent.filter((e): e is TrailEntry => isObj(e) && typeof e.outId === "string" && typeof e.askId === "string"
-    && typeof e.sid === "string" && typeof e.to === "string" && typeof e.at === "number").slice(-TRAIL_MAX) : [];
+    && typeof e.sid === "string" && typeof e.to === "string" && typeof e.at === "number")
+    .map((e) => ({ outId: e.outId, askId: e.askId, sid: e.sid, to: e.to, at: e.at,
+      ...(e.mode === "typed" || e.mode === "agent" ? { mode: e.mode } : {}), ...(e.command === true ? { command: true } : {}),
+      ...(typeof e.returned === "number" && Number.isFinite(e.returned) ? { returned: e.returned } : {}) }))
+    .slice(-TRAIL_MAX) : [];
   return { v: 1, on: raw.on === true, created, sent };
 }

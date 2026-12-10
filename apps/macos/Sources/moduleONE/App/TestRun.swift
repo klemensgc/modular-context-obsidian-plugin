@@ -4,7 +4,8 @@
 // Wykrycie wyłącznie po obrazach załadowanych do procesu: pakiet testów `.xctest` albo framework Testing/XCTest.
 // Zwykła aplikacja ich nie ładuje; ani zmienna środowiskowa, ani ustawienie, ani argument tego trybu nie włączają.
 // Każde wysunięcie okna w kodzie aplikacji idzie przez `stageFrontRegardless` / `stageKeyAndFront`, każda aktywacja
-// przez `TestRun.activateApp` (strażnik źródeł w testach pilnuje, że gołych wywołań nie ma).
+// przez `TestRun.activateApp` / `forceActivateApp` / `activateFrom`, podskoczenie w Docku przez `requestAttention`
+// (strażnik źródeł w testach pilnuje, że gołych wywołań nie ma).
 // Cisza w przebiegu testów: klawisz bez odbiorcy gra dźwięk alertu dwiema drogami AppKit. (1) Łańcuch odpowiedzi
 // kończy się na `noResponder(for:)` ostatniego respondera (okno albo jego kontroler). (2) Klawisz obsługi okna
 // (Escape, cmd+kropka) idzie jako polecenie (`cancel:`) do `doCommand(by:)` pierwszego respondera (widok albo okno),
@@ -121,10 +122,36 @@ enum TestRun {
     window.alphaValue = 0
   }
 
-  /// `NSApp.activate()` poza przebiegiem testów.
+  /// `NSApp.activate()` poza przebiegiem testów. Kooperatywna: w nieaktywnej aplikacji paska menu system ją ignoruje,
+  /// więc służy tylko aplikacji już aktywnej (pasek menu po zmianie polityki).
   static func activateApp() {
     guard !isActive else { return }
     NSApp.activate()
+  }
+
+  /// Wymuszona aktywacja (`activate(ignoringOtherApps: true)`) poza przebiegiem testów; wyłącznie dla okna, które
+  /// otworzył człowiek (`WindowRegistry`). Powód: kooperatywne `NSApp.activate()` w aplikacji paska menu nie aktywuje
+  /// (FB23508310; Sparkle #2890/#2950 wrócił do tego API, „last tested on 26.5.1”; próba na macOS 26.5.1 z 10.12.2026:
+  /// tylko to API dało aktywną aplikację i okno z klawiaturą w każdej próbie). Usunąć, gdy `NSApp.activate()` zacznie
+  /// aktywować aplikację paska menu wywołaną z menu albo z terminala.
+  static func forceActivateApp() {
+    guard !isActive else { return }
+    (NSApp as ForcedActivation).activateForced()
+  }
+
+  /// Drugi szczebel aktywacji (`activate(from:options:)` z aplikacji z przodu) poza przebiegiem testów; tylko po porażce
+  /// wymuszonej aktywacji. Zachowanie bez `yieldActivation` po drugiej stronie jest nieudokumentowane, a z aplikacji
+  /// pełnoekranowej przełącza pulpit. W testach i bez aplikacji z przodu false.
+  @discardableResult
+  static func activateFrom(_ app: NSRunningApplication?) -> Bool {
+    guard !isActive, let app, app.processIdentifier != getpid() else { return false }
+    return NSRunningApplication.current.activate(from: app, options: [])
+  }
+
+  /// Podskoczenie ikony w Docku poza przebiegiem testów.
+  static func requestAttention(_ type: NSApplication.RequestUserAttentionType) {
+    guard !isActive else { return }
+    _ = NSApp.requestUserAttention(type)
   }
 
   /// Zmiana polityki aktywacji poza przebiegiem testów (w testach: `true` bez zmiany, nic w Docku).
@@ -132,6 +159,15 @@ enum TestRun {
     guard !isActive else { return true }
     return NSApp.setActivationPolicy(p)
   }
+}
+
+/// Wymuszona aktywacja w jednym miejscu: wywołanie przez protokół nie niesie ostrzeżenia o przestarzałym API, które
+/// zapowiada SDK 27 (`activate(ignoringOtherApps:)`, deprecated od macOS 14, nadal działa na 26.5.1).
+private protocol ForcedActivation { func activateForced() }
+
+extension NSApplication: ForcedActivation {
+  @available(macOS, deprecated: 14, message: "Tylko przez TestRun.forceActivateApp")
+  fileprivate func activateForced() { activate(ignoringOtherApps: true) }
 }
 
 extension NSWindow {

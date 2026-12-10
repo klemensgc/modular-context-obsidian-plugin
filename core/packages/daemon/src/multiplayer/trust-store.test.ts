@@ -6,9 +6,11 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PeerInfo } from "../core/peer-guard";
+import { OUTBOX_TTL_MS } from "./constants";
 import { ensurePrivateDir, PersistError } from "./fsx";
 import { jwkThumbprint } from "./signature";
-import { pairSealCheck, sealPair } from "./own-seal";
+import { expectSealValid, pairSealCheck, sealExpect, sealPair, type ExpectSeal, type ExpectSubject } from "./own-seal";
+import { protocolFromHeader, protocolMinFromHeader } from "./schema";
 import { KeySigner } from "./signer";
 import { FileTrustStore, HumanApproval, mintHumanApproval, TrustError, type LinkRecord } from "./trust-store";
 
@@ -388,20 +390,22 @@ test("links: a sealed store reads only links with a valid seal (a hash written b
 
 test("joined by a link: active without the code comparison only when the answer carries the key the link named", async () => {
   const f = await fresh();
-  const join_ = (addr: string, expect: string | null, viaLink = true) => {
+  const join_ = async (addr: string, expect: string | null, viaLink = true) => {
     const ch = f.store.planInvite(mintHumanApproval(HUMAN, "invite", addr, f.now())!, { address: addr, displayName: "A" });
     if (viaLink) ch.next.viaLink = true;
     const p = f.store.apply(ch);
-    if (expect) f.store.expectKey(p.peerId, expect);
+    if (expect) await f.store.expectKey(p.peerId, expect);
     return p;
   };
   try {
     const kA = KeySigner.generate(), kX = KeySigner.generate();
-    const ok = join_("https://a.example.ts.net:8443", kA.keyId());
+    const ok = await join_("https://a.example.ts.net:8443", kA.keyId());
     const r1 = f.store.completeOutgoing(ok.peerId, "a@example.test", kA.publicJwk(), ok.inviteId!);
     assert.equal(r1.state, "active");
     assert.equal(r1.linkKeyMismatch, undefined);
-    const bad = join_("https://x.example.ts.net:8443", kA.keyId());
+    assert.equal(r1.expectKeyId, undefined, "the expectation ends with the answer");
+    assert.equal(f.store.expectedKey(ok.peerId), null);
+    const bad = await join_("https://x.example.ts.net:8443", kA.keyId());
     const r2 = f.store.completeOutgoing(bad.peerId, "x@example.test", kX.publicJwk(), bad.inviteId!);
     assert.equal(r2.state, "unconfirmed", "another key than the link named waits for the code");
     assert.equal(r2.linkKeyMismatch, true);
@@ -409,19 +413,242 @@ test("joined by a link: active without the code comparison only when the answer 
     const c = f.store.apply(f.store.planConfirmPair(mintHumanApproval(HUMAN, "confirm-pair", bad.peerId, f.now())!, bad.peerId, kX.keyId()));
     assert.equal(c.state, "active");
     assert.equal(c.linkKeyMismatch, undefined);
-    // An expectation without the link mark (an ordinary invite) changes nothing.
+    // An ordinary invite (no link) takes no expectation at all.
     const kY = KeySigner.generate();
-    const plain = join_("https://y.example.ts.net:8443", kY.keyId(), false);
+    const plain = await join_("https://y.example.ts.net:8443", null, false);
+    await assert.rejects(f.store.expectKey(plain.peerId, kY.keyId()), /bad-state/);
     assert.equal(f.store.completeOutgoing(plain.peerId, "y@example.test", kY.publicJwk(), plain.inviteId!).state, "unconfirmed");
-    // The expectation lives in memory only: after a restart the pair waits for the code comparison.
-    const kZ = KeySigner.generate();
-    const z = join_("https://z.example.ts.net:8443", kZ.keyId());
+  } finally { await f.store.flush(); f.cleanup(); }
+});
+
+/** The expectation sealer as the core builds it, over one installation key. */
+function expectSealerOf(signer: KeySigner) {
+  return { seal: (e: ExpectSubject) => sealExpect(signer, e, 1), check: (e: ExpectSubject, s: ExpectSeal | null | undefined) => expectSealValid(signer, e, s) };
+}
+
+test("joined by a link: the expected key is on disk under the installation key's seal and survives a restart; a file edit is dropped", async () => {
+  const f = await fresh();
+  const install = KeySigner.generate();
+  f.store.expectSealer = expectSealerOf(install);
+  const join_ = async (addr: string, keyId: string) => {
+    const ch = f.store.planInvite(mintHumanApproval(HUMAN, "invite", addr, f.now())!, { address: addr, displayName: "A" });
+    ch.next.viaLink = true;
+    const p = await f.store.commit(ch);
+    await f.store.expectKey(p.peerId, keyId);
+    return p;
+  };
+  const reload = async (signer: KeySigner = install) => {
+    const again = new FileTrustStore(f.dir, f.now);
+    again.expectSealer = expectSealerOf(signer);
+    await again.load();
+    return again;
+  };
+  const edit = (fn: (rec: Record<string, unknown>) => void) => {
+    const raw = JSON.parse(readFileSync(join(f.dir, "peers.json"), "utf8")) as { peers: Record<string, unknown>[] };
+    for (const rec of raw.peers) fn(rec);
+    writeFileSync(join(f.dir, "peers.json"), JSON.stringify(raw), { mode: 0o600 });
+  };
+  try {
+    const kZ = KeySigner.generate(), kW = KeySigner.generate();
+    const z = await join_("https://z.example.ts.net:8443", kZ.keyId());
+    const onDisk = JSON.parse(readFileSync(join(f.dir, "peers.json"), "utf8")).peers.find((p: { peerId: string }) => p.peerId === z.peerId);
+    assert.equal(onDisk.expectKeyId, kZ.keyId(), "on disk before expectKey resolves");
+    assert.equal(onDisk.expectSeal.v, 1);
+    // The service restarts before the accept arrives: the pair still becomes active with the key the link named.
+    const again = await reload();
+    assert.equal(again.expectedKey(z.peerId), kZ.keyId());
+    const rz = again.completeOutgoing(z.peerId, "z@example.test", kZ.publicJwk(), z.inviteId!);
+    assert.equal(rz.state, "active", "not unconfirmed after a restart");
+    assert.equal(rz.expectKeyId, undefined);
+    assert.equal(rz.expectSeal, undefined);
+    await again.persist();
+    // A key id edited into the file (the seal no longer matches): the expectation is dropped, the pair waits.
+    const w = await join_("https://w.example.ts.net:8443", kZ.keyId());
+    edit((rec) => { if (rec.peerId === w.peerId) rec.expectKeyId = kW.keyId(); });
+    const edited = await reload();
+    assert.equal(edited.expectedKey(w.peerId), null);
+    assert.equal(edited.byId(w.peerId)!.expectKeyId, undefined, "both fields leave the record");
+    const rw = edited.completeOutgoing(w.peerId, "w@example.test", kW.publicJwk(), w.inviteId!);
+    assert.equal(rw.state, "unconfirmed");
+    assert.equal(rw.linkKeyMismatch, undefined, "no expectation, no mismatch mark: the ordinary code comparison");
+    // A seal edited (or copied from another pair), and a seal made by another installation key: dropped too.
+    const v = await join_("https://v.example.ts.net:8443", kZ.keyId());
+    edit((rec) => { if (rec.peerId === v.peerId) (rec.expectSeal as { sig: string }).sig = `${"A".repeat(85)}B`; });
+    assert.equal((await reload()).expectedKey(v.peerId), null, "tampered seal");
+    const u = await join_("https://u.example.ts.net:8443", kZ.keyId());
+    const other = await reload(KeySigner.generate());
+    assert.equal(other.expectedKey(u.peerId), null, "another installation key");
+    assert.equal(other.completeOutgoing(u.peerId, "u@example.test", kZ.publicJwk(), u.inviteId!).state, "unconfirmed");
+    // The field on a pair that is no invite out is never read back, even with its own genuine seal.
+    const q = await join_("https://q.example.ts.net:8443", kZ.keyId());
+    const qSeal = f.store.byId(q.peerId)!.expectSeal;
+    assert.equal(f.store.completeOutgoing(q.peerId, "q@example.test", kZ.publicJwk(), q.inviteId!).state, "active");
     await f.store.persist();
-    assert.ok(!readFileSync(join(f.dir, "peers.json"), "utf8").includes("expect"), "no expected key on disk");
+    edit((rec) => { if (rec.peerId === q.peerId) { rec.expectKeyId = kZ.keyId(); rec.expectSeal = qSeal; } });
+    assert.equal((await reload()).byId(q.peerId)!.expectKeyId, undefined);
+  } finally { await f.store.flush(); f.cleanup(); }
+});
+
+test("protocol of a pair: noted in memory and written in the background, outside the seal; any value of the unsigned header never changes trust", async () => {
+  const f = await fresh();
+  try {
+    const k = KeySigner.generate();
+    const inv = f.store.recordIncomingInvite({ login: "a@example.test", displayName: "A", address: "https://a.example.ts.net:8443", key: k.publicJwk(), inviteId: "I".repeat(22) });
+    const act = f.store.accept(mintHumanApproval(HUMAN, "accept", inv.peerId, f.now())!, inv.peerId, k.keyId());
+    const before = { ...f.store.byId(act.peerId)! };
+    let changes = 0;
+    f.store.onChange = () => { changes++; };
+    for (const header of [undefined, "", "0", "1", "2", "3", "999", "1000", "-1", "2.5", "abc", "02", " 2", "2 ", "9".repeat(20)]) {
+      const n = protocolFromHeader(header);
+      assert.ok(Number.isSafeInteger(n) && n >= 1 && n <= 999, `header ${JSON.stringify(header)} reads as 1..999`);
+      f.store.noteProtocol(act.peerId, n, protocolMinFromHeader(header));
+      const now = f.store.byId(act.peerId)!;
+      assert.equal(now.peerProtocol, n);
+      for (const k2 of ["state", "key", "keyId", "login", "address", "alwaysOpenQuestions", "role", "pairSeal", "untrusted", "updatedAt"] as const) {
+        assert.deepEqual(now[k2], before[k2], `${k2} unchanged by header ${JSON.stringify(header)}`);
+      }
+    }
+    assert.equal(changes, 0, "no change event: nothing about trust changed");
+    f.store.noteProtocol(act.peerId, 2, 1);
+    await f.store.persist();
     const again = new FileTrustStore(f.dir, f.now);
     await again.load();
-    const rz = again.completeOutgoing(z.peerId, "z@example.test", kZ.publicJwk(), z.inviteId!);
-    assert.equal(rz.state, "unconfirmed");
-    assert.equal(rz.viaLink, true);
+    assert.equal(again.byId(act.peerId)!.peerProtocol, 2);
+    assert.equal(again.byId(act.peerId)!.peerProtocolMin, 1);
+    assert.equal(again.byId(act.peerId)!.state, "active");
+    // A min above the protocol said with it is not kept (a hint that contradicts itself).
+    again.noteProtocol(act.peerId, 2, 5);
+    assert.equal(again.byId(act.peerId)!.peerProtocolMin, undefined);
+  } finally { await f.store.flush(); f.cleanup(); }
+});
+
+// ── Etap 1: pair lifecycle (removal records, gone, repair exchange) ──
+
+/** An active pair of `login` with a fresh key (an invite accepted by a human). */
+function activePair(f: Awaited<ReturnType<typeof fresh>>, login = "a@example.test", address = "https://a.example.ts.net:8443") {
+  const k = KeySigner.generate();
+  const inv = f.store.recordIncomingInvite({ login, displayName: "A", address, key: k.publicJwk(), inviteId: "I".repeat(22) });
+  return { key: k, peer: f.store.accept(mintHumanApproval(HUMAN, "accept", inv.peerId, f.now())!, inv.peerId, k.keyId()) };
+}
+
+test("removal record: only a person's Remove of a pair with a key leaves one (not a decline, not a cancelled invite); it survives a reload next to the pairs and an older reader of peers.json still reads the pairs", async () => {
+  const f = await fresh();
+  try {
+    const { key, peer } = activePair(f);
+    f.store.remove(mintHumanApproval(HUMAN, "remove", peer.peerId, f.now())!, peer.peerId);
+    assert.deepEqual(f.store.removals().map((r) => [r.login, r.keyId, r.address]), [["a@example.test", key.keyId(), "https://a.example.ts.net:8443"]]);
+    assert.equal(f.store.removedFor("a@example.test", key.keyId()), true);
+    assert.equal(f.store.removedFor("a@example.test", KeySigner.generate().keyId()), false, "another key of that login is not removed");
+    // A declined invite and a cancelled invite out leave nothing.
+    const k2 = KeySigner.generate();
+    const inv = f.store.recordIncomingInvite({ login: "c@example.test", displayName: "C", address: "https://c.example.ts.net:8443", key: k2.publicJwk(), inviteId: "J".repeat(22) });
+    f.store.remove(mintHumanApproval(HUMAN, "decline", inv.peerId, f.now())!, inv.peerId);
+    const out = f.store.invite(mintHumanApproval(HUMAN, "invite", "https://d.example.ts.net:8443", f.now())!, { address: "https://d.example.ts.net:8443", displayName: "D" });
+    f.store.remove(mintHumanApproval(HUMAN, "remove", out.peerId, f.now())!, out.peerId);
+    assert.equal(f.store.removals().length, 1);
+    await f.store.persist();
+    const raw = JSON.parse(readFileSync(join(f.dir, "peers.json"), "utf8"));
+    assert.deepEqual(Object.keys(raw).sort(), ["peers", "removed", "v"]);
+    assert.ok(raw.v === 1 && Array.isArray(raw.peers), "an older build reads `v` and `peers` only, as before");
+    const again = new FileTrustStore(f.dir, f.now);
+    await again.load();
+    assert.equal(again.removedFor("a@example.test", key.keyId()), true, "kept across a restart");
+    // A removal record read with a bad shape is dropped, the pairs still load.
+    raw.removed.push({ login: "x", keyId: "short", address: "http://evil", at: -1 }, "junk");
+    writeFileSync(join(f.dir, "peers.json"), JSON.stringify(raw), { mode: 0o600 });
+    const third = new FileTrustStore(f.dir, f.now);
+    await third.load();
+    assert.equal(third.removals().length, 1);
+  } finally { f.cleanup(); }
+});
+
+test("removal records: cleared when the person here invites that address or accepts that key again; aged out after 90 days; at most 200", async () => {
+  const f = await fresh();
+  try {
+    const { key, peer } = activePair(f);
+    f.store.remove(mintHumanApproval(HUMAN, "remove", peer.peerId, f.now())!, peer.peerId);
+    f.store.forgetRemoval({ login: "a@example.test", keyId: key.keyId() });
+    assert.equal(f.store.removals().length, 0);
+    const p2 = activePair(f);
+    f.store.remove(mintHumanApproval(HUMAN, "remove", p2.peer.peerId, f.now())!, p2.peer.peerId);
+    f.store.forgetRemoval({ address: "https://a.example.ts.net:8443" });
+    assert.equal(f.store.removals().length, 0);
+    const p3 = activePair(f);
+    f.store.remove(mintHumanApproval(HUMAN, "remove", p3.peer.peerId, f.now())!, p3.peer.peerId);
+    f.advance(90 * 24 * 60 * 60 * 1000 + 1);
+    assert.equal(f.store.removedFor("a@example.test", p3.key.keyId()), false, "aged out");
+    for (let i = 0; i < 205; i++) {
+      const p = activePair(f, `u${i}@example.test`, `https://u${i}.example.ts.net:8443`);
+      f.store.remove(mintHumanApproval(HUMAN, "remove", p.peer.peerId, f.now())!, p.peer.peerId);
+      f.advance(1);
+    }
+    const all = f.store.removals();
+    assert.equal(all.length, 200);
+    assert.equal(all[0].login, "u5@example.test", "the oldest go first");
+  } finally { f.cleanup(); }
+});
+
+test("repair exchange: same pair id, key and state; the expected key is sealed and survives a reload only with a valid seal; `gone` is a lowering without approval and Reconnect needs one", async () => {
+  const f = await fresh();
+  try {
+    const signer = KeySigner.generate();
+    f.store.expectSealer = { seal: (e) => sealExpect(signer, e, f.now()), check: (e, s) => expectSealValid(signer, e, s) };
+    const { key, peer } = activePair(f);
+    const gone = f.store.markGone(peer.peerId)!;
+    assert.deepEqual([gone.state, gone.gone?.by, gone.keyId], ["active", "peer", key.keyId()]);
+    // Reconnect without the approval of a person: refused, nothing changes.
+    await assert.rejects(() => f.store.planRepair(peer.peerId, { approval: { a: null as never, action: "reconnect", subject: peer.peerId } }), /no-approval/);
+    const ch = await f.store.planRepair(peer.peerId, { approval: { a: mintHumanApproval(HUMAN, "reconnect", peer.peerId, f.now())!, action: "reconnect", subject: peer.peerId } });
+    const r = await f.store.commitRepair(ch);
+    assert.deepEqual([r.peerId, r.keyId, r.state, r.gone ?? null, r.expectKeyId], [peer.peerId, key.keyId(), "active", null, key.keyId()]);
+    assert.ok(r.repairInviteId && r.expectSeal);
+    assert.equal(f.store.repairOf(r.repairInviteId!, key.keyId(), "a@example.test", "https://a.example.ts.net:8443")?.match, "same");
+    assert.equal(f.store.repairOf(r.repairInviteId!, KeySigner.generate().keyId(), "a@example.test", "https://a.example.ts.net:8443"), null, "another key: refused");
+    assert.equal(f.store.repairOf(r.repairInviteId!, key.keyId(), "a@example.test", "https://x.example.ts.net:8443"), null, "another address: refused");
+    // An automatic repair keeps the open exchange (the other Mac's card answers that invite).
+    const again = await f.store.commitRepair(await f.store.planRepair(peer.peerId));
+    assert.equal(again.repairInviteId, r.repairInviteId);
+    await f.store.persist();
+    const reload = new FileTrustStore(f.dir, f.now);
+    reload.expectSealer = f.store.expectSealer;
+    await reload.load();
+    assert.equal(reload.repairOf(r.repairInviteId!, key.keyId(), "a@example.test", "https://a.example.ts.net:8443")?.match, "same", "kept across a restart");
+    // Another installation key: the seal does not verify, the exchange is dropped at read.
+    const other = new FileTrustStore(f.dir, f.now);
+    const signer2 = KeySigner.generate();
+    other.expectSealer = { seal: (e) => sealExpect(signer2, e, f.now()), check: (e, s) => expectSealValid(signer2, e, s) };
+    await other.load();
+    const p = other.byId(peer.peerId)!;
+    assert.deepEqual([p.repairInviteId ?? null, p.expectKeyId ?? null, p.state], [null, null, "active"]);
+    // Completion clears the exchange and `gone`, nothing else.
+    const done = (await reload.finishRepair(peer.peerId))!;
+    assert.deepEqual([done.repairInviteId ?? null, done.gone ?? null, done.keyId, done.state], [null, null, key.keyId(), "active"]);
+  } finally { f.cleanup(); }
+});
+
+test("repair exchange: a retry of the same invite keeps 'the other person sees a card'; past 24 h after it reached the other Mac it is no longer answered and the next repair starts afresh; rejoin takes their invite and clears gone", async () => {
+  const f = await fresh();
+  try {
+    const { key, peer } = activePair(f);
+    const addr = "https://a.example.ts.net:8443";
+    const r = await f.store.commitRepair(await f.store.planRepair(peer.peerId));
+    f.store.noteRepairSent(peer.peerId, f.now());
+    const sentAt = f.now();
+    f.advance(60_000);
+    f.store.noteRepairSent(peer.peerId, f.now());
+    assert.equal(f.store.byId(peer.peerId)!.repairSentAt, sentAt, "the first delivery counts");
+    const again = await f.store.commitRepair(await f.store.planRepair(peer.peerId));
+    assert.deepEqual([again.repairInviteId, again.repairSentAt], [r.repairInviteId, sentAt], "same exchange, still waiting for them");
+    f.advance(OUTBOX_TTL_MS);
+    assert.equal(f.store.repairOf(r.repairInviteId!, key.keyId(), "a@example.test", addr), null, "too late: not answered");
+    const p = f.store.byId(peer.peerId)!;
+    assert.deepEqual([p.repairInviteId ?? null, p.repairSentAt ?? null, p.expectKeyId ?? null, p.state], [null, null, null, "active"]);
+    const next = await f.store.commitRepair(await f.store.planRepair(peer.peerId));
+    assert.ok(next.repairInviteId && next.repairInviteId !== r.repairInviteId && next.repairSentAt === undefined);
+    // Rejoin: only a pair marked gone; it keeps key and state, takes their invite id and owes the answer.
+    assert.equal(await f.store.rejoin(peer.peerId, "I".repeat(22), f.now() + 1), null, "not gone: nothing");
+    f.store.markGone(peer.peerId);
+    const j = (await f.store.rejoin(peer.peerId, "I".repeat(22), f.now() + 1))!;
+    assert.deepEqual([j.state, j.keyId, j.gone ?? null, j.inviteId, j.owedAcceptUntil, j.repairInviteId ?? null], ["active", key.keyId(), null, "I".repeat(22), f.now() + 1, null]);
   } finally { f.cleanup(); }
 });

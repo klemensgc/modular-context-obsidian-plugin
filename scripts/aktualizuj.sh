@@ -1091,6 +1091,8 @@ zamknij_i_podmien() {  # <paczka> <commit docelowy> <zmian> [<suma drzewa>] → 
   rm -rf "$kat"; NOWA_KAT=""
   "$CODESIGN" --verify --strict "$APP" >/dev/null 2>&1 || porazka podmiana "$APP fails codesign --verify after the swap"
   info "replaced: $APP"
+  # Dopiero po udanej podmianie (przy --przywroc źródło już skopiowane); świeża kopia $k zostaje zawsze.
+  przytnij_kopie "$k"
 
   etap uruchamiam "7. Starting the new version"
   OTWARTA=1
@@ -1284,6 +1286,30 @@ kopia_lokalna() {  # <app>
   t=$(pole_podpisu "$1" TeamIdentifier)
   case "$t" in ""|"not set") return 0 ;; esac
   return 1
+}
+
+# Kopie aplikacji ponad KOPIE_ZOSTAW najnowszych idą do kosza (każda ma ok. 300 MB, a aktualizacja w tle robi je przy
+# każdym restarcie). Kolejność z daty w nazwie (`<app>-RRRRMMDD-GGMMSS…`), nie z mtime: ditto zachowuje czas
+# modyfikacji bundla, więc mtime to wiek wersji, nie chwila odłożenia. Świeża kopia ($1) zostaje zawsze i liczy się
+# do limitu; nazwy spoza wzoru (np. `-uninstalled-` z odinstaluj.sh), linki i cudze katalogi zostają, kopie wtyczki
+# (wtyczka-*) też. Błąd usuwania nie przerywa.
+KOPIE_ZOSTAW=${KOPIE_ZOSTAW:-3}
+przytnij_kopie() {
+  local swieza=${1:-} k b n=0 usun=0 wzor
+  [ -d "$KOPIE" ] || return 0
+  wzor="^${NAZWA_APP%.app}-[0-9]{8}-[0-9]{6}(-przed-powrotem)?(-[0-9]+)?\.app$"
+  [ -n "$swieza" ] && [ -d "$swieza" ] && n=1
+  while IFS= read -r k; do
+    [ -n "$k" ] && [ "$k" != "$swieza" ] || continue
+    b=${k##*/}
+    [[ $b =~ $wzor ]] || continue
+    bezpieczna "$k" && [ -d "$k" ] || continue
+    n=$((n + 1))
+    [ $n -le "$KOPIE_ZOSTAW" ] && continue
+    rm -rf "$k" && usun=$((usun + 1))
+  done < <(ls -1d "$KOPIE"/"${NAZWA_APP%.app}"-*.app 2>/dev/null | LC_ALL=C sort -r)
+  [ $usun -gt 0 ] && info "removed $usun older backups (kept the newest $KOPIE_ZOSTAW)"
+  return 0
 }
 
 # Najnowsza kopia aplikacji (nie link, moja, z commitem innym niż zainstalowany). Wynik: KOPIA, KOPIA_COMMIT, KOPIA_DATA.

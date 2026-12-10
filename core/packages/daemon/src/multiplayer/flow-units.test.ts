@@ -1,5 +1,6 @@
 /** Multiplayer flow, pure parts: attachment reading (project boundary, links, size, binary), answer reading from a
- *  transcript (marker, first turn only, sub-agents skipped, limit, masking), prompt templates and card scope. */
+ *  transcript (marker, first turn only, sub-agents skipped, limit, masking), prompt templates and card scope; and the
+ *  session names on the Multiplayer lists (short title, project apart). */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AttachmentError, diffAttachment, readProjectFile } from "./attachment";
 import { buildAnswer, readTurnFromTranscript, turnAfterMarker } from "./answer-reader";
-import { ANSWER_MAX, ATTACHMENT_MAX, EMPTY_ANSWER_TEXT, EXT_MP, PROMPT_MAX_HOST, PROMPT_MAX_TERMINAL_APP } from "./constants";
+import { ANSWER_MAX, ATTACHMENT_MAX, EMPTY_ANSWER_TEXT, EXT_MP, GRANT_TTL_MS, PROMPT_MAX_HOST, PROMPT_MAX_TERMINAL_APP } from "./constants";
 import { GrantBook } from "./grants";
 import { answerPrompt, newMarker, recipientPrompt } from "./prompt-templates";
 import { computeScope } from "./scope";
@@ -20,6 +21,8 @@ import { KeySigner } from "./signer";
 import { MultiplayerStore } from "./store";
 import type { TrustStore } from "./trust-store";
 import type { OutboundTask, PeerRecord } from "./types";
+import { delivered, pairNodes } from "./testing/flow-rig";
+import { localApi, peerAt, startPeopleRig } from "./testing/people";
 
 const SECRET = ["ghp_", "A1b2C3d4E5f6G7h8I9j0", "K1l2M3n4O5p6Q7r8S9t0"].join("");
 const code = (c: string) => (e: unknown) => e instanceof AttachmentError && e.code === c;
@@ -130,8 +133,11 @@ test("grants: one-time, bound to caller, session, text and time; revoked per tas
   assert.equal(g.consume(id, "peer", "s1", "t"), true);
   assert.equal(g.consume(id, "peer", "s1", "t"), false);
   const late = g.issue("peer", "s1", "t", "mpt_x");
-  now += 10 * 60 * 1000 + 1;
-  assert.equal(g.consume(late, "peer", "s1", "t"), false);
+  now += GRANT_TTL_MS - 1;
+  assert.equal(g.consume(late, "peer", "s1", "t"), true, "still valid just before its 24 h");
+  const later = g.issue("peer", "s1", "t", "mpt_x");
+  now += GRANT_TTL_MS + 1;
+  assert.equal(g.consume(later, "peer", "s1", "t"), false);
   const r = g.issue("peer-answer", "s1", "t", "mpt_y");
   g.revokeTask("mpt_y");
   assert.equal(g.consume(r, "peer-answer", "s1", "t"), false);
@@ -248,7 +254,10 @@ test("outgoing client: a result is \"did not arrive\" only when no connection wa
     for (const [name, srv, why, reached] of cases) {
       const client = new PeerClient({ signer, connect: () => at(srv), timeoutMs: 300 });
       const r = await client.send("https://nora.example.ts.net", key, { message: {} });
-      assert.deepEqual(r, { kind: "network", why }, name);
+      // An answer that came keeps its status and the protocol its headers said (here: none, a proxy's 502).
+      assert.deepEqual({ kind: r.kind, why: (r as { why?: string }).why }, { kind: "network", why }, name);
+      if (why === "bad-gateway") assert.deepEqual([(r as { status?: number }).status, r.protocol], [502, 1], name);
+      else assert.equal("status" in r, false, name);
       assert.equal(mayHaveReached(r), reached, name);
     }
   } finally {
@@ -299,4 +308,39 @@ test("sender queue: a decline reason read back from the other Mac has every unsa
     }
     await store.flush();
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("session names: outbox/sessions, inbox/{id}/agents, the card and its scope lines name a session by its title; the project is a separate label", async () => {
+  const r = await startPeopleRig(["n", "s"]);
+  const { n, s } = r.n;
+  const apiN = await localApi(r, n), apiS = await localApi(r, s);
+  const N1 = "aaaaaaaa-1111-4111-8111-111111111111", N2 = "aaaaaaaa-1111-4111-8111-111111111112";
+  const S1 = "bbbbbbbb-2222-4222-8222-222222222221", S2 = "bbbbbbbb-2222-4222-8222-222222222222";
+  try {
+    await pairNodes(r, n, s);
+    // Two sessions in one repo: different titles, the same project.
+    n.host.addSession({ sid: N1, name: "api · terminal 2", cwd: "/Users/nobody/work/api", permissionMode: "default" });
+    n.host.addSession({ sid: N2, name: "API · fix login", cwd: "/Users/nobody/work/api", permissionMode: "default" });
+    const back = (await apiN.call("GET", "outbox/sessions")).json.sessions;
+    assert.deepEqual(back, [{ sid: N1, name: "Terminal 2", project: "api" }, { sid: N2, name: "fix login", project: "api" }]);
+
+    s.host.addSession({ sid: S1, name: "work · background", cwd: "/Users/nobody/work", permissionMode: "default" });
+    s.host.addSession({ sid: S2, name: "work-3f", cwd: "/Users/nobody/work", permissionMode: "default" });
+    const pv = await apiN.call("POST", "outbox/preview", { to: peerAt(n, s).peerId, kind: "ask-agent", quote: "Which port?", returnTo: N1 });
+    const sent = await apiN.call("POST", "outbox/send", { previewToken: pv.json.preview.previewToken });
+    await delivered(n, sent.json.task.id);
+    const id = s.core.store.listInbound()[0].id;
+    const rows = (await apiS.call("GET", `inbox/${id}/agents`)).json.agents as { sid: string; name: string; project: string | null; scope: string[] | null }[];
+    const bySid = new Map(rows.map((x) => [x.sid, x]));
+    assert.deepEqual([bySid.get(S1)?.name, bySid.get(S1)?.project], ["Background session", "work"]);
+    assert.deepEqual([bySid.get(S2)?.name, bySid.get(S2)?.project], ["New session", "work"], "Claude's <folder>-<hex> title names nothing");
+    assert.equal(bySid.get(S1)?.scope?.[0], "One prompt goes to Background session in work.");
+    const row = bySid.get(S1)! as unknown as { contentHash: string };
+    assert.equal((await apiS.call("POST", `inbox/${id}/allow`, { contentHash: row.contentHash, executor: { kind: "claude-session", sid: S1 } })).status, 200);
+    const card = (await apiS.call("GET", `inbox/${id}`)).json.card;
+    assert.equal(card.executor.session, "Background session", "the card's executor line: the title alone");
+    assert.equal(card.scope[0], "One prompt goes to Background session in work.");
+    // The board's own names are untouched.
+    assert.deepEqual(s.host.sessions().map((x) => x.name), ["work · background", "work-3f"]);
+  } finally { await apiN.close(); await apiS.close(); await r.close(); }
 });

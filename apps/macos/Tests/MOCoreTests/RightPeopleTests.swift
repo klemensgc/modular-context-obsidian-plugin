@@ -2,6 +2,7 @@
 // z osobą), rytm odczytów (10 s tylko przy otwartej powierzchni), „In flight”, kropka przy nieotwartej odpowiedzi,
 // karta odpowiedzi, klawisze okna i gest wysyłki pola wątku na prawdziwym `MultiplayerPanel` (podgląd, token, maska,
 // zwykła wiadomość `ask-person`) przy atrapie usługi. Bez sieci, bez usługi, bez prawdziwego pęku kluczy.
+import AppKit
 import Foundation
 import Testing
 @testable import MOCore
@@ -94,6 +95,64 @@ private final class AskFlowHarness {
 }
 
 @Suite struct RightPeopleTests {
+  // MARK: stan pary (etap 1)
+
+  /// Osoba rozłączona, naprawiana albo do aktualizacji stoi pod osobami jednym zdaniem z jednym przyciskiem;
+  /// Reconnect i „Ask … to update” wołają te same trasy co Settings, potem lista czyta się od nowa.
+  @Test func naprawaParyPodOsobami() {
+    var gone = peer(nora, "Nora")
+    gone["gone"] = true
+    gone["canReconnect"] = true
+    var old = peer(sam, "Sam")
+    old["needsUpdate"] = "they"
+    let h = PeopleHarness(peers: [gone, old])
+    h.t.ok("POST peers/reconnect", ["ok": true, "peer": gone, "state": "active"])
+    h.t.ok("POST outbox/preview", preview(MPUpdateRequest.text))
+    h.t.ok("POST outbox/send", ["ok": true, "task": ["id": "mpo_1"]])
+    h.d.show()
+    h.at(0)
+    let f = h.d.model.fixes
+    #expect(f.map(\.text) == ["Nora disconnected", "Sam needs to update modularOS"])
+    #expect(f.map(\.button) == ["Reconnect", "Ask Sam to update"])
+    #expect(h.t.calls.allSatisfy { $0.method == "GET" }, "bez kliknięcia nic nie wychodzi")
+    let before = h.t.gets("peers")
+    h.d.fix(.reconnect(nora))
+    #expect(h.t.posts("peers/reconnect").map { $0 as? [String: String] } == [["peerId": nora]])
+    #expect(h.d.model.fixSaid == RightPeopleFixSaid(peerId: nora, text: "Connected with Nora again."))
+    #expect(h.t.gets("peers") > before)
+    h.d.fix(.askUpdate(sam))
+    let pv = h.t.posts("outbox/preview")
+    #expect(pv.count == 1 && pv[0]["note"] as? String == "update" && pv[0]["quote"] as? String == MPUpdateRequest.text
+            && pv[0]["to"] as? String == sam && pv[0]["kind"] as? String == "ask-person")
+    #expect(h.t.posts("outbox/send").count == 1)
+    #expect(h.d.model.fixSaid == RightPeopleFixSaid(peerId: sam, text: "Asked Sam to update."))
+    // Starsza usługa (bez pól pary): pod osobami nic.
+    let plain = PeopleHarness()
+    plain.d.show()
+    plain.at(0)
+    #expect(plain.d.model.fixes.isEmpty)
+  }
+
+  /// Nowe zdania mieszczą się w panelu People (360 pt, po 12 pt marginesu: 336 pt) jedną linią przy krótkim imieniu,
+  /// krojem widoku (Inter Tight 13 pt; bez niego krój systemowy).
+  @Test func noweZdaniaMieszczaSieW360() {
+    let font = NSFont(name: "Inter Tight", size: 13) ?? NSFont.systemFont(ofSize: 13)
+    let room: CGFloat = 360 - 2 * 12
+    let causes: [MPWaitCause] = [.offline, .closed, .reconnecting, .confirming, .gone, .repair, .updateThem, .updateYou]
+    var lines = causes.map { $0.sentence("Nora") } + causes.map { $0.sentence("") }
+    lines += [RightThread.allowedWord("Nora", busy: false), RightThread.allowedWord("Nora", busy: true),
+              MPPairFix.askUpdate(nora).button(name: "Nora"), MPPairFix.update.button(name: "Nora"), "Reconnect",
+              MPPairFixCopy.askedUpdate("Nora"), RightPeopleFixCopy.failed, MPExecWait.tries,
+              MPExecWait.line(session: "docs", reason: "pending"), MPExecWait.line(session: "docs", reason: "draft")]
+    for s in ["active", "waiting-for-them", "update-needed", "unreachable"] {
+      if let x = MPPairFixCopy.reconnected(.ok(try! JSONSerialization.data(withJSONObject: ["ok": true, "state": s])), name: "Nora") { lines.append(x) }
+    }
+    for l in lines {
+      let w = (l as NSString).size(withAttributes: [.font: font]).width
+      #expect(w <= room, "\(l): \(w) pt")
+    }
+  }
+
   // MARK: sowa w pasie
 
   /// Bez pary i przy wyłączonym Multiplayerze prawy koniec skrzydła jest pusty; z aktywną parą z osobą stoi tam sowa,
@@ -121,7 +180,11 @@ private final class AskFlowHarness {
     }
     m.peers(.success(decode([peer(mine, "Studio", same: true), peer(sam, "Sam", state: "paused"),
                              peer(nora, "Nora", state: "invited-out")])))
-    #expect(m.owl(count: 0) == nil, "własny Mac, para wstrzymana i zaproszenie to nie aktywna para z osobą")
+    // Etap 3: wyciszona osoba i zaproszenie stoją w kolumnie (historia przypięta do osoby), więc sowa stoi.
+    #expect(m.owl(count: 0) != nil, "osoba wyciszona i zaproszona stoją w kolumnie")
+    m.peers(.success(decode([peer(mine, "Studio", same: true)])))
+    m.peers(.success(decode([peer(mine, "Studio", same: true)])))
+    #expect(m.owl(count: 0) == nil, "sam własny Mac to nie osoba")
     m.peers(.success(decode([peer(nora, "Nora")])))
     #expect(m.owl(count: 3) == MacWingOwl(dot: false, count: 3))
   }
@@ -252,47 +315,39 @@ private final class AskFlowHarness {
     #expect(a.reads == 10)
   }
 
-  // MARK: In flight i karta odpowiedzi
+  // MARK: kolumna osób (etap 3)
 
-  @Test func inFlightIKropka() {
+  /// Etap 3: bez „In flight” i bez karty odpowiedzi; nowa odpowiedź zapala kropkę sowy i sygnał osoby w kolumnie,
+  /// otwarcie rozmowy z tą osobą ją gasi. Osoba bez imienia stoi nazwą Maca (nigdy „Someone”).
+  @Test func kolumnaIKropka() {
     let a = PeopleHarness(outbox: [row("mpo_1", "answered", created: t0 - 600_000, ended: t0 - 60_000),
-                                   row("mpo_2", "delivered", to: sam, name: "Sam", quote: "Staging access\nmore", created: t0 - 240_000),
-                                   row("mpo_3", "queued", kind: "own-prompt")])
+                                   row("mpo_2", "delivered", to: sam, name: "Sam", quote: "Staging access\nmore", created: t0 - 240_000)])
     a.at(0)
-    let rows = a.d.model.flight(now: t0)
-    #expect(rows.map(\.id) == ["mpo_2", "mpo_1"], "najnowsze najpierw, bez promptów do własnych Maków")
-    #expect(rows[0].state == .waiting && rows[0].name == "Sam" && rows[0].topic == "Staging access" && rows[0].time == "4m")
-    #expect(rows[1].state == .answered && rows[1].time == "1m")
     #expect(!a.d.model.unread, "odpowiedź sprzed pierwszego odczytu nie zapala kropki")
-    // Nowa odpowiedź po starcie zapala kropkę; „Done” na jej karcie ją gasi.
     a.t.ok("GET outbox", ["ok": true, "outbox": [row("mpo_1", "answered", ended: t0 - 60_000),
                                                  row("mpo_2", "answered", to: sam, name: "Sam", created: t0 - 240_000, ended: t0)]])
     a.at(30_000)
     #expect(a.d.model.unread && a.d.model.owl(count: 0)?.dot == true)
-    a.t.ok("GET outbox/mpo_2", ["ok": true, "task": ["id": "mpo_2", "quote": "Staging access",
-                                                    "answer": ["text": "Yes.\u{1B}[31m Granted\u{202E} today", "truncated": false, "masked": 0]]])
-    a.d.openAnswer("mpo_2")
-    let card = a.d.model.answer(now: t0 + 30_000)
-    #expect(card?.name == "Sam" && card?.question == "Staging access")
-    #expect(card?.answer == "Yes. Granted today", "odpowiedź bez sekwencji sterujących i zmiany kierunku pisma")
-    a.d.done()
-    #expect(!a.d.model.unread && a.d.model.answer(now: t0) == nil)
-    // Karta otwiera się tylko dla wiersza z odpowiedzią.
-    var copy = a.d.model
-    let opened = copy.openAnswer("mpo_404")
-    #expect(!opened)
+    #expect(a.d.model.column.first { $0.peerId == sam }?.signal == .unread)
+    a.d.show()
+    a.d.openThread(sam)
+    #expect(!a.d.model.unread, "otwarta rozmowa gasi kropkę")
+    #expect(a.d.model.column.allSatisfy { $0.name != "Someone" })
   }
 
-  /// Długa odpowiedź przychodzi w całości (bez cięcia w środku); widok decyduje o „Show more”.
-  @Test func dlugaOdpowiedzWCalosci() {
-    let long = (1...60).map { "Line \($0) of the signed contract summary." }.joined(separator: " ")
-    let a = PeopleHarness(outbox: [])
+  /// Klik w sowę: czekająca prośba, potem ostatnia rozmowa, potem najnowsza wymiana.
+  @Test func wyborRozmowyPoKliknieciuSowy() {
+    let a = PeopleHarness(outbox: [row("mpo_2", "delivered", to: sam, name: "Sam", created: t0 - 240_000)])
     a.at(0)
-    a.t.ok("GET outbox", ["ok": true, "outbox": [row("mpo_9", "answered", ended: t0)]])
-    a.at(30_000)
-    a.t.ok("GET outbox/mpo_9", ["ok": true, "task": ["id": "mpo_9", "quote": "q", "answer": ["text": long, "truncated": false]]])
-    a.d.openAnswer("mpo_9")
-    #expect(a.d.model.answer(now: t0)?.answer == long)
+    let ids = a.d.model.people.map(\.peerId)
+    #expect(ids.contains(sam))
+    #expect(a.d.model.pick(waiting: nil, last: nil) == sam, "najnowsza wymiana")
+    let other = ids.first { $0 != sam }
+    if let other {
+      #expect(a.d.model.pick(waiting: nil, last: other) == other, "ostatnia rozmowa")
+      #expect(a.d.model.pick(waiting: sam, last: other) == sam, "czekająca prośba ma pierwszeństwo")
+    }
+    #expect(a.d.model.pick(waiting: "peer_nieznany", last: "peer_inny") == sam, "nieznane osoby nie wygrywają")
   }
 
   @Test func stanyBrzegowe() {
@@ -348,9 +403,8 @@ private final class AskFlowHarness {
 
   // MARK: pytanie do osoby
 
-  /// Gest wysyłki pola wątku: podgląd i wysyłka dokładnie tego tekstu tokenem podglądu jako zwykła wiadomość
-  /// (`ask-person`, bez `returnTo`); wyboru „do osoby czy do agenta” w People nie ma. Pisanie niczego nie wysyła. Pada,
-  /// gdy pole People znowu wysyła prośbę do agenta.
+  /// Etap 3: Enter w polu rozmowy wysyła do agenta tej osoby (`ask-agent`, bez `returnTo`), podglądem i tokenem
+  /// podglądu; wyboru „do osoby czy do agenta” w People nie ma. Pisanie niczego nie wysyła.
   @Test func askWysylaTylkoPoGescie() {
     let a = AskFlowHarness()
     a.open()
@@ -358,11 +412,11 @@ private final class AskFlowHarness {
     a.type("Did the client sign the Pro plan?")
     #expect(a.previews.isEmpty && a.sends.isEmpty, "pisanie nic nie wysyła")
     let ask = RightPeopleAsk.make(a.panel.askModel(notch: 320)!, peerId: nora, name: "Nora")
-    #expect(ask?.canAsk == true && ask?.text == "Did the client sign the Pro plan?" && ask?.placeholder == "Message Nora…")
+    #expect(ask?.canAsk == true && ask?.text == "Did the client sign the Pro plan?" && ask?.placeholder == "Message Nora’s agent…")
     a.flow.ask()
     #expect(a.previews.count == 1 && a.sends.count == 1)
-    #expect(a.previews[0]["kind"] as? String == "ask-person" && a.previews[0]["returnTo"] == nil)
-    #expect(a.panel.input.person?.kind == .person)
+    #expect(a.previews[0]["kind"] as? String == "ask-agent" && a.previews[0]["returnTo"] == nil)
+    #expect(a.panel.input.person?.kind == .agent)
     #expect(a.sends[0]["previewToken"] as? String == token && a.sends[0]["confirm"] == nil)
     #expect(!a.flow.armed)
   }
@@ -389,22 +443,22 @@ private final class AskFlowHarness {
     #expect(b.previews.count == 1 && b.sends.isEmpty)
   }
 
-  /// Maska: „Ask” pokazuje, co wyjdzie, i nie wysyła; „Send as shown” dopiero po przerwie, z drugą zgodą.
-  @Test func maskaCzekaNaOsobnyGest() {
+  /// Etap 3: maska nie zatrzymuje wiadomości — ten sam Enter wysyła od razu z drugą zgodą (`confirm`) na tekst, który
+  /// wyjdzie, a oryginał zostaje tylko w pamięci aplikacji („1 item hidden · Show”).
+  @Test func maskaWysylaOdRazuZOryginalemWPamieci() {
     let a = AskFlowHarness()
     a.open()
+    var sent: [(String, String?, Bool)] = []
+    a.flow.onSent = { id, _, original, hidden in sent.append((id, original, hidden)) }
     a.t.ok("POST outbox/preview", preview("token [redacted:key]", hits: 1))
-    a.type("token " + "sk-" + "live-0000")
+    let typed = "token " + "sk-" + "live-0000"
+    a.type(typed)
     a.flow.ask()
-    #expect(a.previews.count == 1 && a.sends.isEmpty)
+    #expect(a.previews.count == 1)
+    #expect(a.sends.count == 1 && a.sends[0]["confirm"] as? String == confirmA, "bez przerwy i bez drugiego gestu")
+    #expect(sent.count == 1 && sent[0].1 == typed && sent[0].2, "oryginał do pamięci aplikacji")
     let shown = RightPeopleAsk.make(a.panel.askModel(notch: 320)!, peerId: nora, name: "Nora")
-    #expect(shown?.canSendAsShown == true && shown?.masked != nil)
-    a.flow.sendAsShown()
-    #expect(a.sends.isEmpty, "przed przerwą od pokazania maski nic nie wychodzi")
-    a.clock += MultiplayerQuestionPane.reconfirmPauseMs
-    a.panel.tick()
-    a.flow.sendAsShown()
-    #expect(a.sends.count == 1 && a.sends[0]["confirm"] as? String == confirmA)
+    #expect(shown?.text.isEmpty == true, "pole puste po wysyłce")
   }
 
   /// Klawisze pisania przed staniem pola nie docierają do sekcji Multiplayera (połknięte, żadnego wywołania usługi).
@@ -435,23 +489,29 @@ private final class AskFlowHarness {
     }
     let view = try flat("Widget/RightSurfacePeopleView.swift")
     #expect(view.contains("Button { actions.ask() } label: {"))
-    #expect(view.contains("Button(\"Send as shown\") { actions.sendAsShown() }"))
-    #expect(view.contains("Button(p.name) { actions.person(p.peerId) }"))
+    #expect(!view.contains("Send as shown") && !view.contains("IN FLIGHT") && !view.contains("Someone"), "etap 3: bez tych ekranów")
+    #expect(view.contains("return Button { if !r.invited { actions.person(r.peerId) } } label: {"))
     #expect(view.contains("Button(RightThread.give) { actions.give(id) }") && view.contains("Button(RightThread.copy) { actions.copy(answer) }"))
-    #expect(view.contains("Button { actions.giveTo(s.sid) } label: {") && view.contains("Button(button) { actions.reply(id) }"))
+    #expect(view.contains("Button { actions.giveTo(s.sid) } label: {"))
+    #expect(view.contains("Button(RightThreadConsentView.allowWord) { actions.allow(e.taskId, false) }"))
+    #expect(view.contains("Button(RightThreadConsentView.alwaysWord) { actions.allow(e.taskId, true) }"))
+    #expect(view.contains("Button(RightThreadConsentView.declineWord) { actions.decline(e.taskId) }"))
+    #expect(view.contains("Button { actions.undo(b.peerId) } label: {") && view.contains("Button { actions.invite() } label: {"))
     for forbidden in ["MultiplayerPanel", "MultiplayerClient", "perform(", "outbox", ".monospaced", "4f8cff"] {
       #expect(!view.contains(forbidden), "widok People: \(forbidden)")
     }
     let panel = try flat("Widget/RightSurfacePanel.swift")
-    #expect(panel.contains("ask: { s.askFlow?.ask() }, sendAsShown: { s.askFlow?.sendAsShown() },"))
+    #expect(panel.contains("ask: { s.askFlow?.ask() },"))
     #expect(panel.contains("person: { id in s.openThread(id, make: make) },"))
-    #expect(panel.contains("reply: { id in MultiplayerWiring.shared.openQuestion(id) },"))
     #expect(panel.contains("give: { id in s.people.openGive(id) }, giveTo: { sid in s.people.giveTo(sid) },"))
+    #expect(panel.contains("allow: { id, always in s.consent.allow(id, always: always) },"))
+    #expect(panel.contains("undo: { id in s.undo.undo(id) },"))
+    #expect(!panel.contains("sendAsShown"))
     let widget = try flat("Widget/WidgetController.swift")
     #expect(widget.contains("if id == MacWingOwl.tapId { RightSurfaceController.shared.showPeople() }"))
   }
 
-  /// `openAsk` (pole wątku) to zwykła wiadomość: bez zapamiętanej sesji powrotu i bez prośby do agenta.
+  /// `openAsk` (pole rozmowy) to prośba do agenta osoby bez zapamiętanej sesji powrotu.
   @Test func openAskBezReturnTo() {
     let sid = "sess_0000000000000001"
     let list: [String: Any] = ["ok": true, "sessions": [["sid": sid, "name": "billing", "project": "api"]]]
@@ -470,11 +530,11 @@ private final class AskFlowHarness {
     a.memory.set([nora: sid], forKey: MultiplayerPeopleLook.returnKey)
     a.t.ok("GET outbox/sessions", list)
     a.open()
-    #expect(a.panel.input.person?.kind == .person && a.panel.input.person?.returnTo == nil)
+    #expect(a.panel.input.person?.kind == .agent && a.panel.input.person?.returnTo == nil)
     a.t.ok("POST outbox/preview", preview("Is staging up?"))
     a.type("Is staging up?")
     a.flow.ask()
-    #expect(a.previews.count == 1 && a.previews[0]["returnTo"] == nil && a.previews[0]["kind"] as? String == "ask-person")
+    #expect(a.previews.count == 1 && a.previews[0]["returnTo"] == nil && a.previews[0]["kind"] as? String == "ask-agent")
     // Pole pytania w karcie pod wcięciem: wiersz pola z rozkładem pola odpowiedzi.
     let b = AskFlowHarness()
     b.open()
@@ -513,7 +573,7 @@ private final class AskFlowHarness {
     }
     #expect(a.panel.openAsk(nora))
     #expect(!tripped && depth == 0)
-    #expect(a.panel.input.person?.peerId == nora && a.panel.input.person?.kind == .person)
+    #expect(a.panel.input.person?.peerId == nora && a.panel.input.person?.kind == .agent)
     // Niewysłany tekst i pokazany podgląd przeżywają ponowne otwarcie tego samego ekranu.
     a.t.ok("POST outbox/preview", preview("Is staging up?"))
     a.type("Is staging up?")

@@ -26,6 +26,9 @@ export interface OutboundDraft {
   quote: string;
   attachment: { path: string; sessionId: string } | { diff: string } | null;
   returnTo: string | null;
+  /** `update`: the question asks the other person to update modularOS (a question to the person only). The marker
+   *  travels only to a pair that said protocol 2; an older Mac gets the same text as a plain question. */
+  note?: "update";
 }
 
 export interface ChainInfo { depth: number; chainParent: string; referenceTaskIds: string[]; parentLogin: string | null }
@@ -42,13 +45,13 @@ export interface Preview {
 }
 
 interface Pending { exact: Preview["exact"]; attachment: AttachmentRecord | null; returnTo: string | null; returnName: string | null; chain: ChainInfo | null; hash: string; expiresAt: number;
-  confirm: string | null; hits: number; sending?: boolean }
+  confirm: string | null; hits: number; sending?: boolean; note?: "update" }
 
 const SID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
 export function parseDraft(body: unknown, opts: { allowReturnTo: boolean }): OutboundDraft {
   if (!isObj(body)) throw new SchemaError("body");
-  const allowed = ["to", "kind", "quote", "attachment", "returnTo"];
+  const allowed = ["to", "kind", "quote", "attachment", "returnTo", "note"];
   if (Object.keys(body).some((k) => !allowed.includes(k))) throw new SchemaError("body");
   const to = typeof body.to === "string" && PEER_ID_RE.test(body.to) ? body.to : (() => { throw new SchemaError("to"); })();
   const kind = REQUEST_KINDS.includes(body.kind as RequestKind) ? body.kind as RequestKind : (() => { throw new SchemaError("kind"); })();
@@ -67,7 +70,8 @@ export function parseDraft(body: unknown, opts: { allowReturnTo: boolean }): Out
     if (!opts.allowReturnTo || typeof body.returnTo !== "string" || !SID_RE.test(body.returnTo)) throw new SchemaError("returnTo");
     returnTo = body.returnTo;
   }
-  return { to, kind, quote, attachment, returnTo };
+  if (body.note !== undefined && body.note !== null && (body.note !== "update" || kind !== "ask-person")) throw new SchemaError("note");
+  return { to, kind, quote, attachment, returnTo, ...(body.note === "update" ? { note: "update" as const } : {}) };
 }
 
 export class Outbound {
@@ -110,7 +114,7 @@ export class Outbound {
     const hits = q.hits + (a?.hits ?? 0);
     const maskedAtt: AttachmentRecord | null = att && a ? { ...att, text: a.text, bytes: Buffer.byteLength(a.text, "utf8"), sha256: createHash("sha256").update(a.text, "utf8").digest("hex") } : null;
     const exact: Preview["exact"] = { to: d.to, kind: d.kind, quote: q.text, attachment: maskedAtt };
-    const hash = canonicalHash({ exact, returnTo: d.returnTo, chain });
+    const hash = canonicalHash({ exact, returnTo: d.returnTo, chain, ...(d.note ? { note: d.note } : {}) });
     if (strong > 0) {
       return { previewToken: null, exact, masked: { hits, strong }, blocked: "strong-secret", contentHash: hash, confirm: null,
         explanation: "The request contains what looks like a secret (a key, token or password). Remove it and preview again; nothing was sent." };
@@ -118,7 +122,8 @@ export class Outbound {
     const token = `mpv_${randomBytes(18).toString("hex")}`;
     const confirm = hits > 0 ? hash : null;
     this.prune();
-    this.pending.set(token, { exact, attachment: maskedAtt, returnTo: d.returnTo, returnName: back?.name.slice(0, 80) ?? null, chain, hash, expiresAt: this.now() + PREVIEW_TTL_MS, confirm, hits });
+    this.pending.set(token, { exact, attachment: maskedAtt, returnTo: d.returnTo, returnName: back?.name.slice(0, 80) ?? null, chain, hash, expiresAt: this.now() + PREVIEW_TTL_MS, confirm, hits,
+      ...(d.note ? { note: d.note } : {}) });
     return { previewToken: token, exact, masked: { hits, strong }, contentHash: hash, confirm };
   }
 
@@ -160,6 +165,9 @@ export class Outbound {
 
   private input(p: Pending): NewOutbound {
     return { peerId: p.exact.to, kind: p.exact.kind, quote: p.exact.quote, attachment: p.attachment, returnTo: p.returnTo, returnName: p.returnName,
+      ...(p.note ? { note: p.note } : {}),
+      // Etap 3: how many fragments the mask hid (the thread says "1 item hidden"; never leaves this Mac).
+      ...(p.hits > 0 ? { hidden: p.hits } : {}),
       ...(p.chain ? { depth: p.chain.depth, chainParent: p.chain.chainParent, referenceTaskIds: p.chain.referenceTaskIds, parentLogin: p.chain.parentLogin } : {}) };
   }
 

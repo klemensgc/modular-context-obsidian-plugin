@@ -89,7 +89,9 @@ final class GlaukaPetController: @unchecked Sendable {   // wyłącznie wątek g
     installed = true
     let bridge = WidgetR3Bridge.shared
     bridge.onSnapshotData = { [weak self] data in
-      if Thread.isMainThread { self?.ingest(data) } else { DispatchQueue.main.async { self?.ingest(data) } }
+      let runs = MPRunLine.decode(snapshot: data)
+      let apply = { if bridge.mpRuns != runs { bridge.mpRuns = runs } }
+      if Thread.isMainThread { apply(); self?.ingest(data) } else { DispatchQueue.main.async { apply(); self?.ingest(data) } }
     }
     bridge.$leftWing
       .removeDuplicates()

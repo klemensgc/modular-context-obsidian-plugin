@@ -1,7 +1,8 @@
 // Ukrywanie przy wcięciu (`NotchVisibility`): znak ukrytego Maca schodzi z pasa (reszta i `+N` jak przy mniejszej
 // liczbie Maków), stan przeżywa restart (izolowany magazyn ustawień), ukryty Mac nie jest odpytywany o agentów,
-// usunięta para czyści wpis, ukryta sowa wraca, gdy coś czeka (pytanie od osoby, prośba do agenta, prośba
-// o sparowanie), podmenu „Visible in the notch” (kolejność, znaczniki, stan nieaktywny, brak pozycji bez par).
+// usunięta para czyści wpis, ukryta sowa nie wraca, także gdy coś czeka (pytanie od osoby, prośba do agenta, prośba
+// o sparowanie) — to liczy `waitingCount` dla licznika w pasku menu; podmenu „Visible in the notch” (kolejność,
+// znaczniki, stan nieaktywny, brak pozycji bez par).
 import CoreGraphics
 import Foundation
 import Testing
@@ -132,11 +133,13 @@ private func macsIn(_ s: WidgetViewState) -> (cells: [MacWingCell], more: Int) {
     #expect(store.value.hiddenMacs.isEmpty && NotchVisibilityStore(storage: box.d).value.hiddenMacs.isEmpty)
   }
 
-  /// Ukryta sowa: znika, gdy nic nie czeka (sama kropka odpowiedzi też nie wystarcza); wraca z tym samym licznikiem
-  /// przy pytaniu od osoby i przy prośbie do agenta (prawdziwy odczyt skrzynki `MultiplayerInboxWatch`) oraz przy
-  /// prośbie o sparowanie (`RightPeople` z zaproszeniem przychodzącym od osoby).
-  @Test func ukrytaSowaWracaGdyCosCzeka() {
+  /// Hide zawsze chowa: ukryta sowa nie wraca ani przy pytaniu od osoby, ani przy prośbie do agenta (prawdziwy odczyt
+  /// skrzynki `MultiplayerInboxWatch`), ani przy prośbie o sparowanie (`RightPeople` z zaproszeniem od osoby). Bez
+  /// ukrycia sowa stoi z tym samym licznikiem; `waiting` liczy jak dotąd, a `waitingCount` (licznik w pasku menu) daje
+  /// tę samą liczbę z ukryciem i bez.
+  @Test func ukrytaSowaNieWracaGdyCosCzeka() {
     let hidden = NotchVisibility(peopleHidden: true)
+    let shown = NotchVisibility()
     let base = WidgetViewState.empty
     #expect(hidden.owl(MacWingOwl(dot: true)) == nil)
     #expect(base.withPeers([], owl: MacWingOwl(), budget: 400, visibility: hidden) == base, "nic nie czeka: pas bez sowy")
@@ -159,15 +162,28 @@ private func macsIn(_ s: WidgetViewState) -> (cells: [MacWingCell], more: Int) {
       let n = count(kind: kind)
       var o = people.owl(count: 0)!
       o.count = n
-      let s = base.withPeers([], owl: o, budget: 400, visibility: hidden)
-      #expect(n == 1 && macsIn(s).cells == [.owl(o)], "\(kind): sowa wraca z licznikiem 1")
+      #expect(n == 1 && NotchVisibility.waiting(o), "\(kind): coś czeka")
+      #expect(hidden.owl(o) == nil && base.withPeers([], owl: o, budget: 400, visibility: hidden) == base,
+              "\(kind): ukryta sowa nie wraca")
+      #expect(macsIn(base.withPeers([], owl: o, budget: 400, visibility: shown)).cells == [.owl(o)],
+              "\(kind): bez ukrycia sowa z licznikiem 1")
+      #expect(NotchVisibility.waitingCount(asks: n, pairing: o.pairing, multiplayerOn: true) == 1)
     }
     #expect(hidden.owl(people.owl(count: 0)) == nil)
     people.peers(.success(peers([peer(pNora, "Nora"), peer("peer_0000000000000014", "Sam", state: "invited-in")])))
     let asks = people.owl(count: 0)!
-    #expect(asks.pairing && asks.count == 0)
-    #expect(macsIn(base.withPeers([], owl: asks, budget: 400, visibility: hidden)).cells == [.owl(asks)],
-            "prośba o sparowanie: sowa wraca z tym samym znakiem co dziś")
+    #expect(asks.pairing && asks.count == 0 && NotchVisibility.waiting(asks))
+    #expect(base.withPeers([], owl: asks, budget: 400, visibility: hidden) == base, "prośba o sparowanie: sowa nie wraca")
+    #expect(macsIn(base.withPeers([], owl: asks, budget: 400, visibility: shown)).cells == [.owl(asks)])
+    #expect(NotchVisibility.waitingCount(asks: 0, pairing: asks.pairing, multiplayerOn: true) == 1)
+    // Pytanie i karta osoby naraz: 2; bez Multiplayera zero.
+    #expect(NotchVisibility.waitingCount(asks: 1, pairing: true, multiplayerOn: true) == 2)
+    #expect(NotchVisibility.waitingCount(asks: 3, pairing: true, multiplayerOn: false) == 0)
+    #expect(NotchVisibility.waitingCount(asks: -1, pairing: false, multiplayerOn: true) == 0)
+    // Ukryte Maki działają jak dotąd: sowa ukryta, znak Maca też, widoczny Mac zostaje.
+    let both = NotchVisibility(hiddenMacs: [pMini], peopleHidden: true)
+    let two = [cell(pMini, "1", "Mac mini"), cell(pStudio, "2", "Studio")]
+    #expect(macsIn(base.withPeers(two, owl: asks, budget: 400, visibility: both)).cells == [.mac(two[1])])
     // Zaproszenie od własnego Maca to nie prośba osoby.
     people.peers(.success(peers([peer(pNora, "Nora"), peer(pMini, "Studio", state: "invited-in", same: true)])))
     #expect(people.owl(count: 0)?.pairing == false)
@@ -206,8 +222,9 @@ private func macsIn(_ s: WidgetViewState) -> (cells: [MacWingCell], more: Int) {
     #expect(StatusMenuLayout.entries(i).contains(.notch(m)))
   }
   /// Ukryta sowa i zaproszenie od osoby przy wyłączonym przyjmowaniu pytań od ludzi: strona Ustawień go nie pokazuje
-  /// w „Waiting for you”, więc sowa nie wraca; po włączeniu przyjmowania zaproszenie stoi w „Waiting for you” i sowa
-  /// wraca. Prawdziwe odczyty `RightPeopleDriver` (`GET status`, `GET peers`) przez atrapę usługi.
+  /// w „Waiting for you”, więc nic nie czeka; po włączeniu przyjmowania zaproszenie stoi w „Waiting for you”, czeka
+  /// (licznik w pasku menu), a ukryta sowa i tak nie wraca. Prawdziwe odczyty `RightPeopleDriver` (`GET status`,
+  /// `GET peers`) przez atrapę usługi.
   @Test func wstrzymaneZaproszenieNiePrzywracaSowy() {
     let hidden = NotchVisibility(peopleHidden: true)
     let t = Transport()
@@ -221,7 +238,7 @@ private func macsIn(_ s: WidgetViewState) -> (cells: [MacWingCell], more: Int) {
     d.tick()
     #expect(t.calls.contains("GET status") && t.calls.contains("GET peers"))
     let off = d.model.owl(count: 0)!
-    #expect(!off.pairing && hidden.owl(off) == nil, "wstrzymane zaproszenie: ukryta sowa nie wraca")
+    #expect(!off.pairing && !NotchVisibility.waiting(off) && hidden.owl(off) == nil, "wstrzymane zaproszenie: nic nie czeka")
     // Ta sama strona Ustawień: w „Waiting for you” nie ma karty osoby.
     func waitingPeople(_ accept: Bool) -> Int {
       let s = MultiplayerStatus(enabled: true, listening: true, gate: "listening", acceptRequests: accept)
@@ -237,7 +254,8 @@ private func macsIn(_ s: WidgetViewState) -> (cells: [MacWingCell], more: Int) {
     now = RightPeople.restMs
     d.tick()
     let on = d.model.owl(count: 0)!
-    #expect(waitingPeople(true) == 1 && on.pairing && hidden.owl(on) == on, "zaproszenie w Waiting for you: sowa wraca")
+    #expect(waitingPeople(true) == 1 && on.pairing && NotchVisibility.waiting(on), "zaproszenie w Waiting for you: czeka")
+    #expect(hidden.owl(on) == nil && NotchVisibility().owl(on) == on, "ukryta sowa nie wraca; bez ukrycia stoi")
 
     // Porównanie kodów z osobą (karta w „Waiting for you”) też czeka na człowieka.
     t.replies["GET peers"] = t.json(["ok": true, "peers": [peer(pNora, "Nora"), peer("peer_0000000000000014", "Sam", state: "unconfirmed")]])

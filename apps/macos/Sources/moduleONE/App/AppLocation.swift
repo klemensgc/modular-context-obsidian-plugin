@@ -135,7 +135,7 @@ final class MoveToApplicationsWindow: NSObject, NSWindowDelegate {
       a.informativeText = L10n.t("move.replace.body", "Replace it with this copy? The previous one goes to the Trash.")
       a.addButton(withTitle: L10n.t("move.replace.confirm", "Replace"))
       a.addButton(withTitle: L10n.t("common.cancel", "Cancel"))
-      a.beginSheetModal(for: window) { [weak self] r in
+      Modals.sheet(a, on: window, .moveToApplications) { [weak self] r in
         if r == .alertFirstButtonReturn { self?.copy(replacing: true) }
       }
       return
@@ -176,7 +176,7 @@ final class MoveToApplicationsWindow: NSObject, NSWindowDelegate {
       let a = NSAlert()
       a.messageText = L10n.t("move.failed.title", "Couldn't move modularOS")
       a.informativeText = failure + "\n\n" + L10n.t("move.failed.body", "Drag modularOS to the Applications folder in Finder and open it from there.")
-      a.beginSheetModal(for: window)
+      Modals.sheet(a, on: window, .moveToApplications)
       return
     }
     log("lifecycle.location skopiowane do folderu Aplikacje — uruchamiam nową kopię")

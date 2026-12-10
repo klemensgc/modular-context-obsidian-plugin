@@ -1,5 +1,5 @@
 /** Multiplayer: records kept on disk and the state machines of both sides (as data, enforced by the store). */
-import type { ContentSeal, OwnControlSeal, OwnGrant, PairSeal } from "./own-seal";
+import type { ContentSeal, ExpectSeal, OwnControlSeal, OwnGrant, PairSeal } from "./own-seal";
 import type { JwkP256 } from "../remote/state-schema";
 
 export type { JwkP256 };
@@ -31,7 +31,14 @@ export interface PeerRecord {
   /** Why the pause was not a human gesture (display only, never trust): `update` = the pair came from a version that did
    *  not seal its state yet; `check` = its state on disk did not match its seal. Gone once a human resumes or pauses. */
   pausedBy?: PauseReason | null;
+  /** Etap 2 ("Always allow"): questions of this person go straight to this Mac's agent that answers (Superagent),
+   *  without a card. Raising is the app's and counts once on disk (sealed with the pair, `mp.pair.v2`); lowering acts at
+   *  once. Before etap 2 it opened a question straight for the person's answer; a build of etap 2 lowers every flag set
+   *  before it once (`MpConfig.agentV`), so the old meaning never turns into the new one by itself. */
   alwaysOpenQuestions: boolean;
+  /** Etap 2: answers of this Mac's agent to this person wait for the person here ("Hold answers for review") instead of
+   *  leaving at once. Turning it on is a lowering (any human, at once); off is the app's. Not sealed: a convenience. */
+  holdAnswers?: boolean;
   /** Random id binding an invite to its acceptance (sent in `pair`, echoed in `pair/accept`). */
   inviteId: string | null;
   createdAt: number;
@@ -62,7 +69,41 @@ export interface PeerRecord {
   /** Joined by a link, but the other Mac answered with another key than the link named: the pair waits for the code
    *  comparison (display only). */
   linkKeyMismatch?: boolean;
+  /** Protocol number the other Mac last said (unsigned header of a request or answer that verified; 1 = no header):
+   *  a hint for wording and for what may be sent, never for trust. Absent = nothing said yet. */
+  peerProtocol?: number;
+  /** The lowest protocol the other Mac still talks to, as it last said; absent = not said. */
+  peerProtocolMin?: number;
+  /** Joined by a link (state `invited-out`): the key id the link named and its seal by the installation key over
+   *  {peerId, inviteId, keyId} (`own-seal.ts`, `mp.expect.v1`). Read back only with a valid seal; gone once the invite
+   *  is answered or dropped. */
+  expectKeyId?: string;
+  expectSeal?: ExpectSeal;
+  /** The other Mac said it removed this pair (its signed notice `pair/bye`), or refused an automatic repair with
+   *  `removed`. A lowering only: nothing is repaired automatically while it is set; a person's Reconnect clears it. */
+  gone?: { by: "peer"; at: number };
+  /** An open repair exchange on a pair that keeps its key: the invite id sent in `pair`, which the other Mac's
+   *  `pair/accept` echoes. With `expectKeyId` (= the pinned key id, or the key a pasted link named) and `expectSeal`
+   *  over {peerId, repairInviteId, keyId}; dropped at read without a valid seal. */
+  repairInviteId?: string;
+  /** The other Mac answered the repair request with `invited` (its person sees a card): when. */
+  repairSentAt?: number;
+  /** Etap 5: the invite id of the `pair` request that offered the waiting candidate key (a Mac set up again invited
+   *  this one). Confirming the key answers that invite with `pair/accept`; gone with the candidate. */
+  candidateInviteId?: string;
+  /** Etap 5: an invite out made from the list of the same Tailscale network after the key at that address was proven
+   *  (`GET key`) and the app confirmed the account (`tailscale whois`). With `expectKeyId` + `expectSeal` (the proven
+   *  key) and `tsLogin` (the account the app saw): an answer with exactly that key from that login is active without
+   *  the code comparison. Anything else waits for it, as an ordinary invite. */
+  viaTailnet?: boolean;
+  tsLogin?: string;
 }
+
+/** A pair removed here by a person (Remove), kept in `peers.json` (`removed`, at most REMOVED_MAX, REMOVED_KEEP_MS):
+ *  an automatic repair from that key is refused with `removed`, an invite from it still shows a card. `byeOwedUntil` /
+ *  `key`: the disconnect notice still owed to that Mac (its public key verifies the answer). No seal: its absence only
+ *  leads to a card for a person, its presence only blocks an automatic repair. */
+export interface RemovalRecord { login: string; keyId: string; address: string; at: number; byeOwedUntil?: number; key?: JwkP256 }
 
 export type PeerRole = "person" | "own";
 export type PauseReason = "update" | "check";
@@ -70,7 +111,14 @@ export type PauseReason = "update" | "check";
 /** `ownControl`: this Mac takes prompts from pairs with the role `own` (stage 1c; off by default, separate from `acceptRequests`). */
 export interface MpConfig { v: 1; acceptRequests: boolean; reviewAnswers: boolean; ownControl: boolean;
   /** Seal of `ownControl:true` made by the installation key (only the state "on" is sealed; see `own-seal.ts`). */
-  ownControlSeal?: OwnControlSeal | null }
+  ownControlSeal?: OwnControlSeal | null;
+  /** Etap 2: projects this Mac's agent may read for other people ("What my agent may read for others"), as real paths.
+   *  A new project is never on it until a person ticks it. With seals the list counts only with `agentProjectsSeal`
+   *  over exactly this list (sorted); anything else reads as an empty list. */
+  agentProjects?: string[];
+  agentProjectsSeal?: OwnControlSeal | null;
+  /** Etap 2: the one-time lowering of `alwaysOpenQuestions` from before etap 2 happened (see `PeerRecord`). */
+  agentV?: 1 }
 export const DEFAULT_CONFIG: MpConfig = Object.freeze({ v: 1, acceptRequests: true, reviewAnswers: false, ownControl: false }) as MpConfig;
 
 export interface AttachmentRecord { filename: string; mediaType: string; bytes: number; sha256: string; text: string }
@@ -84,7 +132,11 @@ export type InboundReason = "declined" | "expired" | "key-changed" | "recipient-
   | "no-codex" | "bad-project" | "timeout" | "too-much-output" | "codex-error" | "bypass-session" | "permissions-unknown"
   /** The prompt went to the terminal, but neither the session's hook nor one later read of its transcript showed it:
    *  it may have reached the agent (never sent again). `agent-unavailable` is used only when nothing went out. */
-  | "not-confirmed";
+  | "not-confirmed"
+  /** Etap 2: the answer of this Mac's agent looked like it held a key or a token: nothing left. */
+  | "secret-blocked"
+  /** Etap 2: no Claude Code on this Mac for the agent that answers, or no project ticked for it. */
+  | "no-agent";
 
 /** What a Claude Code session does about permission questions, as the card says it: it asks, or its mode is not known
  *  (a session that skips them is never an executor of another person's request). */
@@ -97,7 +149,15 @@ export const CODEX_MODES: readonly CodexMode[] = Object.freeze(["read-only", "wo
 /** Who answers an approved request, as the person chose it on the card. A Claude Code session keeps its id in
  *  `agentSid`; a new Codex task records the real path of the project, the name the card showed for it (`projectName`:
  *  its folder name, or the end of its shown path when two projects share that name) and the sandbox. */
-export type ExecutorRecord = { kind: "claude-session"; permissions?: SessionPermissions } | { kind: "codex-task"; project: string; projectName: string; mode: CodexMode };
+export type ExecutorRecord = { kind: "claude-session"; permissions?: SessionPermissions } | { kind: "codex-task"; project: string; projectName: string; mode: CodexMode }
+  /** Etap 2: a fresh read-only agent of this Mac (Superagent) over the projects ticked when it was approved (real
+   *  paths); `auto` = approved by "Always allow", without a card. */
+  | { kind: "superagent"; auto: boolean; projects: string[] };
+
+/** Etap 2: where the agent that answers is with a request (the request stays `allowed` meanwhile): waiting for a free
+ *  slot, reading, proposing work that needs a person here, or asking its own person first. */
+export type AgentStage = "queued" | "working" | "needs-person" | "asks-owner";
+export const AGENT_STAGES: readonly AgentStage[] = Object.freeze(["queued", "working", "needs-person", "asks-owner"]);
 
 /** The process of a Codex task, written before the task counts as working (a restart ends it only when `ps` still
  *  shows the same process: same id, same start time, same command). `ended` = this service saw it exit. */
@@ -162,6 +222,30 @@ export interface InboundTask {
   executor?: ExecutorRecord | null;
   /** A Codex task's process (see `CodexProc`). */
   codex?: CodexProc | null;
+  /** After approval: the input guard of the chosen session that keeps refusing the prompt (`BUSY_REASONS`), since when
+   *  and how many tries so far. Written to disk only when the guard changes; cleared once the prompt is typed. Absent on
+   *  older tasks and on tasks that went through at once. */
+  execWait?: ExecWait | null;
+  /** Marker the sender put on the request (protocol 2): `update` = a request to update modularOS. Absent = none. */
+  note?: "update";
+  /** Etap 2 (executor `superagent`): the stage and since when. Absent on other executors. */
+  agentStage?: { stage: AgentStage; since: number } | null;
+  /** Etap 2: the agent's process of the current run (written before it counts as working; a restart ends only that
+   *  process) and how many runs started for this request. */
+  agent?: { pid: number; started: string; bin: string; ended?: boolean; tries: number } | null;
+  /** Etap 2: the agent found that the question needs changes, not an answer: one line about the work and the project
+   *  (a folder name of the approved list). The person here starts an agent for it with one click. */
+  proposal?: { summary: string; project: string | null; at: number } | null;
+  /** Etap 2: the agent asked its own person before answering (once per request), and the person's reply. */
+  ownerAsk?: { text: string; askedAt: number; reply?: string; repliedAt?: number } | null;
+}
+
+/** The guard that holds an approved request back (see `InboundTask.execWait`). */
+export interface ExecWait { reason: string; since: number; tries: number }
+
+/** Approved, not typed yet: the input guard that holds the prompt back, and since when; null otherwise. */
+export function inboundWait(t: Pick<InboundTask, "state" | "execWait">): { reason: string; since: number } | null {
+  return t.state === "allowed" && t.execWait ? { reason: t.execWait.reason, since: t.execWait.since } : null;
 }
 
 export type InterruptState = "requested" | "confirmed" | "unconfirmed";
@@ -172,7 +256,9 @@ export const INBOUND_TERMINAL: ReadonlySet<InboundState> = new Set(["answered", 
 export const INBOUND_TRANSITIONS: Readonly<Record<InboundState, readonly InboundState[]>> = Object.freeze({
   received: ["answering", "declined", "expired", "answered", "allowed", "canceled", "failed"],
   answering: ["declined", "expired", "answered", "canceled", "failed"],
-  allowed: ["working", "failed", "canceled", "declined"],
+  // Etap 2: the agent that answers reads while the request stays approved and ends it with the answer (or with an
+  // answer held for the person here).
+  allowed: ["working", "failed", "canceled", "declined", "answered", "answer-ready"],
   working: ["answer-ready", "answered", "declined", "failed", "canceled"],
   "answer-ready": ["answered", "declined", "canceled", "failed"],
   answered: [], declined: [], expired: [], failed: [], canceled: [],
@@ -210,6 +296,7 @@ export interface OutboundTask {
   parentLogin?: string | null;
   referenceTaskIds: string[];
   state: OutboundState;
+  /** Why a `held` task waits (`HELD_REASONS`); null otherwise. */
   heldReason: string | null;
   failReason: string | null;
   declineText: string | null;
@@ -239,7 +326,10 @@ export interface OutboundTask {
   /** Name of the `returnTo` session when the request was previewed (display only, never leaves this Mac). */
   returnName?: string | null;
   /** Who works on the request on the other Mac (kind only, from the recipient's task; never a name or a project). */
-  executorKind?: "codex-task" | "claude-session" | null;
+  executorKind?: "codex-task" | "claude-session" | "superagent" | null;
+  /** Etap 2: where the other Mac's agent that answers is with this request, and since when (from the other side's
+   *  answer; null = not told, or another executor). */
+  remoteAgent?: { stage: AgentStage; since: number } | null;
   /** Live view state last seen (stage 1b; the events themselves stay in memory only). */
   live?: LiveOut | null;
   /** own-prompt (stage 1c): the session on the target Mac. */
@@ -248,16 +338,46 @@ export interface OutboundTask {
   stop?: StopState | null;
   /** Seal of the outgoing content made at the human's gesture (sealed cores only). */
   seal?: ContentSeal | null;
+  /** The last attempt to deliver that failed, and what its outcome says about the other Mac (see `LastTryWhy`).
+   *  Cleared once the request is delivered. Absent = no failed attempt (or an older build). */
+  lastTry?: LastTry | null;
+  /** The other Mac's own answer about an approved request: the guard of its session that holds the prompt back (a
+   *  `BUSY_REASONS` name, `busy` for a name this build does not know); null = nothing holds it, or an older Mac. */
+  remoteWait?: string | null;
+  /** The other Mac's deadline for its person's decision (its `decideBy`: 24 h from a current Mac, 10 minutes from an
+   *  older one); null = not told yet. */
+  remoteDecideBy?: number | null;
+  /** `update` = the request asks the other person to update modularOS. It goes to a pair that needs an update (every
+   *  other request waits, `update-needed`) and carries the marker only to a pair that speaks protocol 2. */
+  note?: "update";
+  /** Etap 3: how many fragments of the text the mask hid at the person's send (the thread shows "1 item hidden");
+   *  local only, never on the wire. Absent = none (or an older build). */
+  hidden?: number;
 }
+
+/** What a failed delivery says about the other Mac: `offline` = its address did not answer (asleep or off the
+ *  network); `closed` = the address answered but nothing took the request (the app or its entrance is closed);
+ *  `repair` = that Mac no longer knows this one (the pair needs a repair there); `update` = it could not read the
+ *  request (an older version). The message waits in every case. */
+export type LastTryWhy = "offline" | "closed" | "repair" | "update";
+export const LAST_TRY_WHYS: readonly LastTryWhy[] = Object.freeze(["offline", "closed", "repair", "update"]);
+export interface LastTry { at: number; why: LastTryWhy }
+
+/** Refusals that hold an outgoing task and try again (never end it): `not-paired` = the other Mac does not know this
+ *  one (an empty 403, or a signed `not-paired`), or the pair here is being made again; it waits up to OUTBOX_TTL_MS
+ *  for a repair. `update-needed` = one of the two Macs must update first (`needsUpdate`); nothing was sent. */
+export const HELD_REASONS: readonly string[] = Object.freeze(["key-changed", "paused", "not-accepting", "not-confirmed", "too-many-open",
+  "clock-skew", "not-paired", "update-needed"]);
 
 /** Where an answer to a request with `returnTo` ended: `pasted` (in that session's prompt, never submitted), `gone` (the
  *  session is closed), `codex` (a Codex session takes no answer yet), `permissions` (the session skips permission
  *  questions or its mode is not known), `never-free` (busy for 30 minutes), `pair` (the pair is no longer active),
  *  `not-accepting` (requests are off here), `terminal-app` (Terminal.app would send Enter with the text), `refused`
  *  (another refusal), `unsure` (a restart came between an attempt and its outcome), `not-saved` (the attempt could not be
- *  recorded on disk first). */
+ *  recorded on disk first), `returned` (etap 4: handed once to the `modularos ask` command that waited in the asking
+ *  session; never pasted). */
 export type DeliveryNote = "pasted" | "gone" | "codex" | "permissions" | "never-free" | "pair" | "not-accepting" | "terminal-app"
-  | "refused" | "unsure" | "not-saved";
+  | "refused" | "unsure" | "not-saved" | "returned";
 
 /** Stop of an outgoing task, kept apart from the task state: `cancel-requested` (asked, the recipient has not answered),
  *  `queue-canceled` (it never started working there), `interrupt-requested` (it was working; Esc asked, not confirmed
@@ -319,5 +439,5 @@ export interface JournalEvent {
   verdict?: string | null;
   /** An agent's work on a request: who, the sandbox, the project folder name (never a path), the outcome class and
    *  its code. Never output, commands or events of the agent. */
-  exec?: { executor: "claude-session" | "codex-task"; mode?: CodexMode | null; project?: string | null; outcome?: string | null; code?: string | null } | null;
+  exec?: { executor: "claude-session" | "codex-task" | "superagent"; mode?: CodexMode | null; project?: string | null; outcome?: string | null; code?: string | null } | null;
 }

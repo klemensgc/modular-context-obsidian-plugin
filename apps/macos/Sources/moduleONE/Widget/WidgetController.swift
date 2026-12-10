@@ -703,6 +703,8 @@ final class WidgetController {
     guard o != peopleOwl else { return }
     peopleOwl = o
     refresh()
+    // Karta osoby w „Waiting for you” liczy się do licznika na ikonie w pasku menu (także przy ukrytej sowie).
+    StatusMenu.shared.waitingChanged()
   }
 
   private var macCells: [MacSignCell] = []
@@ -714,7 +716,7 @@ final class WidgetController {
 
   /// Sowa do pasa z liczbą czekających pytań od osób (ten sam odczyt skrzynki co dawna głowa osoby).
   private var owlNow: MacWingOwl? {
-    guard var o = peopleOwl, OwnDraftStore.multiplayerOn() else { return nil }
+    guard var o = peopleOwl, OwnDraftStore.multiplayerShown() else { return nil }
     o.count = MultiplayerWiring.shared.bandAsk?.count ?? 0
     return o
   }
@@ -1831,6 +1833,7 @@ final class WidgetController {
     c.sides = sides
     c.filterProject = filterProject
     c.superagent = link == .up ? bridge.superagent : nil
+    c.mpRuns = link == .up ? bridge.mpRuns : []
     c.superNote = superNote
     c.autoLine = interaction.mode == .auto ? autoLines.current : nil
     c.note = note
@@ -1964,6 +1967,9 @@ final class WidgetController {
       },
       bridge.$superagent.receive(on: DispatchQueue.main).sink { [weak self] v in
         DispatchQueue.main.async { self?.superagentChanged(v) }
+      },
+      bridge.$mpRuns.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
+        DispatchQueue.main.async { self?.refresh() }
       },
       bridge.$superNote.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] n in
         DispatchQueue.main.async { if let n { self?.deliverSuperNote(n, asLine: false) } }
@@ -2737,7 +2743,8 @@ final class WidgetController {
   }
 
   /// Menu prawego kliku na znaku Maca albo sowie: jedna pozycja „Hide from the notch”. Tylko widok: para zostaje,
-  /// pytania i prompty działają dalej; przywraca podmenu „Visible in the notch” w menu ikony modularOS.
+  /// pytania i prompty działają dalej; ukryta sowa sama nie wraca (czekające prośby liczy ikona modularOS w pasku
+  /// menu); przywraca podmenu „Visible in the notch” w menu tej ikony.
   private func notchHideMenu(_ c: MacWingCell, event: NSEvent) -> Bool {
     let menu = NSMenu()
     switch c {

@@ -154,36 +154,22 @@ extension MultiplayerPane {
     return String(out)
   }
 
-  /// Ostatnia zmiana formatu wiadomości w sieci: 1.1.0-beta.2 (parowanie linkiem z zaproszeniem). Od niej
-  /// `schema.ts` i `peer-gate.ts` usługi są bez zmian, więc dwa Maki od tej wersji w górę rozmawiają ze sobą w pełni,
-  /// choćby różniły się wersją. Jedyna znana niezgodność to Mac sprzed niej: nie przyjmie dołączenia linkiem. Od 2.6.1
-  /// każda aktualizacja podnosi wersję, więc ostrzeżenie przy samej różnicy wersji świeciłoby przy prawie każdej parze.
-  /// Podnieś tę stałą razem z następną niezgodną zmianą formatu w sieci.
-  public static let wireFormatSince = "1.1.0-beta.2"
-
-  /// Wersja drugiej strony i porównanie z wersją tego Maca (`1.0.0-beta.5+123`: wersja i numer budowy). Bursztyn
-  /// (i zdanie „ask … to update” pod nim) tylko wtedy, gdy któraś strona jest sprzed `wireFormatSince` albo wersji
-  /// drugiej strony nie da się odczytać; inna wersja od tej granicy w górę to wiersz zwykły. Wersja drugiej strony
-  /// zapisuje się przy parowaniu, więc może być starsza niż to, co tamten Mac ma dziś.
+  /// Wersja drugiej strony i porównanie z wersją tego Maca (`1.0.0-beta.5+123`: wersja i numer budowy), zawsze zwykłym
+  /// tekstem. Zgodność nie bierze się z porównania wersji: mówi ją usługa (`needsUpdate` z numeru protokołu, etap 1),
+  /// a wiersz osoby pokazuje wtedy „needs an update” z prośbą o aktualizację. Wersja drugiej strony zapisuje się przy
+  /// parowaniu, więc może być starsza niż to, co tamten Mac ma dziś.
   public static func versionLine(peer: String?, mine: String?) -> (String, MPTone) {
-    guard let peer, !peer.isEmpty else { return ("unknown · older than yours", .amber) }
+    guard let peer, !peer.isEmpty else { return ("unknown", .tx2) }
     let short = { (v: String) in String(v.split(separator: "+", maxSplits: 1).first ?? Substring(v)) }
-    // nil = nieczytelna; true = sprzed ostatniej zmiany formatu w sieci.
-    let older = { (v: String) -> Bool? in
-      ReleaseVersion.compare(short(v), wireFormatSince).map { $0 == .orderedAscending }
-    }
     let theirs = clean(peer)
-    // Własna wersja nieczytelna (np. budowa deweloperska) nie przesądza: decyduje wersja drugiej strony.
-    let ok = older(theirs) == false && (mine.flatMap(older) ?? false) == false
-    let tone: MPTone = ok ? .tx2 : .amber
-    guard let mine, !mine.isEmpty else { return (short(theirs), tone) }
+    guard let mine, !mine.isEmpty else { return (short(theirs), .tx2) }
     if theirs == mine { return ("\(short(theirs)) · same as yours", .tx2) }
-    if short(theirs) == short(mine) { return ("\(short(theirs)) · other build", tone) }
+    if short(theirs) == short(mine) { return ("\(short(theirs)) · other build", .tx2) }
     // „yours beta.5”: tylko człon, którym wersje się różnią, gdy reszta jest wspólna (wartość mieści 28 znaków).
     let m = short(mine), t = short(theirs)
     let mp = m.split(separator: "-", maxSplits: 1), tp = t.split(separator: "-", maxSplits: 1)
     let tail = mp.count == 2 && tp.count == 2 && mp[0] == tp[0] ? String(mp[1]) : m
-    return ("\(t) · yours \(tail)", tone)
+    return ("\(t) · yours \(tail)", .tx2)
   }
 
   /// Wiersz pod wierszem mieści 40 znaków: zdanie z imieniem, a gdy imię jest za długie, to samo bez imienia.
@@ -382,16 +368,17 @@ extension MultiplayerPane {
       } else {
         row.state = "paired"; row.tone = .tx2
         if st.acceptRequests, let q = waitingQuestion(p.peerId, i) {
-          row.state = "\(q.agent ? "asks your agent" : "asks you") · \(MultiplayerQuestionPane.clock(q.left))"; row.tone = .amber
+          row.state = "\(q.agent ? "asks your agent" : "asks you") · \(MultiplayerPersonPane.left(q.left))"; row.tone = .amber
         }
-        let (v, vt) = versionLine(peer: p.version, mine: i.selfVersion)
+        // Etap 1: stan pary, który nie minie sam (rozłączenie, aktualizacja) albo naprawa w toku, z jednym kluczem naprawy.
+        if let c = MPWaitCause.ofPeer(p) {
+          row.state = c.state.lowercased(); row.tone = .tx2
+          sub.append(.sub(c.lines(n)[0], right: nil, tone: .tx, strong: false))
+        }
+        let (v, _) = versionLine(peer: p.version, mine: i.selfVersion)
         sub += [.labeled("Mac", host, right: nil, tone: .tx2, strong: false),
                 .labeled("code", words, right: nil, tone: .tx2, strong: false),
-                .labeled("version", v, right: nil, tone: vt, strong: false)]
-        if vt == .amber {
-          sub.append(.sub(fit("ask \(n) to update · things may fail", "ask them to update · things may fail"), right: nil,
-                          tone: .dim, strong: false))
-        }
+                .labeled("version", v, right: nil, tone: .tx2, strong: false)]
         sub.append(.sub(fit("questions from \(n)", "questions from them", max: 36), right: st.acceptRequests ? "on" : "off",
                         tone: .tx2, strong: false))
       }
@@ -408,6 +395,10 @@ extension MultiplayerPane {
         // krótki: `ask Nora’s agent` nie mieści się w kolumnie obok `space pause` i `⌘⌫ remove` (widok go ucina).
         keys = [MPKey(.enter, "↵", "ask", .ask(p.peerId)), MPKey(.tab, "⇥", "ask agent", .askAgent(p.peerId)),
                 MPKey(.space, "space", "pause", .pause(p.peerId)), remove]
+      }
+      // Naprawa pary jednym kluczem (`⌘↵` albo klik) na początku linii; `⇥ ask agent` ustępuje jej miejsca.
+      if hint == nil, let c = MPWaitCause.ofPeer(p), let f = c.fix(p.peerId, peer: p), let k = MultiplayerPersonPane.fixKey(f, name: n) {
+        keys = [k] + keys.filter { if case .askAgent = $0.action { return false } else { return true } }
       }
     }
     if !st.acceptRequests { row.dimmed = true }

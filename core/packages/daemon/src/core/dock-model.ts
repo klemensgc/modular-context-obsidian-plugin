@@ -105,6 +105,32 @@ export function isTempDir(p: string | null | undefined): boolean {
   return typeof p === "string" && TEMP_DIR_RE.test(p.trim());
 }
 
+/** How Multiplayer lists name a session (who answers, where an answer goes back, the request card): a short task title,
+ *  with the project as a separate label. A leading "<folder> · " is dropped when <folder> is the last segment of the
+ *  session's folder (any case); the fallback tails become titles of their own ("terminal 2" → "Terminal 2", "terminal"
+ *  → "New session", "background" → "Background session"); Claude's "<folder>-<hex>" title names nothing ("New
+ *  session"). Every other name stays as it is. `project` = the folder's last segment, null without a folder or for a
+ *  temporary one (see isTempDir). Only a label: the board's names and the stored names do not change
+ *  (fallbackDockName / isFallbackDockName stay as they are). */
+export function sessionTitle(name: string | null | undefined, cwd: string | null | undefined): { title: string; project: string | null } {
+  const dir = typeof cwd === "string" ? cwd.trim() : "";
+  const base = dir.split("/").filter(Boolean).pop() ?? "";
+  const project = base && !isTempDir(dir) ? base : null;
+  const raw = typeof name === "string" ? name.trim() : "";
+  const low = raw.toLowerCase();
+  const lowBase = base.toLowerCase();
+  if (!raw) return { title: "New session", project };
+  if (lowBase && low.startsWith(lowBase + "-") && /^[0-9a-f]{2,4}$/.test(low.slice(lowBase.length + 1))) return { title: "New session", project };
+  if (!lowBase || !low.startsWith(lowBase + " · ")) return { title: raw, project };
+  const tail = raw.slice(base.length + 3).trim();
+  const t = tail.toLowerCase();
+  const n = /^terminal (\d+)$/.exec(t);
+  if (n && Number(n[1]) > 0) return { title: `Terminal ${n[1]}`, project };
+  if (!tail || t === "terminal" || n) return { title: "New session", project };
+  if (t === "background") return { title: "Background session", project };
+  return { title: tail, project };
+}
+
 /** One path-like token, quoted or not: "/var/folders/…/x.png", "var/folders/…", "~/Desktop/a.md", "./x", "'/Users/x/x y.png'".
  *  An absolute path needs two segments, so a slash command ("/review", "/process-transcripts") is never one. */
 const PATH_TOKEN = String.raw`(?:'(?:~|\.{1,2})?\/[^']*\/[^']*'|"(?:~|\.{1,2})?\/[^"]*\/[^"]*"|(?:~|\.{1,2})\/\S+|\/[^\s/]+\/\S+|(?:private\/)?(?:var\/folders|var\/tmp|tmp)\/\S*)`;

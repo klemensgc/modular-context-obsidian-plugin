@@ -1,17 +1,18 @@
-// „Let people reach this Mac”: wejście Multiplayera w sieci Tailscale włączane jednym kliknięciem. Kliknięcie uruchamia
-// dokładnie to samo polecenie, które ekran pokazuje do skopiowania (`MultiplayerPane.command`), przez binarkę Tailscale
-// znalezioną na stałej liście miejsc.
+// Wejście Multiplayera w sieci Tailscale (port 8443): jedno, stałe polecenie `tailscale serve`, to samo, które ekran
+// pokazuje do skopiowania (`MultiplayerPane.command`), uruchamiane przez binarkę Tailscale znalezioną na stałej liście
+// miejsc. Kiedy je uruchomić, rozstrzyga strażnik wejścia (`MultiplayerServeGuard`): przy włączonym Multiplayerze sam
+// sprawdza wejście i je odtwarza. Dawna reguła „nic nie uruchamia się samo” jest uchylona; zostaje wszystko, co ją
+// zastępuje (zasady niżej).
 //
-// Zasady, które ten plik pilnuje (testy w `MultiplayerServeTests`):
-//   · nic nie uruchamia się samo: ani przy starcie, ani przy otwarciu ekranu, ani przy tworzeniu linku; polecenie
-//     rusza wyłącznie z `turnOn()` / `turnOff()`, które woła klik w przycisk;
+// Zasady, które ten plik pilnuje (testy w `MultiplayerServeTests` i `MultiplayerServeGuardTests`):
 //   · binarka tylko z listy `candidates` (bez PATH powłoki użytkownika), bez sudo i bez powłoki: argumenty idą prosto
 //     do procesu; argumenty włączenia są tymi samymi słowami co polecenie do skopiowania;
 //   · każde uruchomienie ma limit czasu; brak binarki, kod wyjścia inny niż 0 albo limit = jedno zdanie i polecenie
 //     do skopiowania (droga awaryjna przez Terminal);
 //   · wyłączenie (`serve --https=8443 off`) zdejmuje tylko wejście Multiplayera, nigdy całej konfiguracji serve;
-//   · po restarcie aplikacja pamięta tylko to, że wejście włączono stąd (ustawienie aplikacji `serveOnKey`, nie plik
-//     usługi ani odczyt Tailscale): wiersz pokazuje „On · turned on from this Mac” bez uruchamiania czegokolwiek.
+//   · ustawienie aplikacji `serveOnKey` mówi tylko, że wejście otwarto stąd (wyłączenie Multiplayera zdejmuje je
+//     wtedy i tylko wtedy); stan wejścia nigdy z niego nie pochodzi: model startuje jako `idle`, a prawdę o wejściu
+//     mówi odczyt strażnika.
 import Foundation
 
 public enum MultiplayerServe {
@@ -44,9 +45,9 @@ public enum MultiplayerServe {
   }
 }
 
-/// Stan wiersza „Let people reach this Mac”.
+/// Stan ostatniego uruchomienia polecenia wejścia (nie stan wejścia: ten mówi odczyt strażnika).
 public enum MPServeState: Equatable, Sendable {
-  /// Nic nie uruchomiono stąd (albo ostatnio wyłączono stąd).
+  /// W tym przebiegu aplikacji nic jeszcze nie uruchomiono.
   case idle
   case working
   case on
@@ -55,11 +56,9 @@ public enum MPServeState: Equatable, Sendable {
   case failed(String)
 }
 
-/// Wiersz „Let people reach this Mac” jako dane i jego dwa gesty. Po restarcie stan „on” wraca z ustawienia aplikacji
-/// (wejście włączone stąd), bez sprawdzania i bez uruchamiania Tailscale.
+/// Polecenie wejścia i jego dwa kierunki: `turnOn()` (naprawa strażnika) i `turnOff()` (wyłączenie Multiplayera albo
+/// `reach off`). Po restarcie stan zaczyna się od `idle`: zapamiętane ustawienie niczego nie pokazuje jako „on”.
 public final class MultiplayerServeModel {
-  public static let title = "Let people reach this Mac"
-  public static let explain = "Opens the Multiplayer entrance on this Mac to your Tailscale network only."
   public static let sharing = "People on another Tailscale account also need this Mac shared with them in Tailscale."
   public static let sharingLink = "How to share a Mac in Tailscale"
   public static let sharingURL = URL(string: "https://tailscale.com/kb/1084/sharing")!
@@ -67,8 +66,7 @@ public final class MultiplayerServeModel {
   public static let refused = "Tailscale didn’t turn it on. Run this once in Terminal instead:"
   public static let tooSlow = "Tailscale didn’t answer in time. Run this once in Terminal instead:"
   public static let offRefused = "Tailscale didn’t turn it off. Run this once in Terminal instead:"
-  public static let onWord = "On · turned on from this Mac"
-  /// Ustawienie aplikacji: wejście włączone kliknięciem na tym Macu (zdejmuje je udane „Turn off”).
+  /// Ustawienie aplikacji: wejście otwarte z tego Maca (zapisuje je udane włączenie, zdejmuje udane wyłączenie).
   public static let serveOnKey = "multiplayer.serveTurnedOnHere"
 
   public private(set) var state: MPServeState = .idle
@@ -88,7 +86,6 @@ public final class MultiplayerServeModel {
               main: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
               log: @escaping (String) -> Void = { _ in }, store: FlagStorage? = nil) {
     self.store = store
-    if (store?.object(forKey: Self.serveOnKey) as? Bool) == true { state = .on }
     self.runner = runner
     self.candidates = candidates
     self.isExecutable = isExecutable
@@ -97,13 +94,13 @@ public final class MultiplayerServeModel {
     self.log = log
   }
 
-  /// Polecenie wyłączenia do skopiowania (gdy klik nie zadziałał).
+  /// Polecenie wyłączenia do skopiowania (gdy wyłączenie nie zadziałało).
   public static func offCommand(_ name: String) -> String { ([name] + MultiplayerServe.offArguments).joined(separator: " ") }
 
-  /// Klik „Turn on”.
+  /// Otwarcie wejścia (naprawa strażnika).
   public func turnOn() { run(MultiplayerServe.onArguments, success: .on, refusal: Self.refused) }
 
-  /// Klik „Turn off”.
+  /// Zdjęcie wejścia: tylko port 8443.
   public func turnOff() { run(MultiplayerServe.offArguments, success: .off, refusal: Self.offRefused) }
 
   private func run(_ args: [String], success: MPServeState, refusal: String) {

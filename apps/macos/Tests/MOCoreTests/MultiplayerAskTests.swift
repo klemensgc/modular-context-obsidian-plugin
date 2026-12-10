@@ -480,6 +480,79 @@ private func width(_ m: MultiplayerPaneModel) -> Double {
     }
   }
 
+  /// Etap 1: termin decyzji przychodzi w `decideBy` (24 h od obecnego Maca); 10 min zostaje tylko dla starszego Maca
+  /// (protokół < 2, bez `decideBy`). Przypadek 24 h nigdzie nie mówi „10 min”; wygaśnięcie podaje prawdziwe okno.
+  @Test func terminZDecideByIZapasDlaStaregoMaca() {
+    let ago = t0 - 5 * minute
+    var cur = peer()
+    cur["protocol"] = 2
+    // Obecny Mac: termin z `decideBy` (dostarczone minutę temu, 24 h na decyzję).
+    var d = sent("mpo_1", "delivered", created: ago, delivered: t0 - minute)
+    d["decideBy"] = t0 - minute + 86_400_000
+    let a = AskHarness(peers: [cur], outbox: [d])
+    a.open()
+    #expect(a.rows.first?.rest == "24 h left")
+    a.panel.press(.up)
+    #expect(a.texts.first == "Nora has until 14:01 tomorrow to answer" || a.texts.first?.hasPrefix("Nora has until") == true)
+    #expect(!a.texts.joined().contains("10 min") && !(a.rows.first?.rest ?? "").contains("10 min"))
+    // Ten sam wiersz bez `decideBy` od obecnego Maca: terminu nie zgaduje (bez „10 min”).
+    let b = AskHarness(peers: [cur], outbox: [sent("mpo_1", "delivered", created: ago, delivered: t0 - minute)])
+    b.open()
+    let rest = b.rows.first?.rest ?? ""
+    #expect(rest.firstIndex(of: ":") == nil, "bez odliczania 10-minutowego: \(rest)")
+    b.panel.press(.up)
+    #expect(!b.texts.joined().contains("10 min"))
+    // Wygaśnięcie u obecnego Maca: „had it for 24 h”.
+    var e = sent("mpo_1", "expired", created: ago, delivered: ago, ended: t0, side: ["label": "Expired", "reason": NSNull()])
+    e["decideBy"] = ago + 86_400_000
+    let c = AskHarness(peers: [cur], outbox: [e])
+    c.open()
+    c.panel.press(.up)
+    #expect(c.texts.first == "Nora’s Mac had it for 24 h · no answer")
+    // Starszy Mac (bez `protocol`): zapas 10 min od dostarczenia, jak dotąd.
+    let o = AskHarness(outbox: [sent("mpo_1", "delivered", created: ago, delivered: t0 - 48_000)])
+    o.open()
+    #expect(o.rows.first?.rest == "9:12 left")
+  }
+
+  /// Wiersz czekający z przyczyną pary mówi ją w dwóch liniach (cztery przyczyny rozmowy), a przy naprawie ma klucz;
+  /// dawny wiersz `failed` / `not-paired` przy parze z `canReconnect` dostaje `⌘↵ reconnect`.
+  @Test func przyczynyWKolejceIReconnectPrzyDawnymFailed() {
+    let ago = t0 - 5 * minute
+    func lines(_ row: [String: Any], _ kv: [String: Any]) -> (texts: [String], keys: [String]) {
+      var x = peer()
+      for (k, v) in kv { x[k] = v }
+      let a = AskHarness(peers: [x], outbox: [row])
+      a.open()
+      a.panel.press(.up)
+      return (a.texts, a.keyWords)
+    }
+    func waiting(_ why: String?, _ reason: String? = nil, state: String = "waiting-for-peer") -> [String: Any] {
+      var r = sent("mpo_1", state, created: ago, side: ["label": "Waiting for his Mac", "reason": reason.map { $0 as Any } ?? NSNull(),
+                                                         "why": why.map { $0 as Any } ?? NSNull()])
+      r["wait"] = ["why": why.map { $0 as Any } ?? NSNull(), "reason": reason.map { $0 as Any } ?? NSNull()]
+      return r
+    }
+    var l = lines(waiting("offline"), ["protocol": 2])
+    #expect(Array(l.texts.prefix(2)) == ["Nora’s Mac is asleep or offline", "it sends when it’s back, within 24 h"])
+    l = lines(waiting("closed"), ["protocol": 2])
+    #expect(Array(l.texts.prefix(2)) == ["modularOS isn’t open on Nora’s Mac", "it sends when it opens, within 24 h"])
+    l = lines(waiting(nil, "not-paired", state: "held"), ["protocol": 2, "canReconnect": true])
+    #expect(Array(l.texts.prefix(2)) == ["this connection needs a repair", "it waits for Reconnect"])
+    #expect(l.keys.first == "⌘↵ reconnect" && l.keys.contains("⌘⌫ cancel question"))
+    l = lines(waiting("update", "update-needed", state: "held"), ["protocol": 2, "needsUpdate": "they"])
+    #expect(Array(l.texts.prefix(2)) == ["Nora needs to update modularOS", "it sends once they update"])
+    #expect(l.keys.first == "⌘↵ ask to update")
+    for t in l.texts { #expect(t.count <= 44) }
+    // Dawny `failed` / `not-paired`.
+    let failed = sent("mpo_1", "failed", created: ago, ended: ago, side: ["label": "Failed", "reason": "not-paired"])
+    l = lines(failed, ["canReconnect": true])
+    #expect(l.texts.first == "Nora’s Mac no longer knows this Mac")
+    #expect(l.keys.first == "⌘↵ reconnect" && l.keys.contains("↵ ask again"))
+    l = lines(failed, [:])
+    #expect(!l.keys.contains("⌘↵ reconnect"))
+  }
+
   @Test func listaPokazujeTylkoPytaniaTejOsobyOdNajstarszego() {
     let a = AskHarness(peers: [peer(), peer(sam, "Sam")], outbox: [
       sent("mpo_3", "queued", created: t0, kind: "ask-person"), sent("mpo_1", "answered", created: t0 - 9 * minute, ended: t0 - 8 * minute),

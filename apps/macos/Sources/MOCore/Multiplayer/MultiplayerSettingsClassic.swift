@@ -1,10 +1,18 @@
 // Settings › Plugins › Multiplayer w oknie klasycznym jako dane: ten sam `MultiplayerPaneModel` co kolumna
 // (`MultiplayerPane`, `MultiplayerPeople`, ekrany pytania, osoby i prośby do agenta), ułożony w części strony
-// w porządku dla człowieka:
-//   Status (czy Multiplayer działa: jedno zdanie i przełącznik) → Waiting for you (prośby o sparowanie, porównanie
-//   kodu, nowy klucz, pytania od osób: zawsze rozwinięte, z kodem i przyciskami, bez fokusu) → Connected (My Macs,
-//   People; para z linku, która czeka na drugą stronę, stoi tam neutralnie) → Invite (link, Mac po adresie, „Pair
-//   with a code instead”, „Let people reach this Mac”) → This week → Connection details (zwinięte).
+// w porządku dla człowieka (etap 5: jedna strona, jak czat):
+//   Status (czy Multiplayer działa: jedno zdanie, jeden przełącznik i jedna linia zdrowia wejścia ze strażnika
+//   `MultiplayerServeGuard`) → Waiting for you (prośby o sparowanie, porównanie kodu, nowy klucz, pytania od osób:
+//   zawsze rozwinięte, bez fokusu; nowy klucz to jedna linia i jeden przycisk, Remove w menu „…”) → People (najpierw
+//   osoby: imię pierwsze, nazwa Maca drobno, stan słowem „Connected”/„Muted”/„Waiting for …”/„Needs update”/
+//   „Disconnected”; Mute, Reconnect i Remove w wierszu, Remove bez okna potwierdzenia; para z linku, która czeka na
+//   drugą stronę, stoi tam neutralnie; potem mały podpis „Your Macs” i własne Maki, każdy z przełącznikiem „Let this
+//   Mac send prompts here”) → Invite („+ Invite”: Maki tej samej sieci Tailscale bez pary tutaj i jedna linia z linkiem)
+//   → etap 2: „What my agent may read for others” (`agentRead`) → Details (zwinięte: kod tego Maca,
+//   parowanie kodem, Mac po adresie, wklejenie linku, klucz). „This week”, wiersze Code/Version/Questions, globalny
+//   wiersz „Prompts from your Macs” i dwustopniowe uzbrajanie zniknęły z drogi głównej. Osobnych przełączników „Let people reach this Mac” i „Questions from people” nie ma
+//   (MULTIPLAYER-OD-NOWA §2.2): zapisane wcześniej `acceptRequests:false` przy włączonym Multiplayerze to jedna cicha
+//   linia „Questions from people are paused · Resume” (`pausedLine`), nigdy zmiana po cichu.
 // W innych stanach (wyłączony, klucz, Tailscale, port) strona ma część Status, a przy wyłączonym albo startującym
 // Multiplayerze także zaproszenie linkiem. Ekrany pytania, osoby i prośby do agenta są jedną częścią z powrotem.
 //
@@ -28,9 +36,14 @@ public enum MPClassicPart: String, Equatable, Sendable, CaseIterable {
   case status
   /// Rzeczy czekające na decyzję człowieka (tylko gdy coś czeka).
   case waiting
-  /// My Macs i People.
+  /// Kontakty: Twoje Maki i osoby na jednej liście.
   case connected
-  case invite, week, connection
+  case invite
+  /// Etap 2: „What my agent may read for others” (projekty agenta, „Always allow”, „Hold answers for review”). Stoi
+  /// przy nasłuchu, gdy `MultiplayerSettingsClassic.agentReadShown` jest prawdą (domyślnie tak).
+  case agentRead
+  /// Details (zwinięte): kod, parowanie kodem, Mac po adresie, wklejenie linku, klucz.
+  case connection
   /// Ekran pytania od osoby, ekran osoby albo prośba do agenta.
   case screen
 }
@@ -40,14 +53,21 @@ public enum MPClassicPart: String, Equatable, Sendable, CaseIterable {
 public enum MPControl: Equatable, Sendable {
   /// Przycisk pozycji modelu panelu (karta w Waiting for you, rozwinięcie wiersza, ekran, „Stop”): decyzja po akcji.
   case key(MPAction)
-  /// Przełączniki: Multiplayer, Let people reach this Mac, Prompts from your Macs, Questions from people.
-  case multiplayerSwitch, reachSwitch, ownPromptsSwitch, questionsSwitch
+  /// Przełączniki: Multiplayer (jedyny dla wejścia i pytań od ludzi) i „Let this Mac send prompts here” przy własnym
+  /// Macu (etap 5; jeden gest, w razie potrzeby razem z `ownControl`).
+  case multiplayerSwitch, macPromptsSwitch
+  /// Menu „…” karty (Remove przy nowym kluczu): samo otwarcie niczego nie zmienia, ale w środku stoi wycofanie.
+  case more
+  /// „Open” przy linii „Entrance closed” (zdejmuje zamknięcie poleceniem `modularos`).
+  case openEntrance
   /// Link z zaproszeniem: „Create invite link”, „New link”, „Connect” na karcie wklejonego linku; odnośnik
   /// do udostępniania Maca w Tailscale.
   case createLink, newLink, connectLink, tailscaleSharing
-  /// Niczego nie zmieniają: kopiowanie, wklejenie do pola, „Cancel” karty linku, rozwinięcie części, powrót z ekranu,
-  /// przewinięcie do wiersza „Let people reach this Mac”.
-  case copy, paste, cancel, disclosure, back, jump
+  /// Etap 5: „Invite” przy Macu z listy tej samej sieci Tailscale.
+  case inviteNearby
+  /// Niczego nie zmieniają: kopiowanie, wklejenie do pola, „Cancel” karty linku, rozwinięcie części (także „Show
+  /// details” przy linii zdrowia i „Compare code” na karcie nowego klucza), powrót z ekranu.
+  case copy, paste, cancel, disclosure, back
   /// Ekran pod stroną: „Show” przy ukrytych wierszach (wcześniejsze pytania, kolejne sesje) stawia na nich fokus.
   case reveal
 }
@@ -132,13 +152,28 @@ public struct MPClassicEntry: Equatable, Sendable {
   /// Przyciski karty (zawsze) albo rozwinięcia wiersza; te same pozycje co linia klawiszy wiersza w kolumnie.
   public var keys: [MPKey]
   public var focused: Bool
+  /// Naprawa pary jednym kliknięciem w samym wierszu, bez rozwijania (Reconnect, „Ask … to update”); nil = brak.
+  public var fix: MPKey?
+  /// Adres wejścia pary (lista Maców sieci pomija Maki, które już tu stoją).
+  public var address: String = ""
+  /// Login Tailscale pary (karta nowego klucza: czy `whois` adresu potwierdza tę samą osobę).
+  public var login: String?
+  /// Etap 5: przyciski w menu „…” karty (Remove przy nowym kluczu), nie obok zgody.
+  public var more: [MPKey] = []
+  /// Etap 5: kod i jedno zdanie, które rozwija „Compare code” (karta nowego klucza, gdy Tailscale nie potwierdza osoby);
+  /// do rozwinięcia przyciski karty nie stoją. Puste = karta bez porównania.
+  public var compare: [MPClassicNote] = []
+  /// Etap 5: przełącznik „Let this Mac send prompts here” przy własnym Macu (nil = bez przełącznika).
+  public var prompts: Bool?
+  /// Etap 3: ustawienia agenta, który odpowiada tej osobie (rozwinięcie osoby; nil = nie ta para albo część ukryta).
+  public var agent: MPAgentPerson?
 
   public init(peerId: String, kind: Kind, focus: MPFocus, name: String, detail: String, state: String, tone: MPTone,
               dimmed: Bool = false, head: MPHead? = nil, dot: Bool = false, title: String = "", notes: [MPClassicNote] = [],
-              keys: [MPKey] = [], focused: Bool = false) {
+              keys: [MPKey] = [], focused: Bool = false, fix: MPKey? = nil) {
     self.peerId = peerId; self.kind = kind; self.focus = focus; self.name = name; self.detail = detail; self.state = state
     self.tone = tone; self.dimmed = dimmed; self.head = head; self.dot = dot; self.title = title; self.notes = notes
-    self.keys = keys; self.focused = focused
+    self.keys = keys; self.focused = focused; self.fix = fix
   }
 }
 
@@ -182,19 +217,48 @@ public struct MPClassicPage: Equatable, Sendable {
 
 public enum MultiplayerSettingsClassic {
   public static let backWord = "‹ Multiplayer"
+  /// Część „What my agent may read for others” (`MPClassicPart.agentRead`, etap 2) przy nasłuchu.
+  public static var agentReadShown = true
+  /// Flaga `multiplayer.tailscaleIdentity` (ustawia okno przy odczycie): karty nowego klucza i porównania mówią, że
+  /// Tailscale sprawdzi konto, zamiast prosić o porównanie kodu na głos (kod zostaje widoczny).
+  public static var tailscaleIdentity = false
 
   public enum Copy {
     public static let status = "Multiplayer"
     public static let waiting = "Waiting for you"
-    public static let connected = "Connected"
+    public static let connected = "People"
     public static let myMacs = "My Macs"
+    /// Mały podpis nad własnymi Makami (pod osobami) i na liście „+ Invite”.
+    public static let yourMacs = "Your Macs"
     public static let people = "People"
     public static let invite = "Invite"
-    public static let week = "This week"
-    public static let connection = "Connection details"
+    /// Etap 2: nagłówek części `agentRead`.
+    public static let agentRead = "What my agent may read for others"
+    public static let connection = "Details"
+    public static let inviteButton = "+ Invite"
+    /// Lista „+ Invite” pokazuje tylko Maki bez pary tutaj, więc pusta też wtedy, gdy wszyscy już są połączeni.
+    public static let nearbyEmpty = "No one new on your Tailscale network."
+    public static let nearbyLooking = "Looking for Macs on your Tailscale network…"
+    public static let nearbyOlder = "Needs update"
+    public static let nearbyInvite = "Invite"
+    public static let nearbyLink = "Send link"
+    /// Jedna linia linku dla osoby z innej sieci: pytanie i przycisk, który od razu kopiuje link.
+    public static let linkAsk = "Someone on another network?"
+    public static let copyInvite = "Copy invite link"
+    public static let linkCopied = "Copied. It works once, for 24 hours."
+    /// Przełącznik przy własnym Macu (zamiast globalnego „Prompts from your Macs”).
+    public static let macPrompts = "Let this Mac send prompts here"
+    /// Karta nowego klucza, gdy Tailscale nie potwierdza osoby: rozwija kod i jedno zdanie.
+    public static let compareCode = "Compare code"
+    /// Etap 5: flaga `multiplayer.tailscaleIdentity` w Details (tylko odczyt; zmienia ją `modularos set
+    /// multiplayer.tailscale-identity`).
+    public static let identity = "Confirm with Tailscale"
+    /// Zapisane `acceptRequests:false` przy włączonym Multiplayerze (bez gestu włączenia w tym wydaniu).
+    /// Nazwa ustawienia `acceptRequests` (etykieta operacji `multiplayer.accept-requests`); wiersza z nią już nie ma.
     public static let questions = "Questions from people"
-    public static let ownPrompts = "Prompts from your Macs"
-    public static let noOne = "No one yet. Invite someone below."
+    public static let paused = questions + " are paused"
+    public static let resume = "Resume"
+    public static let noOne = "No one yet. Click + Invite."
     public static let macsHere = "Paired Macs also show next to the dots at the notch while Other Macs is on. Click one to see its agents."
     public static let addMac = "Add one of your Macs"
     public static let addMacHelp = "Turn on Multiplayer on your other Mac, signed in to the same Tailscale account. Type its address here and click Invite, then check that both Macs show the same code."
@@ -203,7 +267,6 @@ public enum MultiplayerSettingsClassic {
       "Both Macs need Tailscale and must be shared with each other there. Type their Mac’s address below and click Invite.",
       "Then call them and read your codes to each other: the words and the digits must match.",
     ]
-    public static let ownArmed = "Prompts from your Macs that have a role are typed straight into your agents’ terminals here. No one is asked."
   }
 
   /// Zdanie stanu części Status (pełne, bez łamania na szerokość kolumny).
@@ -256,13 +319,22 @@ public enum MultiplayerSettingsClassic {
   }
 
   /// Przyciski z linii klawiszy: bez samego ruchu fokusu (mysz klika wiersz) i bez kopiowania polecenia Tailscale
-  /// (zastępuje je wiersz „Let people reach this Mac”; polecenie wraca przy błędzie, z własnym „Copy”).
+  /// (wejście pilnuje strażnik; polecenie wraca pod „Show details”, gdy naprawa się nie uda, z własnym „Copy”).
+  /// Etap 3: bez „Ask” i „Ask agent” (rozmowa z osobą stoi pod wcięciem).
   public static func buttons(_ keys: [MPKey]) -> [MPKey] {
     keys.filter {
       switch $0.action {
-      case .move, .copyCommand: return false
+      case .move, .copyCommand, .ask, .askAgent: return false
       default: return true
       }
+    }
+  }
+
+  /// Pozycja roli własnego Maca (`allow prompts`, `allow …`, `turn off`): na stronie robi to przełącznik przy Macu.
+  public static func isRoleKey(_ k: MPKey) -> Bool {
+    switch k.action {
+    case .armRole, .grantRole, .dropRole: return true
+    default: return false
     }
   }
 
@@ -283,14 +355,14 @@ public enum MultiplayerSettingsClassic {
   public static func takesKeyboardFocus(_ c: MPControl) -> Bool {
     switch c {
     case let .key(a): return takesKeyboardFocus(a)
-    case .copy, .paste, .cancel, .disclosure, .back, .jump, .reveal: return true
-    case .multiplayerSwitch, .reachSwitch, .ownPromptsSwitch, .questionsSwitch, .createLink, .newLink, .connectLink,
-         .tailscaleSharing:
+    case .copy, .paste, .cancel, .disclosure, .back, .reveal: return true
+    case .multiplayerSwitch, .macPromptsSwitch, .more, .openEntrance, .createLink, .newLink, .connectLink, .tailscaleSharing,
+         .inviteNearby:
       return false
     }
   }
 
-  /// Zdanie pod poleceniem w kolumnie („w Terminalu”): w oknie klasycznym polecenie zastępuje wiersz Tailscale.
+  /// Zdanie pod poleceniem w kolumnie („w Terminalu”): w oknie klasycznym polecenia nie ma na drodze głównej.
   public static let terminalHint = "you run this once in Terminal, on each Mac"
 
   /// Słowo na przycisku: słowo pozycji z wielką literą; samo `esc` to „Back”.
@@ -298,6 +370,12 @@ public enum MultiplayerSettingsClassic {
     if k.action == .turnOn { return "Turn on Multiplayer" }
     if k.action == .turnOff { return "Turn off Multiplayer" }
     if case .ownControl(true) = k.action { return "Turn on prompts from your Macs" }
+    if case .reconnect = k.action { return "Reconnect" }
+    if case .confirmKey = k.action { return "Trust new key" }
+    if case .askUpdate = k.action { return "Ask to update" }
+    // Etap 5: wyciszenie osoby to „Mute” (stan „Muted”), wznowienie „Unmute”.
+    if case .pause = k.action { return "Mute" }
+    if case .resume = k.action { return "Unmute" }
     if let w = screenWord(k) { return w }
     let w = k.word.isEmpty ? (k.stroke == .esc ? "back" : k.label) : k.word
     return w.prefix(1).uppercased() + w.dropFirst()
@@ -305,6 +383,35 @@ public enum MultiplayerSettingsClassic {
 
   /// Stan z wielką literą (`on · listening` → `On · listening`).
   public static func stateWord(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+  /// Słowo stanu wiersza pary na stronie (etap 5, jak czat): `Connected`, `Muted`, `Waiting for Nora`, `Needs update`,
+  /// `Disconnected`; słowa kolumny (`paired`, `paused`, `invited`) na stronie nie stoją. Reszta z wielkiej litery.
+  public static func rowState(_ s: String, name: String) -> String {
+    switch s {
+    case "paired", "sends prompts here", "role kept", "turned off remotely": return "Connected"
+    case "paused": return "Muted"
+    case "invited", "waiting for them", "invited · not reached", "paired · not told yet": return "Waiting for \(name)"
+    case "needs an update", "Needs an update": return "Needs update"
+    case "disconnected": return "Disconnected"
+    default: return stateWord(s)
+    }
+  }
+
+  /// Karta nowego klucza: „Trust new key” stoi od razu tylko przy włączonej fladze tożsamości, gdy `whois` adresu pary
+  /// daje ten sam login co para; inaczej najpierw „Compare code” (kod i jedno zdanie), potem ten sam przycisk.
+  public static func trustInOneClick(_ e: MPClassicEntry, whois: String?) -> Bool {
+    tailscaleIdentity && !e.compare.isEmpty && TailscaleWhois.same(whois, e.login)
+  }
+
+  /// Karta nowego klucza (osoba albo własny Mac): jedna linia, „Trust new key”, Remove w menu „…”, a kod z jednym
+  /// zdaniem pod „Compare code”. Kod to pole `candidateWords` usługi bez przekształceń.
+  static func keyChanged(_ e: inout MPClassicEntry, _ p: MultiplayerPeer, sentence: String) {
+    e.title = "\(e.name) set up modularOS again"
+    e.state = ""
+    e.more = e.keys.filter { if case .remove = $0.action { return true } else { return false } }
+    e.keys = e.keys.filter { !e.more.contains($0) }
+    e.compare = [MPClassicNote(.code, p.candidateWords ?? "—", label: "Code", tone: .tx), MPClassicNote(.text, sentence)]
+  }
 
   /// Napis kolumny (`from an older version · compare again`) jako zdania okna.
   public static func sentence(_ s: String) -> String {
@@ -344,6 +451,7 @@ public enum MultiplayerSettingsClassic {
     // Status: przełącznik (wyłączenie od razu) i zdanie; `retry` tylko przy zdaniu na tym wierszu.
     var status = MPClassicGroup(part: .status, title: Copy.status, intro: [statusSentence(m.state)],
                                 keys: [MPKey(.space, "space", "turn off", .turnOff)])
+    // Parowanie kodem i Mac po adresie zostają w danych części (widok stawia je pod zwiniętym Details).
     var invite = MPClassicGroup(part: .invite, title: Copy.invite, intro: Copy.codeIntro,
                                 lines: m.lines.filter(isInviteLine))
     var connected = MPClassicGroup(part: .connected, title: Copy.connected)
@@ -359,11 +467,13 @@ public enum MultiplayerSettingsClassic {
     case .invite: invite.sentence = sentence; invite.keys = keys
     case .connected: connected.sentence = sentence; connected.keys = keys
     case .waiting: waiting.sentence = sentence; waiting.keys = keys
-    case .week, .connection, .screen: break
+    case .agentRead, .connection, .screen: break
     }
     var groups = [status]
     if !lists.waiting.isEmpty { groups.append(waiting) }
-    groups += [connected, invite, MPClassicGroup(part: .week, title: Copy.week), connection]
+    groups += [connected, invite]
+    if agentReadShown { groups.append(MPClassicGroup(part: .agentRead, title: Copy.agentRead)) }
+    groups.append(connection)
     return MPClassicPage(screen: false, state: m.state, stateTone: m.stateTone, brake: m.brake, groups: groups,
                          switchOn: true, lists: lists, focus: m.focus)
   }
@@ -377,6 +487,13 @@ public enum MultiplayerSettingsClassic {
     }
   }
 
+  /// Linia „Questions from people are paused · Resume”: Multiplayer słucha, usługa ma zapisane `acceptRequests:false`,
+  /// a gest włączenia w tym przebiegu nie czeka właśnie na jego wznowienie (`resuming`). Nigdy nie zmienia niczego sama.
+  public static func pausedLine(_ p: MPClassicPage, resuming: Bool) -> Bool {
+    guard !p.screen, let l = p.lists else { return false }
+    return !l.acceptRequests && !resuming
+  }
+
   /// Wiersze kolumny dla szczegółów połączenia: ten Mac, adres, login, kod, polecenie Tailscale, zdania o kluczu.
   static func isConnectionLine(_ l: MPLine) -> Bool {
     switch l {
@@ -386,7 +503,7 @@ public enum MultiplayerSettingsClassic {
   }
 
   /// Stan bez nasłuchu: jedno zdanie, przełącznik (gdy stan go ma) i przyciski naprawy. Polecenie Tailscale zostaje
-  /// jako wiersz „Let people reach this Mac”.
+  /// w danych części (widok pokazuje je tylko pod „Show details” nieudanej naprawy).
   static func status(_ m: MultiplayerPaneModel, sentence: MPSide?, keys: [MPKey]) -> MPClassicGroup {
     var g = MPClassicGroup(part: .status, title: Copy.status, sentence: sentence, keys: keys)
     g.intro = [statusSentence(m.state, lines: m.lines)]
@@ -406,9 +523,6 @@ public enum MultiplayerSettingsClassic {
     l.acceptRequests = st.acceptRequests
     l.newKey = i.newKey && !i.peers.isEmpty
     l.macsNotes = [MPClassicNote(.text, Copy.macsHere, tone: .dim)]
-    if !st.ownControl, macs.contains(where: { $0.role == "own" }) {
-      l.macsNotes.append(MPClassicNote(.text, "Off for every Mac. The roles below are kept.", tone: .dim))
-    }
     l.peopleNotes = peopleNotes(i, st, people: people)
     for p in macs {
       let (e, waits) = macEntry(p, i, st)
@@ -437,8 +551,8 @@ public enum MultiplayerSettingsClassic {
     let asks = MultiplayerPane.heldQuestions(i, people: people)
     let reqs = MultiplayerPane.heldQuestions(i, people: people, agent: true)
     for (count, one, many) in [(held, "invite", "invites"), (asks, "question", "questions"), (reqs, "request", "requests")] where count > 0 {
-      n.append(MPClassicNote(.text, count == 1 ? "1 \(one) waits. Turn on Questions from people to see it."
-                                              : "\(count) \(many) wait. Turn on Questions from people to see them.", tone: .dim))
+      n.append(MPClassicNote(.text, count == 1 ? "1 \(one) waits. Click Resume above to see it."
+                                              : "\(count) \(many) wait. Click Resume above to see them.", tone: .dim))
     }
     return n
   }
@@ -453,11 +567,16 @@ public enum MultiplayerSettingsClassic {
     let n = row.name
     let login = MultiplayerPane.clean(p.login ?? "—")
     let words = p.words ?? "—"
-    var e = MPClassicEntry(peerId: p.peerId, kind: .mac, focus: focus, name: n, detail: row.host, state: row.state,
-                           tone: row.tone, dimmed: row.dimmed, keys: buttons(k), focused: focused)
+    // Pod podpisem „Your Macs”: nazwa Maca jako nazwa wiersza (osobą jesteś Ty, mówi to podpis), stan słowem.
+    var e = MPClassicEntry(peerId: p.peerId, kind: .mac, focus: focus, name: n, detail: "",
+                           state: rowState(row.state, name: n), tone: row.tone, dimmed: row.dimmed, keys: buttons(k),
+                           focused: focused)
+    e.address = p.address
+    e.login = p.login
     switch p.state {
     case "invited-in" where p.viaLink == true:
       // Twój drugi Mac otworzył link z tego Maca: „Connect” jak przy osobie, bez kroku porównania kodu (kod w szczegółach).
+      e.state = stateWord(row.state)
       e.tone = .amber
       e.title = "\(n) opened your invite"
       e.notes = [MPClassicNote(.text, "Same Tailscale login · \(login)."),
@@ -465,6 +584,7 @@ public enum MultiplayerSettingsClassic {
       return (e, true)
     case "invited-in":
       // Twój drugi Mac prosi po adresie: kod i te same dwa przyciski.
+      e.state = stateWord(row.state)
       e.tone = .amber
       e.title = "\(n) asks to pair with this Mac"
       e.notes = [MPClassicNote(.text, "Same Tailscale login · \(login)."),
@@ -486,10 +606,7 @@ public enum MultiplayerSettingsClassic {
       e.notes = notes
       return (e, true)
     case "key-changed":
-      e.title = "\(n) has a new key"
-      e.notes = [MPClassicNote(.oldCode, words, label: "Old code", tone: .dim, right: "don’t compare"),
-                 MPClassicNote(.code, p.candidateWords ?? "—", label: "New code", tone: .tx, right: "compare this"),
-                 MPClassicNote(.text, "Compare the whole new code with the code on \(n). Its role is off until then.")]
+      keyChanged(&e, p, sentence: "Trust it only if \(n) shows the same code.")
       return (e, true)
     case "invited-out":
       e.notes = [MPClassicNote(.text, "Waiting for someone at \(n) to accept."),
@@ -504,9 +621,12 @@ public enum MultiplayerSettingsClassic {
       e.notes = [MPClassicNote(.warning, "Another person · \(login)", tone: .amber), MPClassicNote(.value, words, label: "Its code")]
     default:
       let own = p.role == "own"
-      var notes = [MPClassicNote(.value, own ? "on" : "off", label: "Prompts here")]
+      // Etap 5: jeden przełącznik przy Macu; włączony = rola tutaj i prompty z własnych Maków włączone.
+      e.prompts = own && st.ownControl
+      var notes: [MPClassicNote] = []
       if !own && remoteOff && !armed { notes.append(MPClassicNote(.text, "\(n) gave up its role here.", tone: .dim)) }
-      notes.append(MPClassicNote(armed ? .code : .value, words, label: "Its code", tone: armed ? .tx : .tx2))
+      // Kod tylko przy uzbrojonej roli (kolumna); na stronie kod stoi w Details.
+      if armed { notes.append(MPClassicNote(.code, words, label: "Its code", tone: .tx)) }
       if armed {
         // Zatwierdzenie stoi pod zdaniami skutku, niżej niż przycisk, który uzbroił: podwójny klik nie nadaje roli.
         notes.append(MPClassicNote(.text, "Check this whole code on \(n) first. Its prompts are typed straight into your agents’ terminals here. No one is asked."))
@@ -525,6 +645,12 @@ public enum MultiplayerSettingsClassic {
 
   /// Wiersz, karta osoby albo para z linku czekająca na drugą stronę.
   static func personEntry(_ p: MultiplayerPeer, _ i: MultiplayerPaneInput, _ st: MultiplayerStatus) -> (MPClassicEntry, Place) {
+    var (e, place) = personEntryBase(p, i, st)
+    if agentReadShown, p.state == "active" || p.state == "paused", e.kind == .person { e.agent = MPAgentPerson(p) }
+    return (e, place)
+  }
+
+  static func personEntryBase(_ p: MultiplayerPeer, _ i: MultiplayerPaneInput, _ st: MultiplayerStatus) -> (MPClassicEntry, Place) {
     let focus = MPFocus.person(p.peerId)
     let focused = i.focus == focus
     let (row, _, k) = MultiplayerPane.personRow(p, focused: focused, input: i, status: st)
@@ -532,8 +658,13 @@ public enum MultiplayerSettingsClassic {
     let login = MultiplayerPane.clean(p.login ?? "—")
     let words = p.words ?? "—"
     let hint = i.undelivered[p.peerId]
-    var e = MPClassicEntry(peerId: p.peerId, kind: .person, focus: focus, name: n, detail: row.detail, state: row.state,
-                           tone: row.tone, dimmed: row.dimmed, head: row.head, dot: row.dot, keys: buttons(k), focused: focused)
+    // Imię pierwsze, nazwa Maca drobno (z adresu; bez adresu słowo wiersza kolumny).
+    let mac = MultiplayerPane.clean(String(MultiplayerPane.host(p.address).split(separator: ".").first ?? ""))
+    var e = MPClassicEntry(peerId: p.peerId, kind: .person, focus: focus, name: n, detail: mac.isEmpty ? row.detail : mac,
+                           state: rowState(row.state, name: n), tone: row.tone, dimmed: row.dimmed, head: row.head, dot: row.dot,
+                           keys: buttons(k), focused: focused)
+    e.address = p.address
+    e.login = p.login
     var notes: [MPClassicNote] = []
     if MultiplayerPane.misfiled(p, intents: i.intents) {
       notes.append(MPClassicNote(.warning, "Not your Tailscale login, so it is now in People.", tone: .amber))
@@ -543,11 +674,17 @@ public enum MultiplayerSettingsClassic {
       // Dołączenie linkiem: do przyjęcia po tamtej stronie nie wiadomo, czy to Twój Mac, czy osoba. Bez głowy osoby.
       e.kind = .pending; e.head = nil
       e.title = "Waiting for \(n) to accept"
-      e.state = hint == nil ? "waiting for \(n) to accept" : row.state
+      e.state = hint == nil ? "Waiting for \(n)" : rowState(row.state, name: n)
       notes.append(MPClassicNote(.text, "You opened \(n)’s invite link. Once \(n) clicks Connect, it shows under My Macs if it is one of your Macs, or under People."))
       notes += hintNotes(hint)
       e.notes = notes
       return (e, .pending)
+    case "invited-out" where p.trustWait == true:
+      // Etap 5: ten Mac postawiony od nowa; tamten Mac zna go po starym kluczu. Zaproszenie czeka na jedno kliknięcie
+      // „Trust new key” po tamtej stronie, potem para wraca sama.
+      notes.append(MPClassicNote(.text, "\(n) knows this Mac by its old key. Ask \(n) to click Trust new key."))
+    case "invited-out" where p.viaTailnet == true && hint == nil:
+      notes.append(MPClassicNote(.text, "Waiting for \(n) to click Connect. Tailscale already confirmed it’s them."))
     case "invited-out":
       if hint != nil {
         notes += hintNotes(hint)
@@ -587,25 +724,27 @@ public enum MultiplayerSettingsClassic {
       e.notes = notes
       return (e, .waiting)
     case "key-changed":
-      e.title = "\(n) has a new key"
-      notes += [MPClassicNote(.oldCode, words, label: "Old code", tone: .dim, right: "don’t compare"),
-                MPClassicNote(.code, p.candidateWords ?? "—", label: "New code", tone: .tx, right: "compare this"),
-                MPClassicNote(.text, "Call \(n) and compare the whole new code. Questions both ways wait until then.")]
+      // Etap 5: jedna linia. Gdy Tailscale potwierdza tę samą osobę (`trustInOneClick`: flaga i `whois` adresu),
+      // „Trust new key” stoi od razu, a usługa i tak dowodzi klucza pod adresem; inaczej „Compare code” rozwija kod
+      // i jedno zdanie. Remove w menu „…”.
+      keyChanged(&e, p, sentence: "Call \(n). Trust it only if \(n) sees the same code.")
       e.notes = notes
       return (e, .waiting)
     case "paused":
       if let note = p.pauseNote { notes.append(MPClassicNote(.text, sentence(note), tone: .tx)) }
-      notes.append(MPClassicNote(.text, "Questions from \(n) are refused until you resume. The pair is kept, and answers you wait for still come back."))
+      notes.append(MPClassicNote(.text, "Muted. Questions from \(n) wait until you unmute.", tone: .dim))
     default:
       if hint != nil {
         notes.append(MPClassicNote(.text, "Their Mac was not reached. It shows you as invited until it hears from this Mac."))
       } else {
-        let host = MultiplayerPane.clean(MultiplayerPane.host(p.address).replacingOccurrences(of: ":\(MultiplayerAddress.servePort)", with: ""))
-        let (v, vt) = MultiplayerPane.versionLine(peer: p.version, mine: i.selfVersion)
-        notes += [MPClassicNote(.value, host, label: "Mac"), MPClassicNote(.value, words, label: "Code"),
-                  MPClassicNote(.value, v, label: "Version", tone: vt)]
-        if vt == .amber { notes.append(MPClassicNote(.text, "Ask \(n) to update; things may fail.", tone: .dim)) }
-        notes.append(MPClassicNote(.value, st.acceptRequests ? "on" : "off", label: "Questions"))
+        // Etap 1: rozłączona, naprawiana albo do aktualizacji para mówi to w stanie wiersza i ma jeden przycisk naprawy
+        // w samym wierszu (bez rozwijania). Etap 5: bez wierszy Mac/Code/Version/Questions (nazwa Maca stoi obok imienia,
+        // kod w Details).
+        if let c = MPWaitCause.ofPeer(p) {
+          e.state = rowState(c.state, name: n); e.tone = .tx2
+          notes.append(MPClassicNote(.text, c.sentence(n) + "."))
+          if let f = c.fix(p.peerId, peer: p) { e.fix = MultiplayerPersonPane.fixKey(f, name: n) }
+        }
         if st.acceptRequests, let q = MultiplayerPane.waitingQuestion(p.peerId, i) {
           // Pytanie albo prośba do agenta czeka: karta na górze strony z tymi samymi przyciskami co wiersz.
           e.title = q.agent ? "\(n) asks your agent" : "\(n) asks you a question"
@@ -741,7 +880,7 @@ public enum MultiplayerSettingsClassic {
     case let .shield(t):
       let p = "verified by Tailscale · "
       return .shield(t.hasPrefix(p) ? "Verified by Tailscale as " + t.dropFirst(p.count) : cap(t))
-    case let .valueRow(t, value): return .valueRow(cap(t), value: value)
+    case let .valueRow(t, value, detail): return .valueRow(cap(t), value: value, detail: detail)
     case var .choice(r):
       r.label = r.label.map(cap)
       r.name = capKnown(r.name)
@@ -811,4 +950,35 @@ public enum MultiplayerSettingsClassic {
     if case let .title(x, _, _, _) = l { return x == t }
     return false
   }
+}
+
+/// Etap 3: ustawienia agenta, który odpowiada jednej osobie — w rozwinięciu osoby (Ustawienia) i w menu osoby pod
+/// wcięciem (dawniej lista osób w części „What my agent may read for others”). „Always allow” włącza się tylko na karcie
+/// prośby; tu wyłącznie się je wyłącza (obniżenie zaufania jednym kliknięciem).
+public struct MPAgentPerson: Equatable, Sendable {
+  public var peerId: String
+  public var alwaysAllow: Bool
+  public var hold: Bool
+  public var answeredToday: Int
+
+  public init(_ p: MultiplayerPeer) {
+    peerId = p.peerId
+    alwaysAllow = p.alwaysAllow == true
+    hold = p.holdAnswers == true
+    answeredToday = max(0, p.agentAnswers24h ?? 0)
+  }
+
+  /// „Always allow · answered 3 times today” albo „Your agent asks you first”.
+  public var line: String {
+    alwaysAllow ? "Always allow · answered \(answeredToday) \(answeredToday == 1 ? "time" : "times") today" : "Your agent asks you first"
+  }
+
+  public static let turnOff = "Turn off Always allow"
+  public static let holdLabel = "Hold answers for review"
+  public static let holdHelp = "Your agent’s answers wait until you send them"
+  /// Menu „…” części „What my agent may read for others”.
+  public static let allOff = "Turn off Always allow for everyone"
+  public static let allHold = "Hold answers for review for everyone"
+  /// Jedno zdanie części.
+  public static let sectionLine = "Your agent reads only the ticked projects when someone asks it."
 }

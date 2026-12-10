@@ -3,7 +3,9 @@
  *  chosen by the OS. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
+import { join } from "node:path";
 import { PeerGuard, type PeerInfo } from "../core/peer-guard";
 import { LocalRoutes } from "./local-routes";
 import { DECIDE_MS, EMPTY_ANSWER_TEXT, EXEC_WAIT_MS } from "./constants";
@@ -109,7 +111,8 @@ test("decline with reason, 80-character limit; expiry after 10 minutes; ask-pers
   const { mintHumanApproval } = await import("./trust-store");
   b.core.trust.setAlwaysOpen(mintHumanApproval({ pid: 1, kind: "human" }, "always-open", peerA.peerId, r.clock.now())!, peerA.peerId, true);
   const q = await send(r, a, b, { kind: "ask-person", quote: "Lunch at 1?" });
-  assert.equal(q.inbound.state, "answering");
+  // Etap 2: "Always allow" hands questions to this Mac's agent that answers; with no agent here it stays a card.
+  assert.equal(q.inbound.state, "received");
   assert.throws(() => b.flow.consent.allow(q.inbound.id, { contentHash: hashOf(b, q.inbound.id), agent: SID_B }), (x: unknown) => x instanceof OutboundError && x.code === "answer-instead");
   await b.flow.consent.answer(q.inbound.id, { contentHash: hashOf(b, q.inbound.id), text: "Yes" });
   assert.equal(b.host.sends.length, 0, "nothing ran on the recipient's Mac");
@@ -350,3 +353,73 @@ test("confirming a new key of a pair closes its open requests and unread answers
     assert.equal(late.status, 409);
   } finally { await api.close(); await r.close(); }
 });
+
+test("after Allow, a session whose input refuses `draft`, then `busy`: the card and the sender name the guard, the journal names each guard once, and after EXEC_WAIT_MS it fails with the guard", () => withRig(["a", "b"], async (r) => {
+  const { a, b } = r.n;
+  await pairNodes(r, a, b);
+  b.host.addSession({ sid: SID_B });
+  const { out, inbound } = await send(r, a, b, { quote: "Can you check the build?" });
+  // Every refusal is followed by a sleep the test releases (one fake minute each).
+  const sleeps: (() => void)[] = [];
+  b.host.sleep = () => new Promise<void>((res) => { sleeps.push(res); });
+  const asleep = async () => { for (let i = 0; i < 2000 && !sleeps.length; i++) await new Promise((x) => setTimeout(x, 1)); assert.ok(sleeps.length, "the executor waits"); };
+  const release = async () => { await asleep(); r.clock.advance(60_000); sleeps.shift()!(); await new Promise((x) => setTimeout(x, 5)); };
+  b.host.refuse = ["draft", "draft", ...Array(1000).fill("busy")];
+  const allowedAt = r.clock.now();
+  await b.flow.consent.allow(inbound.id, { contentHash: hashOf(b, inbound.id), agent: SID_B });
+  await asleep();
+  const card = () => b.flow.consent.card(inbound.id) as { wait: { reason: string; since: number } | null; state: string };
+  assert.deepEqual([card().state, card().wait], ["allowed", { reason: "draft", since: allowedAt }]);
+  assert.deepEqual((b.flow.consent.summary(b.core.store.getInbound(inbound.id)!) as { wait: unknown }).wait, { reason: "draft", since: allowedAt });
+  // The sender reads it from its poll: allowed, held back by the guard there (not "Working").
+  r.clock.advance(61_000);
+  await a.core.tick();
+  const o = a.core.store.getOutbound(out.id)!;
+  assert.deepEqual([o.state, o.remoteWait], ["allowed", "draft"]);
+  assert.deepEqual((a.flow.outboundView(o, false) as { wait: unknown }).wait, { why: null, reason: "draft" });
+  const item = a.flow.thread(a.core.trust.byLogin(b.login)!.peerId, 10).items.find((x) => x.id === out.id)!;
+  assert.deepEqual(item.wait, { why: null, reason: "draft" });
+  // The same guard again only counts the try; the next one is written and named.
+  await release();
+  assert.deepEqual([b.core.store.getInbound(inbound.id)!.execWait?.reason, b.core.store.getInbound(inbound.id)!.execWait?.tries], ["draft", 2]);
+  await release();
+  const w = b.core.store.getInbound(inbound.id)!.execWait!;
+  assert.deepEqual([w.reason, w.tries], ["busy", 1]);
+  assert.equal(card().wait?.reason, "busy");
+  r.clock.advance(61_000);
+  await a.core.tick();
+  assert.equal(a.core.store.getOutbound(out.id)!.remoteWait, "busy");
+  // Busy until EXEC_WAIT_MS: it fails, nothing typed, the last guard named.
+  for (let i = 0; i < EXEC_WAIT_MS / 60_000 + 2 && b.core.store.getInbound(inbound.id)!.state === "allowed"; i++) await release();
+  await settle(b);
+  const end = b.core.store.getInbound(inbound.id)!;
+  assert.deepEqual([end.state, end.reason], ["failed", "agent-unavailable"]);
+  assert.equal(card().wait, null, "an ended request has nothing holding it");
+  assert.equal(b.host.sends.filter((x) => x.result.outcome !== "refused").length, 0, "nothing was typed");
+  await b.core.journal.flush();
+  const lines = readdirSync(b.core.journal.dir).filter((f) => /^log-.*\.jsonl$/.test(f))
+    .flatMap((f) => readFileSync(join(b.core.journal.dir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)))
+    .filter((e) => e.taskId === inbound.id);
+  assert.deepEqual(lines.filter((e) => e.ev === "in.exec-wait").map((e) => e.exec.code), ["draft", "busy"], "one event per guard");
+  assert.ok(lines.filter((e) => e.ev === "in.exec-wait").every((e) => !("content" in e)), "a class only, never the text");
+  const failed = lines.find((e) => e.ev === "in.failed")!;
+  assert.deepEqual([failed.content.reason, failed.exec.code], ["agent-unavailable", "busy"]);
+  // The sender reads the failure; its wait is gone.
+  r.clock.advance(61_000);
+  await a.core.tick();
+  const done = a.core.store.getOutbound(out.id)!;
+  assert.deepEqual([done.state, done.failReason, done.remoteWait ?? null], ["failed", "agent-unavailable", null]);
+}));
+
+test("after Allow, a session that takes the prompt at the second try: the wait is cleared once it works", () => withRig(["a", "b"], async (r) => {
+  const { a, b } = r.n;
+  await pairNodes(r, a, b);
+  b.host.addSession({ sid: SID_B });
+  const { inbound } = await send(r, a, b, { quote: "Quick one" });
+  b.host.refuse = ["pending"];
+  await b.flow.consent.allow(inbound.id, { contentHash: hashOf(b, inbound.id), agent: SID_B });
+  await settle(b);
+  const t = b.core.store.getInbound(inbound.id)!;
+  assert.deepEqual([t.state, t.execWait ?? null], ["working", null]);
+  assert.equal((b.flow.consent.card(inbound.id) as { wait: unknown }).wait, null);
+}));

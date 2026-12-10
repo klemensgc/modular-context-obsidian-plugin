@@ -80,6 +80,9 @@ struct WidgetLinesView: View {
   private var lines: some View {
     VStack(spacing: 0) {
       if let s = body_.superLine { SuperagentLineView(line: s, animate: animate) }
+      ForEach(Array(body_.mpRuns.enumerated()), id: \.element.taskId) { i, r in
+        MPRunLineView(run: r, more: i == body_.mpRuns.count - 1 ? body_.mpRunsMore : 0)
+      }
       ForEach(body_.lines) { l in
         if l.id == body_.inlineCardId, let o = body_.open {
           OpenLineView(open: o, recording: voiceTarget == o.row.id, voiceLine: voiceLine, dictation: body_.dictation,
@@ -325,17 +328,19 @@ struct ListFilterTitleRow: View {
 // MARK: - wiersz
 
 /// Kropka wiersza 6 pt, 8 pt do nazwy; agent, który skończył, ma ją zieloną także po obejrzeniu (przygasa tylko
-/// bezczynny i zniknięty); agent z auto: niebieska obwódka (jedyny błękit).
+/// bezczynny i zniknięty); agent z auto: niebieska obwódka (jedyny błękit). Pusta kropka bez `ring` to obwódka auto
+/// (niebieska); `ring` = obwódka w barwie wiersza (agent, który odpowiada innym: paleta wcięcia, bez błękitu).
 struct LineDot: View {
   let hue: WidgetHue
   var dimmed = false
   var autoRing = false
   var hollow = false
+  var ring: Color?
 
   var body: some View {
     ZStack {
       if hollow {
-        Circle().strokeBorder(SuperagentUI.blue, lineWidth: 1.2).frame(width: L.dot + 2, height: L.dot + 2)
+        Circle().strokeBorder(ring ?? SuperagentUI.blue, lineWidth: 1.2).frame(width: L.dot + 2, height: L.dot + 2)
       } else {
         Circle().fill(hue.color).frame(width: L.dot, height: L.dot).opacity(dimmed ? 0.4 : 1)
         if autoRing {

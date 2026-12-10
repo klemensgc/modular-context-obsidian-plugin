@@ -141,7 +141,7 @@ public extension WidgetViewState {
   }
 
   /// To samo co `withPeers` po filtrze widoczności przy wcięciu (`NotchVisibility`): bez ukrytych Maków (reszta układa
-  /// się jak przy mniejszej liczbie Maków, `+N` przeliczone) i bez ukrytej sowy, chyba że coś czeka na decyzję.
+  /// się jak przy mniejszej liczbie Maków, `+N` przeliczone) i bez ukrytej sowy (także gdy coś czeka na decyzję).
   func withPeers(_ macs: [MacSignCell], owl: MacWingOwl?, budget: CGFloat, visibility v: NotchVisibility) -> WidgetViewState {
     withPeers(v.visibleMacs(macs), owl: v.owl(owl), budget: budget)
   }
@@ -809,6 +809,8 @@ public struct WidgetR3Context: Equatable, Sendable {
   /// Superagent z mostka W2 (nil = stary demon albo brak pola) i notka jego linii (4 s).
   public var superagent: SuperagentView?
   public var superNote: String?
+  /// Etap 3: wiersze agenta, który odpowiada innym (`mpRuns` z `/api/agents`); puste = brak albo starsza usługa.
+  public var mpRuns: [MPRunLine] = []
   /// Linia samoczynna na ekranie (tryb `auto`).
   public var autoLine: WidgetAutoKind?
   /// Notka po kliknięciu (§4.10).

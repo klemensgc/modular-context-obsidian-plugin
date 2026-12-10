@@ -17,6 +17,8 @@ import { ProcTable } from "../proc-table";
 import { HostRegistry, RemoteHost, type AppHost, type AppOp, type AppReply } from "../hosts";
 import { SessionStore } from "../session-store";
 import type { DaemonCmdFrame, HostCmdArgs } from "@mc/shared";
+import type { AgentAskBridge, AskReply } from "./agent-ask-routes";
+import type { TakenAsk } from "../multiplayer/ask-typed";
 
 const PKG = "/Applications/modularOS.app";
 const NODE = `${PKG}/Contents/Helpers/node`;
@@ -72,7 +74,8 @@ interface Srv {
 }
 
 async function serve(t: { after(fn: () => void): void }, o: { app?: FakeApp | null; switchDefault?: boolean; hooks?: Partial<DockServerHooks>;
-  appFn?: () => AppHost | null; doWaitMs?: number; folder?: string; tailscaleWaitMs?: number; now?: () => number } = {}): Promise<Srv> {
+  appFn?: () => AppHost | null; doWaitMs?: number; folder?: string; tailscaleWaitMs?: number; now?: () => number;
+  askBridge?: () => AgentAskBridge | null; inputBusy?: (sid: string) => boolean } = {}): Promise<Srv> {
   const table = new ProcTable({ run: async () => PS });
   await table.refresh();
   const turns = new AgentTurns();
@@ -104,6 +107,8 @@ async function serve(t: { after(fn: () => void): void }, o: { app?: FakeApp | nu
       ...(o.doWaitMs ? { doWaitMs: o.doWaitMs } : {}),
       ...(o.tailscaleWaitMs ? { tailscaleWaitMs: o.tailscaleWaitMs } : {}),
       ...(o.now ? { now: o.now } : {}),
+      ...(o.askBridge ? { askBridge: o.askBridge } : {}),
+      ...(o.inputBusy ? { inputBusy: o.inputBusy } : {}),
     },
   });
   t.after(() => server.close());
@@ -685,4 +690,119 @@ test("Tailscale: limit czekania i czas świeżości usługi = te same liczby co 
   assert.ok(wait && fresh, "stałe w plikach aplikacji");
   assert.equal(Number(wait![1]!.replace(/_/g, "")), TAILSCALE_APP_WAIT_MS);
   assert.equal(Number(fresh![1]) * 1000, TAILSCALE_APP_FRESH_MS);
+});
+
+// ── Etap 4: /ask z terminala ────────────────────────────────────────────────────────────────
+
+/** Atrapa strony Multiplayer: zapisuje sesję i tekst, odpowiada kodami. */
+function fakeBridge() {
+  const seen: { how: string; sid: string; taken?: TakenAsk; person?: string; text?: string }[] = [];
+  const b: AgentAskBridge = {
+    people: async () => [{ name: "Sam", state: "connected" }],
+    typed: async (sid, taken): Promise<AskReply> => { seen.push({ how: "typed", sid, taken }); return taken.consent ? { result: "sent", name: "Sam", masked: 0 } : { result: "waiting", name: "Sam" }; },
+    propose: async (sid, person, text): Promise<AskReply> => { seen.push({ how: "agent", sid, person, text }); return { result: "waiting", name: "Sam" }; },
+    position: async () => ({ stage: "sent", name: "Sam", outId: "mpo_x" }),
+    answer: async () => null,
+    detach: async () => "none",
+  };
+  return { b, seen };
+}
+
+const SKILL_HOOK = { session_id: SID, hook_event_name: "PreSkillShellCommand", prompt_id: "p-1", tool_name: "Bash",
+  tool_input: { command: "~/.local/bin/modularos ask --typed" }, invoked_by: "user", command_name: "ask", command_source: "userSettings" };
+const PROMPT = { session_id: SID, hook_event_name: "UserPromptSubmit", prompt_id: "p-1", prompt: "/ask Sam which port?", cwd: "/w", transcript_path: "/t.jsonl" };
+const HOOK_H = { "X-MC-Dock": "1", "Content-Type": "application/json" };
+const ASK_H = { ...HOOK_H, "X-MC-Ask": "1" };
+
+test("/ask: tekst z UserPromptSubmit i zgoda z PreSkillShellCommand tylko z procesu Claude'a tej sesji; polecenie pod Claude'em ich nie podrobi", async (t) => {
+  const f = fakeBridge();
+  const s = await serve(t, { askBridge: () => f.b });
+  const at = Date.now() + 600_000;
+  s.turns.vouch(SID, at);
+  s.turns.onPrompt(SID, at);
+  // Hook /ask/typed: bez X-MC-Ask 403; z nim zawsze 200 {} (nigdy nie blokuje polecenia).
+  s.on.client = 200;
+  assert.equal((await fetch(`${s.base}/ask/typed`, { method: "POST", headers: HOOK_H, body: JSON.stringify(SKILL_HOOK) })).status, 403);
+  // T1 i T2 z procesu Claude'a (pid 200), T3 z polecenia pod nim (pid 202, sesja z werdyktu).
+  await s.post("/hook/observe", PROMPT, HOOK_H);
+  const g = await s.post("/ask/typed", SKILL_HOOK, ASK_H);
+  assert.deepEqual([g.status, g.body], [200, {}]);
+  s.on.client = 202;
+  const r = await s.post("/api/agent/ask", { typed: true });
+  assert.deepEqual([r.status, r.body], [200, { result: "sent", name: "Sam", masked: 0 }]);
+  assert.deepEqual(f.seen.at(-1), { how: "typed", sid: SID, taken: { text: "Sam which port?", consent: true } });
+  assert.deepEqual((await s.post("/api/agent/ask", { typed: true })).body, { result: "none" }, "zgoda i tekst zużyte");
+  // Ten sam ciąg zdarzeń wysłany przez polecenie spod Claude'a (pid 202): tekst bez zgody (czeka na Send).
+  await s.post("/hook/observe", PROMPT, HOOK_H);
+  await s.post("/ask/typed", SKILL_HOOK, ASK_H);
+  assert.deepEqual((await s.post("/api/agent/ask", { typed: true })).body, { result: "waiting", name: "Sam" }, "podrobiony prompt: najwyżej prośba czekająca na Send");
+  assert.equal(f.seen.at(-1)?.taken?.consent, false);
+  s.on.client = 200;
+  await s.post("/hook/observe", PROMPT, HOOK_H);
+  s.on.client = 202;
+  await s.post("/ask/typed", SKILL_HOOK, ASK_H);
+  const forged = await s.post("/api/agent/ask", { typed: true });
+  assert.deepEqual(forged.body, { result: "waiting", name: "Sam" });
+  assert.equal(f.seen.at(-1)?.taken?.consent, false, "zgoda z procesu spoza Claude'a się nie liczy");
+  assert.equal(s.app.calls.length, 0, "żadnej ramki do aplikacji");
+});
+
+test("/ask: werdykt R1–R5 na trasach ask; przełącznik zmian (R6) ich nie dotyczy; człowiek w Terminalu tylko people", async (t) => {
+  const f = fakeBridge();
+  const s = await serve(t, { askBridge: () => f.b });
+  s.on.switch = false;
+  const at = Date.now() + 600_000;
+  s.turns.vouch(SID, at);
+  s.turns.onPrompt(SID, at);
+  s.on.client = 202;
+  assert.deepEqual((await s.get("/api/agent/people")).body, { result: "people", people: [{ name: "Sam", state: "connected" }] });
+  const a = await s.post("/api/agent/ask", { to: "Sam", text: "Which port?" });
+  assert.deepEqual(a.body, { result: "waiting", name: "Sam" });
+  assert.deepEqual(f.seen.at(-1), { how: "agent", sid: SID, person: "Sam", text: "Which port?" });
+  assert.equal((await s.post("/api/agent/ask", { to: "Sam", text: "x", sid: "other" })).status, 400, "sesji nie podaje ciało");
+  for (const [client, error] of [["remote", "remote"], ["lsof-fails", "unknown-caller"], [203, "use-command"], [912, "service-spawned"]] as const) {
+    s.on.client = client;
+    for (const call of [() => s.get("/api/agent/people"), () => s.post("/api/agent/ask", { typed: true }), () => s.get("/api/agent/ask/wait")]) {
+      const r = await call();
+      assert.deepEqual([r.status, r.body.error], [403, error], `${client}`);
+    }
+  }
+  s.on.client = 202;
+  s.turns.markInput(SID);
+  assert.equal((await s.post("/api/agent/ask", { typed: true })).body.error, "foreign-turn");
+  s.on.client = 110;
+  assert.equal((await s.get("/api/agent/people")).status, 200);
+  const human = await s.post("/api/agent/ask", { typed: true });
+  assert.deepEqual([human.status, human.body.error], [403, "no-session"]);
+});
+
+test("/ask: wysyłka z zewnątrz do sesji w toku (telefon, inny Mac) = bez zgody", async (t) => {
+  const f = fakeBridge();
+  let busy = false;
+  const s = await serve(t, { askBridge: () => f.b, inputBusy: () => busy });
+  const at = Date.now() + 600_000;
+  s.turns.vouch(SID, at);
+  s.turns.onPrompt(SID, at);
+  for (const when of ["T1", "T2", "T3"] as const) {
+    s.on.client = 200;
+    busy = when === "T1";
+    await s.post("/hook/observe", PROMPT, HOOK_H);
+    busy = when === "T2";
+    await s.post("/ask/typed", SKILL_HOOK, ASK_H);
+    busy = when === "T3";
+    s.on.client = 202;
+    await s.post("/api/agent/ask", { typed: true });
+    assert.equal(f.seen.at(-1)?.taken?.consent, false, when);
+  }
+  busy = false;
+});
+
+test("/ask bez Multiplayer: people i ask mówią off", async (t) => {
+  const s = await serve(t);
+  const at = Date.now() + 600_000;
+  s.turns.vouch(SID, at);
+  s.turns.onPrompt(SID, at);
+  s.on.client = 202;
+  assert.deepEqual((await s.get("/api/agent/people")).body, { result: "off" });
+  assert.deepEqual((await s.post("/api/agent/ask", { typed: true })).body, { result: "refused", code: "off" });
 });

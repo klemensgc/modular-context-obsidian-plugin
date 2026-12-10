@@ -29,6 +29,8 @@ export function boardFlowHost(d: BoardHostDeps): FlowHost {
     projects: () => h()?.projects?.() ?? [],
     // Sources of a draft of an answer (none until the board core offers them: a draft then fails `runner-missing`).
     draft: () => h()?.draft?.() ?? null,
+    // Etap 2: "Start an agent" starts a new session in a project of the board.
+    spawn: (cwd) => h()?.spawn?.(cwd) ?? Promise.resolve(null),
     codexBin: d.codexBin,
     onTurnEnd: (cb) => {
       // The board core may not exist yet when the frame enables the feature: subscribe as soon as it does.

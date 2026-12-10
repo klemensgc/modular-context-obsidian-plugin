@@ -388,11 +388,22 @@ akt --przygotuj
 
 # ── 14. --podmien: sprawdzona wersja, potem zamknięcie i podmiana ─────────────────────────────────────────────────
 mkdir -p "$T/vault/.obsidian/plugins/modular-context"; printf 'config:vault.path\t%s\n' "$T/vault" > "$T/setup/state.tsv"
+# Stare kopie do przycięcia: 4 starsze aplikacje (nazwa stara, mtime świeży, a zainstalowana aplikacja ze starym
+# mtime: ditto go zachowuje, więc kolejność musi iść z nazwy), link do cudzego katalogu, kopia po odinstalowaniu
+# i kopia wtyczki (te trzy zostają).
+for i in 1 2 3 4; do mkdir -p "$T/kopie/moduleONE-2020010${i}-000000.app/Contents"; done
+touch -t 201801010000 "$APP"
+mkdir -p "$T/obcy"; ln -s "$T/obcy" "$T/kopie/moduleONE-20190101-000000.app"; mkdir -p "$T/kopie/wtyczka-x-20200101-000000" "$T/kopie/moduleONE-uninstalled-20190101-000000.app"
 akt --podmien
 [ $KOD = 0 ] || tail -8 "$T/out" | sed 's/^/      | /'
 { [ $KOD = 0 ] && ma "@@ koniec gotowe" "$T/out" && ma "@@ etap weryfikuje" "$T/out" && ma "@@ zamknij" "$T/out"; }; t "podmien: sprawdzenie, zamknięcie, koniec gotowe"
 { nie "@@ etap buduje" "$T/out" && nie "@@ etap pobieram" "$T/out"; }; t "podmien: niczego nie pobiera ani nie buduje"
 { ma nowa "$APP/Contents/MacOS/moduleONE" && ls "$T/kopie"/moduleONE-*.app >/dev/null 2>&1; }; t "podmien: aplikacja podmieniona, kopia starej"
+{ [ "$(ls -1d "$T"/kopie/moduleONE-2*.app | grep -vc 20190101)" = 3 ] && [ -d "$T/kopie/moduleONE-20200104-000000.app" ] && [ -d "$T/kopie/moduleONE-20200103-000000.app" ] \
+  && [ ! -e "$T/kopie/moduleONE-20200102-000000.app" ] && [ ! -e "$T/kopie/moduleONE-20200101-000000.app" ] \
+  && ls -1d "$T"/kopie/moduleONE-$(date +%Y)*.app >/dev/null 2>&1 \
+  && [ -L "$T/kopie/moduleONE-20190101-000000.app" ] && [ -d "$T/obcy" ] && [ -d "$T/kopie/wtyczka-x-20200101-000000" ] && [ -d "$T/kopie/moduleONE-uninstalled-20190101-000000.app" ]; }; t "podmien: zostają 3 najnowsze kopie (wg nazwy, świeża ze starym mtime też); link, odinstalowana i wtyczka nietknięte"
+rm -rf "$T"/kopie/moduleONE-2020010*-000000.app "$T/kopie/moduleONE-20190101-000000.app" "$T/kopie/wtyczka-x-20200101-000000" "$T/kopie/moduleONE-uninstalled-20190101-000000.app" "$T/obcy"
 { [ "$(wynik status)" = ok ] && [ "$(wynik to)" = "$NOWY12" ] && [ "$(wynik changes)" = 3 ] && [ "$(wynik pluginChanged)" = true ] && [ "$(wynik restore)" = false ]; }; t "podmien: ostatnia.json ok, cel, 3 zmiany, wtyczka"
 { [ ! -e "$G" ] && [ ! -f "$T/stan/przygotowanie.json" ]; }; t "podmien: gotowa i przygotowanie.json usunięte po sukcesie"
 { bash -c "! grep -E '^(CLAUDECODE|CLAUDE_|CODEX_|MC_|MO_)' '$T/open.env'"; }; t "podmien: nowa aplikacja z czystym środowiskiem"

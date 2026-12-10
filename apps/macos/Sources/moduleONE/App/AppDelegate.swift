@@ -62,13 +62,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: start
 
+  /// Przyczyna okien startowych: `.launch` (start przez człowieka: Finder, Dock, Spotlight, restart z pytania
+  /// o aktualizację) albo `.programmatic` przy starcie z logowania, gdy nikt na okno nie czeka: okno widoczne, ale bez
+  /// zabierania klawiatury (wzorzec `wasLaunchedAtLogin` z biblioteki LaunchAtLogin).
+  private var launchCause: WindowRaiseCause = .launch
+
+  /// Start jako rzecz otwierana przy logowaniu: zdarzenie `kAEOpenApplication` z `keyAELaunchedAsLogInItem`
+  /// (ważne tylko w czasie `applicationDidFinishLaunching`; działa też przy `SMAppService.mainApp`).
+  static func launchedAtLogin(_ event: NSAppleEventDescriptor? = NSAppleEventManager.shared().currentAppleEvent) -> Bool {
+    guard let e = event, e.eventID == kAEOpenApplication else { return false }
+    return e.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
+    launchCause = AppDelegate.launchedAtLogin() ? .programmatic : .launch
     // 1. Dziennik (`App/Log.swift`: stderr + `moduleone-app.log`, K0-32b). Język przed pierwszym tekstem.
     language = AppDelegate.storedLanguage(settingsFile: AppConfig.paths.settings)
     L10n.language = language
     BoardWebConfig.setInitialLanguage(language)          // `__mo.lang` obu widoków tablicy (WP2-08)
     let info = Bundle.main.infoDictionary ?? [:]
-    lifecycleLog("log", "pid \(getpid()) wersja \(info["CFBundleShortVersionString"] as? String ?? "-") (\(info["CFBundleVersion"] as? String ?? "-")) język \(language)")
+    lifecycleLog("log", "start \(launchCause == .launch ? "przez człowieka" : "z logowania") pid \(getpid()) wersja \(info["CFBundleShortVersionString"] as? String ?? "-") (\(info["CFBundleVersion"] as? String ?? "-")) język \(language)")
 
     // 2. Jedna instancja.
     switch SingleInstance.acquire() {
@@ -87,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Relaunch.willTerminate = { [weak self] in self?.skipBusyQuestion = true }
     if case let .mustMove(problem) = location {
       MainMenu.install()
-      WindowRegistry.shared.raising(.launch) { AppLocation.showMoveScreen(problem) }
+      WindowRegistry.shared.raising(launchCause, source: .launch) { AppLocation.showMoveScreen(problem) }
       return
     }
 
@@ -160,7 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                   choosing: ReadyAppWiring.shared.flow.busy,
                                                   setUpOpen: SetupWindow.isOpen))
     }
-    WindowRegistry.shared.raising(.launch) { runFirstLaunch(firstLaunch.launched()) }
+    WindowRegistry.shared.raising(launchCause, source: .launch) { runFirstLaunch(firstLaunch.launched()) }
     // 11c. Onboarding 2 (`HubStart`): Connect w oknie „Set Up” przy pierwszym uruchomieniu albo raz „What's new” po
     //      aktualizacji z nowościami; wiersz menu paska z postępem Learn (`HubMenuState`, status bez dotykania sesji).
     let storage = UserDefaults.standard
@@ -170,7 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } else if HubStart.decide(storage: storage, hooks: nil) != .none {
       hubStart(HubStart.decide(storage: storage, hooks: nil))
     } else if MacBoardWindow.wasOpen, AppModeWiring.shared.current.showsBoardWindow {
-      WindowRegistry.shared.raising(.launch) { MacBoardWindow.show() }
+      // Odtworzenie okna przy starcie bez gestu (np. po cichej aktualizacji): bez kradzieży klawiatury. Start z Findera
+      // albo Docka i tak aktywuje aplikację (LaunchServices), wtedy okno wychodzi zwykłą drogą.
+      WindowRegistry.shared.raising(.programmatic, source: .launch) { MacBoardWindow.show() }
       lifecycleLog("board-window", "okno tablicy otwarte przy wyjściu — pokazane")
     }
     // 12. Aktualizacje (`Updates/Updater.swift`, WP2-21a): `AppUpdater` sam sprawdza bramkę (Sparkle wkompilowany,
@@ -203,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     loginEnv = env
     guard !terminating else { lifecycleLog("daemon", "pominięty — zamykanie w toku"); return }
     // Stan gotowej aplikacji ustalony: odłożona decyzja o oknie startowym może przyjść (o ile usługa nie czeka na gest).
-    WindowRegistry.shared.raising(.launch) {
+    WindowRegistry.shared.raising(launchCause, source: .launch) {
       runFirstRun(firstRunWindows.settle(gated: !start.startsService))
       runFirstLaunch(firstLaunch.probeDone(start, setUpOpen: SetupWindow.isOpen))
     }
@@ -466,10 +481,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       t.invalidate()
       self?.hidAccessTimer = nil
       log("zgoda Monitorowanie wejścia jest — uruchamiam moduleONE ponownie, żeby przejąć dotyk")
-      Relaunch.now(reason: .inputMonitoring) { ok in
-        guard !ok else { return }
-        log("dotyk: bez ponownego uruchomienia — próbuję przejąć urządzenie w tym procesie")
-        self?.startTouch()
+      // Stoper (człowiek siedzi w Ustawieniach systemowych): pytanie o pracę w toku bez kradzieży klawiatury.
+      WindowRegistry.shared.raising(.programmatic, source: .timer) {
+        Relaunch.now(reason: .inputMonitoring) { ok in
+          guard !ok else { return }
+          log("dotyk: bez ponownego uruchomienia — próbuję przejąć urządzenie w tym procesie")
+          self?.startTouch()
+        }
       }
     }
   }
@@ -517,7 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// przez `FirstRunWindows`: po ustaleniu stanu gotowej aplikacji, po geście w oknie Set Up i po jego zamknięciu.
   private func hubStart(_ start: HubStart) {
     // Decyzja startowa (od razu albo po pierwszym werdykcie hooków): okno startowe.
-    WindowRegistry.shared.raising(.launch) { runFirstRun(firstRunWindows.decided(start)) }
+    WindowRegistry.shared.raising(launchCause, source: .launch) { runFirstRun(firstRunWindows.decided(start)) }
   }
 
   /// Kolejność okien pierwszego uruchomienia (Set Up i „Get started” nigdy naraz).
@@ -600,10 +618,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       beginStop(sup)
       return .terminateLater
     }
+    // Zamiar z chwili Quit (pozycja menu, ⌘Q): pytanie przychodzi po odpowiedzi usługi.
+    let intent = WindowRegistry.shared.intent()
     DaemonClient(port: sup.paths.port).busySnapshot { [weak self] snap in
       DispatchQueue.main.async {
         guard let self else { return }
-        if snap.total > 0, !self.confirmQuit(snap) {
+        var quit = true
+        if snap.total > 0 { WindowRegistry.shared.raising(intent) { quit = self.confirmQuit(snap) } }
+        if !quit {
           self.terminating = false
           lifecycleLog("terminate", "anulowane (praca w toku)")
           NSApp.reply(toApplicationShouldTerminate: false)
@@ -622,8 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     a.informativeText = L10n.busyDescription(s)
     a.addButton(withTitle: L10n.t("quit.busy.confirm", "Quit"))
     a.addButton(withTitle: L10n.t("common.cancel", "Cancel"))
-    NSApp.activate()
-    return a.runModal() == .alertFirstButtonReturn
+    return Modals.run(a, .quitBusy) == .alertFirstButtonReturn
   }
 
   /// Kolejność D3 §3.1: koordynator → dotyk → host (`HostLink.close`, WP2-09) → demon. Host i demon dopiero
@@ -678,6 +699,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    // Etap 3: „Remove” czekające na koniec okna „Undo” wychodzi od razu (zapis zostaje do potwierdzenia przy starcie).
+    RightSurfaceStore.shared.undo.flush()
     SingleInstance.release()
     lifecycleLog("exit", "koniec")
   }
@@ -699,13 +722,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
+  /// Etap 5 Multiplayera: `modularos://join#v1.…` otwarty z przeglądarki albo wiadomości. Link staje się kartą
+  /// „Connect with” na stronie Multiplayera; nic się nie łączy, nie włącza i nie trafia do schowka bez kliknięcia
+  /// człowieka. Każdy inny adres `modularos://` (i link nie do odczytania) zostaje w dzienniku jako klasa, bez treści.
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls {
+      guard let link = MultiplayerURLOpen.link(url) else { log("mp.url refused"); continue }
+      DispatchQueue.main.async { MultiplayerURLOpening.show(link) }
+    }
+  }
+
   /// Ponowne otwarcie (Finder, Dock, druga kopia) → okno tablicy na Macu (WP2-08), w trybie „Przenieś” — to okno.
   /// Przy oknie pierwszego uruchomienia (Set Up albo „Get started”) to okno wychodzi na wierzch; zanim gotowa aplikacja
   /// pokaże pierwsze okno, nic nowego się nie otwiera.
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     var handled = false
-    WindowRegistry.shared.noteInput()
-    WindowRegistry.shared.raising(.gesture) { handled = reopen() }
+    WindowRegistry.shared.noteInput(.reopen)
+    WindowRegistry.shared.raising(.gesture, source: .reopen) { handled = reopen() }
     return handled
   }
 

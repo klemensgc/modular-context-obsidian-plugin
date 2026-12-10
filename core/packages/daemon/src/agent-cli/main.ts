@@ -18,6 +18,7 @@ import {
 import FACTS from "../../../shared/agent/facts.md";
 import { send, ServiceDown, type Reply } from "./client";
 import { discover } from "./discover";
+import { cmdAsk, cmdPeople, type AskIo } from "./ask";
 import { AFTER_APPLIED, AFTER_DONE, AFTER_SHOWN, AFTER_WAITING, M, PROBLEM_OTHER, PROBLEMS, said, type Say } from "./messages";
 
 /** Limit zmiany: pytanie aplikacji trwa 120 s, kanał do aplikacji 135 s, polecenie czeka 140 s. */
@@ -45,6 +46,10 @@ export interface Io {
   mask?: boolean;
   /** Tekst zgłoszenia ze stdin (domyślnie `process.stdin`, gdy nie jest terminalem). */
   stdin?: () => Promise<string>;
+  /** Etap 4, `ask --wait`: Ctrl+C / zamknięcie terminala (brak = bez sygnałów), czas i limit oczekiwania (testy). */
+  onSignal?: (fn: () => void) => () => void;
+  now?: () => number;
+  askWaitMs?: number;
 }
 
 /** Limit `report`: składanie, zgoda aplikacji i jedna próba wysyłki. */
@@ -433,6 +438,18 @@ async function cmdMark(io: Io, args: string[]): Promise<number> {
   return AGENT_EXIT.done;
 }
 
+/** Etap 4: `people` i `ask` (ask.ts) z rozmową z usługą tego pliku. */
+function askIo(io: Io): AskIo {
+  return {
+    out: io.out, err: io.err, stdin: io.stdin ?? readProcessStdin,
+    call: (method, path, body, timeoutMs) => call(io, method, path, body, timeoutMs, {
+      onTimeout: () => stop(AGENT_EXIT.noAnswer, { sentence: "modularOS did not answer in time.", next: "run modularos ask --wait again." }),
+    }),
+    stop, ...(io.now ? { now: io.now } : {}), ...(io.onSignal ? { onSignal: io.onSignal } : {}),
+    ...(io.askWaitMs !== undefined ? { waitTotalMs: io.askWaitMs } : {}),
+  };
+}
+
 export async function run(argv: string[], io: Io): Promise<number> {
   const [cmd, ...args] = argv;
   try {
@@ -452,6 +469,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "show": return await cmdShow(io, args);
       case "report": return await cmdReport(io, args);
       case "mark": return await cmdMark(io, args);
+      case "people": return await cmdPeople(askIo(io), args);
+      case "ask": return await cmdAsk(askIo(io), args);
       case undefined: return stop(AGENT_EXIT.usage, M.usage());
       default: return stop(AGENT_EXIT.usage, M.unknownCommand(cmd));
     }
@@ -466,5 +485,15 @@ export async function run(argv: string[], io: Io): Promise<number> {
 if (require.main === module && !/\.test\.cjs$/.test(__filename)) {
   void run(process.argv.slice(2), {
     out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s), env: process.env,
-  }).then((code) => { process.exitCode = code; });
+    // `ask --wait`: Ctrl+C, zamknięcie terminala albo koniec narzędzia Bash przerywają czekanie (bez tego proces ginie).
+    onSignal: (fn) => {
+      const h = () => fn();
+      for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, h);
+      return () => { for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.off(s, h); };
+    },
+  }).then((code) => {
+    process.exitCode = code;
+    // Po przerwaniu długie czekanie usługi jeszcze trwa: koniec po wypisaniu wyjścia, bez czekania na nie.
+    if (code === 130) process.stdout.write("", () => process.exit(code));
+  });
 }

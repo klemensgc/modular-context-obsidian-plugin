@@ -33,6 +33,8 @@ import { GUIDE_FOLDER } from "./guide-bash-guard";
 import type { AppHost, AppReply } from "../hosts";
 import { agentVerdict, gatherCallerFacts, type AgentRoute, type AgentTurns, type GatherDeps } from "./agent-verdict";
 import type { PeerInfo } from "./peer-guard";
+import { AGENT_ASK_ROUTES, askRoute, type AgentAskBridge } from "./agent-ask-routes";
+import type { TypedAsks } from "../multiplayer/ask-typed";
 
 export const AGENT_ROUTE_PREFIX = "/api/agent/";
 /** Najwięcej `show` na minutę (wszyscy wołający razem). */
@@ -124,6 +126,12 @@ export interface AgentRoutesDeps extends GatherDeps {
   tailscaleWaitMs?: number;
   list?: AgentOpsList;
   reports?: AgentReportsDeps;
+  /** Etap 4, `/ask`: the kept texts of typed `/ask` (`TypedAsks`), the Multiplayer side (null = Multiplayer not
+   *  running) and whether an outside send to a session is under way (InputService). Absent = the ask routes answer
+   *  `off`. */
+  typed?: TypedAsks;
+  askBridge?: () => AgentAskBridge | null;
+  inputBusy?: (sid: string) => boolean;
 }
 
 function send(res: ServerResponse, status: number, data: unknown): void {
@@ -185,7 +193,13 @@ function safeUndo(undo: unknown, key: string, list: AgentOpsList): string | unde
 export async function handleAgentRoute(req: IncomingMessage, res: ServerResponse, url: URL, d: AgentRoutesDeps): Promise<boolean> {
   if (!url.pathname.startsWith(AGENT_ROUTE_PREFIX)) return false;
   const list = d.list ?? OPS;
-  const route: AgentRoute | "report" | "mark" | null =
+  // Etap 4: `people` and `ask` (reads for the verdict: the switch R6 does not apply).
+  const askKind: keyof typeof AGENT_ASK_ROUTES | null =
+    url.pathname === AGENT_ASK_ROUTES.people && req.method === "GET" ? "people"
+      : url.pathname === AGENT_ASK_ROUTES.ask && req.method === "POST" ? "ask"
+        : url.pathname === AGENT_ASK_ROUTES.wait && req.method === "GET" ? "wait"
+          : url.pathname === AGENT_ASK_ROUTES.detach && req.method === "POST" ? "detach" : null;
+  const route: AgentRoute | "report" | "mark" | "ask" | null = askKind ? "ask" :
     url.pathname === AGENT_ROUTES.state && req.method === "GET" ? "state"
       : url.pathname === AGENT_ROUTES.log && req.method === "GET" ? "log"
         : url.pathname === AGENT_ROUTES.change && req.method === "POST" ? "change"
@@ -195,7 +209,7 @@ export async function handleAgentRoute(req: IncomingMessage, res: ServerResponse
   if (!route) { send(res, 404, { ok: false, error: "not-found" }); return true; }
   // Strona z innego źródła nie wyśle tego nagłówka bez preflightu, a serwer preflightów nie obsługuje.
   if (req.headers.origin !== undefined || req.headers["x-mc-dock"] !== "1") { send(res, 403, { ok: false, error: "forbidden" }); return true; }
-  const posted = route === "change" || route === "show" || route === "report" || route === "mark";
+  const posted = route === "change" || route === "show" || route === "report" || route === "mark" || askKind === "ask" || askKind === "detach";
   if (posted) {
     if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers["content-type"] ?? ""))) { send(res, 403, { ok: false, error: "forbidden" }); return true; }
   }
@@ -205,14 +219,15 @@ export async function handleAgentRoute(req: IncomingMessage, res: ServerResponse
   const peer = await peerP;
   if (req.socket.destroyed) return true;
   // Zgłoszenie podlega przełącznikowi jak zmiana (R6); znacznik kroku jak odczyt.
-  const facts = await gatherCallerFacts(route === "report" ? "change" : route === "mark" ? "log" : route, peer, d);
+  const facts = await gatherCallerFacts(route === "report" ? "change" : route === "mark" || route === "ask" ? "log" : route, peer, d);
   if (facts.sid) { try { d.turns.noteUsed(facts.sid); } catch { /* licznik jest dodatkiem */ } }
   const folderRaw = (() => { try { return d.folderOf(facts.sid); } catch { return ""; } })();
   const ev: OpEvent = { caller: facts.agent === null ? "other" : folderRaw === GUIDE_FOLDER ? "guide" : facts.agent, sid: facts.agent !== null ? sessionOf(facts.sid) : null };
   const verdict = agentVerdict(facts, d.disabledRules);
   if (verdict) {
     d.log?.("agent.refused", {
-      route: route === "state" ? "state" : route === "log" ? "log" : route === "change" ? "change" : route === "show" ? "show" : route === "report" ? "report" : "mark",
+      route: route === "state" ? "state" : route === "log" ? "log" : route === "change" ? "change" : route === "show" ? "show" : route === "report" ? "report"
+        : route === "ask" ? (askKind === "people" ? "people" : "ask") : "mark",
       error: verdict === "remote" ? "remote" : verdict === "unknown-caller" ? "unknown-caller" : verdict === "use-command" ? "use-command"
         : verdict === "service-spawned" ? "service-spawned" : verdict === "foreign-turn" ? "foreign-turn" : "switch-off",
     });
@@ -235,6 +250,15 @@ export async function handleAgentRoute(req: IncomingMessage, res: ServerResponse
   const callerSid = facts.agent !== null ? sessionOf(facts.sid) : null;
   // Zgłoszenie i znacznik kroku: wyłącznie sesja agenta na tym Macu (człowiek w Terminalu i proces bez sesji = odmowa).
   if ((route === "report" || route === "mark") && !callerSid) { refuse(res, "no-session"); return true; }
+  if (route === "ask") {
+    const typed = d.typed;
+    return askRoute(req, res, url, askKind!, body, callerSid, {
+      bridge: (() => { try { return d.askBridge?.() ?? null; } catch { return null; } })(),
+      take: (sid) => typed?.take(sid) ?? null,
+      outside: (sid) => { try { return d.turns.isForeign(sid) || d.inputBusy?.(sid) === true; } catch { return true; } },
+      log: d.log,
+    });
+  }
   switch (route) {
     case "state": return stateRoute(res, url, d, list, from, callerSid);
     case "log": return logRoute(res, d, list);

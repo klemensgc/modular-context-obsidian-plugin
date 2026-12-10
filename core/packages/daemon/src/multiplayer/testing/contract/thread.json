@@ -26,10 +26,32 @@
           "masked": 0,
           "at": 1800000000000,
           "viaAgent": true
-        }
+        },
+        "wait": {
+          "why": "offline",
+          "reason": "not-paired"
+        },
+        "decideBy": 1800086400000,
+        "note": "update",
+        "agent": {
+          "stage": "working",
+          "since": 1800000000000
+        },
+        "hidden": 1,
+        "reason": "no-claude",
+        "needs": "decide",
+        "executor": {
+          "kind": "superagent",
+          "session": "api-refactor",
+          "projects": [
+            "northwind"
+          ]
+        },
+        "workingAt": 1800000000000
       }
     ],
-    "more": false
+    "more": false,
+    "agentBar": "no-claude"
   },
   "nullable": [
     "displayName",
@@ -38,7 +60,24 @@
     "items[].declineText",
     "items[].remainingMs",
     "items[].answer",
-    "items[].answer.at"
+    "items[].answer.at",
+    "items[].wait.why",
+    "items[].wait.reason",
+    "items[].agent.stage",
+    "items[].agent.since"
   ],
-  "optional": []
+  "optional": [
+    "items[].wait",
+    "items[].decideBy",
+    "items[].note",
+    "items[].agent",
+    "items[].hidden",
+    "items[].reason",
+    "items[].needs",
+    "items[].executor",
+    "items[].executor.session",
+    "items[].executor.projects",
+    "items[].workingAt",
+    "agentBar"
+  ]
 }

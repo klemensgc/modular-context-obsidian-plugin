@@ -40,6 +40,8 @@ import MOCore
   /// Pozycja podmenu „Visible in the notch”: `representedObject` = `NotchMenuItem.Target` w pudełku
   /// (`NotchMenuTarget`); klik przełącza widoczność przy wcięciu. Opcjonalne (atrapy uprzęży).
   @objc optional func toggleNotch(_ sender: NSMenuItem)
+  /// „N requests are waiting for you”: otwiera czekającą prośbę Multiplayera. Opcjonalne (atrapy uprzęży).
+  @objc optional func openWaiting(_ sender: Any?)
 }
 
 /// Cel pozycji podmenu „Visible in the notch” w `representedObject`.
@@ -138,6 +140,8 @@ enum StatusMenuItems {
     case .notesReady: return item(StatusMenuLayout.notesReady, #selector(StatusMenuActions.openNotes(_:)), target)
     case .askClaude: return item(StatusMenuLayout.askClaude, #selector(StatusMenuActions.askClaude(_:)), target)
     case let .notch(n): return notchItem(n, target: target)
+    case let .peopleWaiting(n):
+      return dotted(item(StatusMenuLayout.peopleWaiting(n), #selector(StatusMenuActions.openWaiting(_:)), target))
     case .settings:
       return item(settingsTitle, #selector(StatusMenuActions.openSettings(_:)), target, key: ",")
     case .checkUpdates: return item(StatusMenuLayout.checkUpdates, #selector(StatusMenuActions.checkUpdates(_:)), target)

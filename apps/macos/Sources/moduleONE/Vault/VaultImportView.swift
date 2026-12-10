@@ -14,7 +14,7 @@ enum VaultImportScreen {
     let p = NSOpenPanel()
     p.allowsMultipleSelection = false; p.canChooseDirectories = false
     p.message = "Choose a 1Password (.1pux, .csv) or Bitwarden (.json, .csv) export"
-    guard p.runModal() == .OK else { return nil }
+    guard Modals.run(p) == .OK else { return nil }
     return p.url
   }
 

@@ -1,10 +1,11 @@
-// Powierzchnia People po prawej pod wcięciem jako dane: sowa w prawym skrzydle pasa, lista sparowanych osób, sekcja
-// „In flight” z wysłanymi pytaniami i wątek rozmowy z jedną osobą (klik w osobę: dymki obu stron, pole wiadomości,
-// „Give to my agent”; rozkład wątku: `RightThread`). Czysta logika i sterownik bez AppKit; rysunek:
-// `RightSurfacePeopleView` (aplikacja).
+// Powierzchnia People po prawej pod wcięciem jako dane: sowa w prawym skrzydle pasa, wąska kolumna osób po lewej
+// (imię, nazwa Maca drobno, jeden sygnał) i wątek rozmowy z wybraną osobą (dymki obu stron, linia stanu, wpisy próśb,
+// pole wiadomości do agenta drugiej osoby; rozkład wątku: `RightThread`). Klik w sowę otwiera od razu ostatnią rozmowę
+// (`pick`). Czysta logika i sterownik bez AppKit; rysunek: `RightSurfacePeopleView` (aplikacja).
 //
-// Odczyty: `GET status` (wyłącznik przyjmowania), `GET peers`, `GET outbox`, przy otwartym wątku `GET thread/{peerId}`
-// (jeden odczyt na cały wątek, w tym samym rytmie), `GET outbox/sessions` po kliku „Give to my agent”.
+// Odczyty: `GET status` (wyłącznik przyjmowania), `GET peers`, `GET outbox`, `GET inbox` (sygnał przy osobie), przy
+// otwartym wątku `GET thread/{peerId}` (jeden odczyt na cały wątek: co 2 s, gdy coś w nim jest w toku, inaczej co
+// 10 s), `GET outbox/sessions` po kliku „Give to my agent”.
 //
 // Zasady, których pilnuje (testy w `RightPeopleTests`):
 //   · sowa stoi w pasie wyłącznie przy włączonym Multiplayerze i co najmniej jednej aktywnej parze z osobą (nie
@@ -35,7 +36,8 @@ public struct MacWingOwl: Equatable, Sendable {
   /// Powierzchnia People stoi teraz po prawej.
   public var open: Bool
   /// Karta osoby czeka w „Waiting for you” (prośba o sparowanie, porównanie kodów; `RightPeople.pairRequest`): coś
-  /// czeka na decyzję, więc ukryta sowa wraca (`NotchVisibility.owl`). Rysunku sowy nie zmienia.
+  /// czeka na decyzję, więc liczy się do licznika w pasku menu (`NotchVisibility.waitingCount`). Ukrytej sowy nie
+  /// przywraca. Rysunku sowy nie zmienia.
   public var pairing: Bool
 
   /// Identyfikator kliku sowy na drodze kliku znaku osoby w pasie (`WidgetActions.personAsk`).
@@ -56,26 +58,28 @@ public struct RightPeoplePerson: Equatable, Sendable {
   public var metal: String
 }
 
-/// Wiersz „In flight”.
-public struct RightFlightRow: Equatable, Sendable {
-  public enum State: Equatable, Sendable {
-    /// W drodze albo czeka na odpowiedź.
-    case waiting
-    /// Odpowiedź jest.
-    case answered
-    /// Skończone bez odpowiedzi (słowo: `declined`, `expired`, `canceled`, `failed`).
-    case ended(String)
+/// Wiersz kolumny osób pod wcięciem: imię na pierwszym planie, pod nim nazwa Maca drobno (albo słowo stanu pary, gdy
+/// para nie działa), jeden sygnał po prawej.
+public struct RightPeopleColumnRow: Equatable, Sendable {
+  public enum Signal: Equatable, Sendable {
+    case none
+    /// Coś czeka tutaj na gest (bursztynowa kropka).
+    case request
+    /// Odpowiedź, której wątku nie otwarto (kremowa kropka).
+    case unread
+    /// Moja wiadomość w drodze albo agent pracuje („…”).
+    case busy
   }
-
-  public var id: String
   public var peerId: String
   public var name: String
-  public var topic: String
-  public var state: State
-  /// Czas względny (`now`, `4m`, `2h`, `3d`).
-  public var time: String
-  /// Odpowiedź, której karty jeszcze nie zamknięto przyciskiem „Done”.
-  public var unread: Bool
+  /// Nazwa Maca albo słowo stanu („Muted”, „Disconnected”, „Needs an update”, „invited”).
+  public var detail: String
+  public var metal: String
+  public var signal: Signal
+  /// Zaproszenie wychodzące: wiersz przygaszony, bez wątku.
+  public var invited: Bool
+  /// Para nie działa (słowo stanu zamiast nazwy Maca).
+  public var stateWord: Bool
 }
 
 /// Stan brzegowy powierzchni: jedno zdanie i jeden przycisk.
@@ -101,22 +105,31 @@ public enum RightPeopleEdge: Equatable, Sendable {
   }
 }
 
-/// Karta odpowiedzi.
-public struct RightPeopleAnswer: Equatable, Sendable {
-  public var id: String
+/// Para do naprawy w People: zdanie, przycisk (nil = naprawia się sama) i stan gestu.
+public struct RightPeopleFix: Equatable, Sendable {
   public var peerId: String
-  public var name: String
-  public var time: String
-  public var question: String
-  /// nil = cała odpowiedź jeszcze się czyta.
-  public var answer: String?
-  /// Usługa skróciła odpowiedź po drodze.
-  public var truncated: Bool
+  public var text: String
+  public var fix: MPPairFix?
+  public var button: String?
+  /// Gest w drodze: przycisk czeka na wynik.
+  public var busy: Bool
+  /// Zdanie po wyniku gestu (nil = jeszcze nic).
+  public var said: String?
+}
+
+public struct RightPeopleFixSaid: Equatable, Sendable {
+  public var peerId: String
+  public var text: String
+}
+
+public enum RightPeopleFixCopy {
+  public static let failed = "That didn’t go through. Try again."
 }
 
 public enum RightPeopleEffect: Equatable, Sendable {
   case readPeers
   case readOutbox
+  case readInbox
   /// Otwarty wątek z osobą `peerId`.
   case readThread(String)
 }
@@ -125,28 +138,34 @@ public struct RightPeople: Equatable, Sendable {
   /// Rytm odczytów: jak pas (30 s w spoczynku, 10 s przy otwartej powierzchni).
   public static let restMs: Double = OwnBand.restMs
   public static let openMs: Double = OwnBand.openMs
+  /// Wątek, w którym coś jest w toku (wiadomość w drodze, agent pracuje): co 2 s.
+  public static let liveMs: Double = 2_000
   /// Rodzaje zadań, które są pytaniami do osób.
   public static let kinds: Set<String> = ["ask-agent", "ask-person"]
-  /// Najwięcej wierszy „In flight”.
-  public static let flightMax = 6
-  /// Sufit wysokości powierzchni People (wyżej treść przewija się w środku).
-  public static let maxHeight: CGFloat = 480
+  /// Sufit wysokości powierzchni People (wyżej treść przewija się w środku); ten sam co duży panel pod wcięciem.
+  public static let maxHeight: CGFloat = SurfaceTokens.peopleMaxHeight
+  /// Klucz UserDefaults: osoba ostatniej rozmowy (klik w sowę otwiera ją od razu).
+  public static let lastThreadKey = "multiplayer.lastThreadPeer"
 
   public private(set) var peers: [MultiplayerPeer]?
+  /// Pierwszy udany odczyt bez pary po odczycie z parą: jeszcze nie wiadomo, czy pary naprawdę nie ma (sowa i People
+  /// zostają, następny takt czyta od razu). Dopiero drugi taki odczyt z rzędu gasi sowę.
+  var pairGoneOnce = false
   public private(set) var rows: [MultiplayerOutboxRow] = []
-  /// Odpowiedzi zamknięte przyciskiem „Done” (i wszystko, co skończyło się przed pierwszym odczytem).
+  /// Prośby od osób (`GET inbox`): sygnał przy osobie w kolumnie.
+  public private(set) var inbox: [MultiplayerInboxRow] = []
+  /// Odpowiedzi widziane w otwartym wątku (i wszystko, co skończyło się przed pierwszym odczytem).
   public private(set) var opened: Set<String> = []
   var baselined = false
   /// Ostatni odczyt nie dostał odpowiedzi usługi.
   public private(set) var unreachable = false
   var lastRead: Double = -.infinity
+  var lastThreadRead: Double = -.infinity
+  /// „Earlier messages”: wątek czyta się z wyższym limitem (nil = domyślne 40 usługi), do zmiany osoby.
+  public internal(set) var threadLimit: Int?
+  public static let earlierLimit = 100
   /// Powierzchnia stoi po prawej.
   public private(set) var open = false
-  /// Karta odpowiedzi: zadanie i jego całe pytanie i odpowiedź (`GET outbox/{id}`).
-  public private(set) var answerId: String?
-  public private(set) var item: MultiplayerOutboxItem?
-  /// „Show more” rozwinięte na karcie odpowiedzi.
-  public var expanded = false
   /// Barwy głów i zamiary zaproszeń (pamięć aplikacji, `MultiplayerPeopleLook`).
   public var metals: [String: String] = [:]
   public var intents: [String: String] = [:]
@@ -162,6 +181,15 @@ public struct RightPeople: Equatable, Sendable {
   public internal(set) var give: RightThreadGive?
   /// Odpowiedzi wpisane do własnej sesji: zadanie → nazwa sesji (linia „In <sesja>’s prompt · not sent”).
   public internal(set) var given: [String: String] = [:]
+  /// Oryginały moich wiadomości z zakrytym fragmentem (zadanie → tekst sprzed zakrycia). Wyłącznie pamięć aplikacji
+  /// nadawcy: nigdy dysk, dziennik ani telemetria; po restarcie zostaje samo „1 item hidden”. Najwyżej `originalsMax`.
+  public internal(set) var originals: [String: String] = [:]
+  var originalOrder: [String] = []
+  public static let originalsMax = 20
+  /// Wiadomości, których oryginał człowiek odsłonił („Show”).
+  public internal(set) var revealed: Set<String> = []
+  /// Osoby usunięte z oknem „Undo” (znikają z kolumny od razu, usługa dostaje usunięcie po czasie).
+  public var removing: Set<String> = []
 
   public init() {}
 
@@ -169,16 +197,34 @@ public struct RightPeople: Equatable, Sendable {
 
   /// Takt: para odczytów, gdy minął czas rytmu (10 s przy otwartej powierzchni, 30 s przy zamkniętej).
   public mutating func tick(now: Double) -> [RightPeopleEffect] {
-    guard now - lastRead >= (open ? Self.openMs : Self.restMs) else { return [] }
-    lastRead = now
-    return [.readPeers, .readOutbox] + (open ? threadPeer.map { [.readThread($0)] } ?? [] : [])
+    var fx: [RightPeopleEffect] = []
+    if now - lastRead >= (open ? Self.openMs : Self.restMs) {
+      lastRead = now
+      fx = [.readPeers, .readOutbox, .readInbox]
+    }
+    // Wątek: co 2 s, dopóki coś w nim jest w toku, inaczej w rytmie otwartej powierzchni.
+    if open, let p = threadPeer, now - lastThreadRead >= (RightThread.live(thread) ? Self.liveMs : Self.openMs) {
+      lastThreadRead = now
+      fx.append(.readThread(p))
+    }
+    return fx
   }
 
   public mutating func peers(_ r: Result<[MultiplayerPeer], MultiplayerCallError>) {
     switch r {
     case let .success(list):
+      let had = hasPair, before = peers
       peers = list
       unreachable = false
+      // Sowa i People gasną tylko na pewnym braku pary: pojedynczy odczyt bez niej po odczycie z nią zostawia
+      // poprzednią listę i każe przeczytać pary od razu jeszcze raz.
+      if had, !hasPair, !pairGoneOnce {
+        pairGoneOnce = true
+        peers = before
+        lastRead = -.infinity
+      } else {
+        pairGoneOnce = false
+      }
     case .failure(.unreachable), .failure(.refused(503, _)):
       unreachable = true
     case .failure:
@@ -199,6 +245,12 @@ public struct RightPeople: Equatable, Sendable {
     markThreadOpened()
   }
 
+  /// `GET inbox`: prośby od osób (sygnał przy osobie).
+  public mutating func inbox(_ r: Result<[MultiplayerInboxRow], MultiplayerCallError>) {
+    guard case let .success(list) = r else { return }
+    inbox = list
+  }
+
   /// Odpowiedzi osoby z otwartego wątku liczą się jako otwarte (to samo, co dotąd robiło „Done” na karcie odpowiedzi).
   mutating func markThreadOpened() {
     guard let p = threadPeer else { return }
@@ -209,16 +261,24 @@ public struct RightPeople: Equatable, Sendable {
   /// Multiplayer wyłączony: nic nie zostaje (ani sowa, ani lista).
   public mutating func clear() {
     peers = nil
+    fixBusy = nil
+    askPeers = []
+    askBusy = nil
+    fixSaid = nil
+    pairGoneOnce = false
     status = nil
     consentBusy = nil
     consentFailed = nil
     connected = nil
     rows = []
+    inbox = []
     unreachable = false
     open = false
-    answerId = nil
-    item = nil
     lastRead = -.infinity
+    lastThreadRead = -.infinity
+    originals = [:]
+    originalOrder = []
+    revealed = []
     closeThread()
   }
 
@@ -234,9 +294,6 @@ public struct RightPeople: Equatable, Sendable {
     open = false
     consentFailed = nil
     connected = nil
-    answerId = nil
-    item = nil
-    expanded = false
     closeThread()
   }
 
@@ -245,16 +302,15 @@ public struct RightPeople: Equatable, Sendable {
   /// Klik w osobę: wątek z nią; następny takt czyta od razu. Odpowiedzi tej osoby liczą się jako otwarte.
   public mutating func openThread(_ peerId: String) {
     if threadPeer != peerId {
+      threadLimit = nil
       thread = nil
       threadFailed = false
       give = nil
       identityOpen = false
     }
     threadPeer = peerId
-    answerId = nil
-    item = nil
-    expanded = false
     lastRead = -.infinity
+    lastThreadRead = -.infinity
     markThreadOpened()
   }
 
@@ -287,56 +343,113 @@ public struct RightPeople: Equatable, Sendable {
   public func threadView(now: Double, zone: TimeZone) -> RightThreadView? {
     guard let p = threadPeer else { return nil }
     let peer = peers?.first { $0.peerId == p }
-    let name = peer.map { Self.name($0.displayName) } ?? thread?.displayName.map { Self.name($0) } ?? "Someone"
+    let mac = peer.map { Self.mac($0.address) } ?? ""
+    // Puste imię: nazwa Maca (nigdy „Someone”).
+    let name = peer.map { Self.name($0.displayName) } ?? thread?.displayName.map { Self.name($0) } ?? ""
     let identity = peer.map { RightThreadIdentity(login: MultiplayerPane.clean($0.login ?? "—"), words: $0.words.map { MultiplayerPane.clean($0) }) }
-    let rows = thread.map { RightThread.rows($0, now: now, readAt: threadReadAt, zone: zone, given: given) }
-    return RightThreadView(peerId: p, name: name, metal: metals[p] ?? "patina", identity: identity, identityOpen: identityOpen,
-                           rows: rows, more: thread?.more ?? false, failed: threadFailed && thread == nil, give: give)
+    let rows = thread.map { RightThread.rows($0, now: now, readAt: threadReadAt, zone: zone, given: given, peer: peer,
+                                             name: name, originals: originals, revealed: revealed) }
+    return RightThreadView(peerId: p, name: name.isEmpty ? mac : name, mac: name.isEmpty ? "" : mac, metal: metals[p] ?? "patina",
+                           identity: identity, identityOpen: identityOpen, rows: rows, more: thread?.more ?? false,
+                           failed: threadFailed && thread == nil, give: give)
   }
 
-  /// Karta odpowiedzi zadania `id` (tylko wiersz z odpowiedzią). Całą odpowiedź przynosi `outbox/{id}`.
-  @discardableResult
-  public mutating func openAnswer(_ id: String) -> Bool {
-    guard rows.contains(where: { $0.id == id && $0.state == "answered" }) else { return false }
-    answerId = id
-    item = nil
-    expanded = false
-    return true
+  /// Wysłana wiadomość z zakrytym fragmentem: oryginał zostaje w pamięci aplikacji (najwyżej `originalsMax`).
+  public mutating func remember(original: String, taskId: String) {
+    if originals[taskId] == nil { originalOrder.append(taskId) }
+    originals[taskId] = original
+    while originalOrder.count > Self.originalsMax {
+      let old = originalOrder.removeFirst()
+      originals[old] = nil
+      revealed.remove(old)
+    }
   }
 
-  public mutating func answerRead(_ r: Result<MultiplayerOutboxItem, MultiplayerCallError>, id: String) {
-    guard answerId == id, case let .success(i) = r, i.id == id else { return }
-    item = i
+  /// „Show” / „Hide” przy zakrytym fragmencie (tylko nadawca, tylko z oryginałem w pamięci).
+  public mutating func toggleReveal(_ taskId: String) {
+    guard originals[taskId] != nil else { return }
+    if revealed.contains(taskId) { revealed.remove(taskId) } else { revealed.insert(taskId) }
   }
 
-  /// „Done”: karta się zamyka, kropka przy sowie gaśnie.
-  public mutating func done() {
-    if let id = answerId { opened.insert(id) }
-    answerId = nil
-    item = nil
-    expanded = false
-  }
-
-  /// Karta zamknięta bez „Done” (pole pytania, inna rzecz po prawej): kropka zostaje.
-  public mutating func leaveAnswer() {
-    answerId = nil
-    item = nil
-    expanded = false
+  /// Osoba, której rozmowę otwiera klik w sowę: najpierw ta, której prośba czeka tutaj (`waiting`), potem ostatnia
+  /// rozmowa (`last`), potem osoba z najnowszym wierszem, potem pierwsza po imieniu. nil = nikogo nie ma.
+  public func pick(waiting: String?, last: String?) -> String? {
+    let ids = Set(people.map(\.peerId))
+    if let w = waiting, ids.contains(w) { return w }
+    if let l = last, ids.contains(l) { return l }
+    let newest = (rows.map { ($0.to.peerId, $0.createdAt) } + inbox.compactMap { r in r.peerId.map { ($0, r.deliveredAt) } })
+      .filter { ids.contains($0.0) }.max { $0.1 < $1.1 }
+    return newest?.0 ?? people.first?.peerId
   }
 
   // MARK: co widać
 
-  /// Sparowane, aktywne osoby (bez własnych Maków), po imieniu.
+  /// Sparowane osoby (bez własnych Maków), po imieniu: aktywne i wstrzymane (wątek zostaje); bez usuwanych z „Undo”.
   public var people: [RightPeoplePerson] {
     (peers ?? [])
-      .filter { $0.state == "active" && MultiplayerPane.isPerson($0, intents: intents) }
-      .map { RightPeoplePerson(peerId: $0.peerId, name: Self.name($0.displayName), metal: metals[$0.peerId] ?? "patina") }
+      .filter { ($0.state == "active" || $0.state == "paused") && MultiplayerPane.isPerson($0, intents: intents) && !removing.contains($0.peerId) }
+      .map { RightPeoplePerson(peerId: $0.peerId, name: Self.display($0), metal: metals[$0.peerId] ?? "patina") }
       .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
   }
 
-  /// Sowa ma powód stać: aktywna para z osobą albo karta zgody na parę (`consentWaiting`; przy pierwszym parowaniu to
-  /// jedyny znak, że karta czeka). Powierzchnia People zamyka się, gdy powodu nie ma.
-  public var hasPair: Bool { !people.isEmpty || consentWaiting }
+  /// Zaproszenia wychodzące do osób (przygaszony wiersz „Ewa · invited”).
+  public var invitedOut: [RightPeoplePerson] {
+    (peers ?? [])
+      .filter { $0.state == "invited-out" && MultiplayerPane.isPerson($0, intents: intents) && !removing.contains($0.peerId) }
+      .map { RightPeoplePerson(peerId: $0.peerId, name: Self.display($0), metal: metals[$0.peerId] ?? "patina") }
+      .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+  }
+
+  /// Kolumna osób: imię, nazwa Maca drobno (albo słowo stanu pary), jeden sygnał. Kolejność sygnałów: prośba czeka
+  /// tutaj, nieprzeczytana odpowiedź, coś w drodze.
+  public var column: [RightPeopleColumnRow] {
+    let rowsOut = people.map { person -> RightPeopleColumnRow in
+      let p = peers?.first { $0.peerId == person.peerId }
+      let word: String? = p?.state == "paused" ? "Muted" : MPWaitCause.ofPeer(p).flatMap { $0.state.isEmpty ? nil : $0.state }
+      let id = person.peerId
+      // Etap 4: prośba agenta tego Maca czeka na „Send” do tej osoby (otwarty wątek z własnego odczytu, reszta z `board`).
+      let asks = thread?.peerId == id ? thread?.items.contains { $0.mine && $0.state == "needs-send" } == true : askPeers.contains(id)
+      let waits = inbox.contains { $0.peerId == id && ["received", "answering", "answer-ready"].contains($0.state) }
+        || (thread?.peerId == id && thread?.items.contains { !$0.mine && $0.needs != nil } == true) || asks
+      let unread = rows.contains { $0.to.peerId == id && $0.state == "answered" && !opened.contains($0.id) }
+      let busy = rows.contains { $0.to.peerId == id && ($0.isOpen || $0.state == "canceling") }
+        || inbox.contains { $0.peerId == id && ["allowed", "working"].contains($0.state) }
+      let signal: RightPeopleColumnRow.Signal = waits ? .request : unread ? .unread : busy ? .busy : .none
+      return RightPeopleColumnRow(peerId: id, name: person.name, detail: word ?? Self.mac(p?.address ?? ""), metal: person.metal,
+                                  signal: signal, invited: false, stateWord: word != nil)
+    }
+    let invites = invitedOut.map {
+      RightPeopleColumnRow(peerId: $0.peerId, name: $0.name, detail: "invited", metal: $0.metal, signal: .none, invited: true, stateWord: true)
+    }
+    return rowsOut + invites
+  }
+
+  /// Osoby, których para nie minie sama (rozłączona, potrzebna aktualizacja) albo naprawia się teraz: jedno zdanie
+  /// i jeden przycisk pod osobami (Reconnect, „Ask … to update”, „Update modularOS”). Starsza usługa nie podaje stanu
+  /// pary, więc lista jest pusta.
+  public var fixes: [RightPeopleFix] {
+    people.compactMap { person in
+      let p = peers?.first { $0.peerId == person.peerId }
+      guard let c = MPWaitCause.ofPeer(p) else { return nil }
+      let f = c.fix(person.peerId, peer: p)
+      return RightPeopleFix(peerId: person.peerId, text: c.sentence(person.name), fix: f, button: f?.button(name: person.name),
+                            busy: fixBusy == person.peerId, said: fixSaid?.peerId == person.peerId ? fixSaid?.text : nil)
+    }
+  }
+
+  /// Etap 4: pary, do których prośba agenta tego Maca czeka na „Send” (`asksWaitingPeers` z `GET board`, odczyt
+  /// strażnika skrzynki); kropka przy osobie w kolumnie. Otwarty wątek mówi o swojej osobie sam (świeższy odczyt).
+  public internal(set) var askPeers: Set<String> = []
+  /// Etap 4: „Send” albo „Not now” przy prośbie agenta w drodze (id prośby).
+  public internal(set) var askBusy: String?
+
+  /// Reconnect albo prośba o aktualizację w drodze (para) i zdanie po wyniku.
+  public internal(set) var fixBusy: String?
+  public internal(set) var fixSaid: RightPeopleFixSaid?
+
+  /// Sowa ma powód stać: para z osobą, karta zgody na parę (`consentWaiting`; przy pierwszym parowaniu to jedyny znak,
+  /// że karta czeka) albo zaproszenie wychodzące do osoby. Powierzchnia People zamyka się, gdy powodu nie ma.
+  public var hasPair: Bool { !people.isEmpty || consentWaiting || !invitedOut.isEmpty }
 
   /// Czeka karta zgody na parę pod wcięciem (link albo kod).
   public var consentWaiting: Bool { linkInvite != nil || codeConsent != nil }
@@ -348,7 +461,7 @@ public struct RightPeople: Equatable, Sendable {
   /// Imię osoby, z którą właśnie połączono (jedna linia „Connected with <imię>.” do zamknięcia powierzchni).
   public internal(set) var connected: String?
 
-  /// Czeka odpowiedź, której karty nie zamknięto.
+  /// Czeka odpowiedź, której wątku nie otwarto.
   public var unread: Bool { rows.contains { $0.state == "answered" && !opened.contains($0.id) } }
 
   /// `GET status` (wyłącznik przyjmowania pytań od ludzi); nil = jeszcze nie odczytano.
@@ -402,7 +515,7 @@ public struct RightPeople: Equatable, Sendable {
   }
 
   /// Sowa w pasie: przy co najmniej jednej aktywnej parze z osobą albo przy czekającej karcie zgody na parę (wtedy
-  /// `pairing`, więc wraca także ukryta). Klik w nią otwiera People z kartą.
+  /// `pairing`; ukryta nie wraca, kartę liczy licznik w pasku menu). Klik w nią otwiera People z kartą.
   public func owl(count: Int) -> MacWingOwl? {
     hasPair ? MacWingOwl(dot: unread, count: max(0, count), open: open, pairing: pairRequest || consentWaiting) : nil
   }
@@ -414,62 +527,22 @@ public struct RightPeople: Equatable, Sendable {
     return .none
   }
 
-  /// Wiersze „In flight”: najnowsze najpierw, najwyżej `flightMax`.
-  public func flight(now: Double) -> [RightFlightRow] {
-    rows.sorted { $0.createdAt > $1.createdAt }.prefix(Self.flightMax).map { r in
-      let state: RightFlightRow.State
-      let at: Double
-      switch r.state {
-      case "answered":
-        state = .answered
-        at = r.endedAt ?? r.at("Answer") ?? r.createdAt
-      case _ where r.isOpen || r.state == "canceling":
-        state = .waiting
-        at = r.createdAt
-      default:
-        state = .ended(Self.endWord(r.state))
-        at = r.endedAt ?? r.createdAt
-      }
-      return RightFlightRow(id: r.id, peerId: r.to.peerId, name: name(of: r), topic: Self.topic(r.quoteHead), state: state,
-                            time: Self.ago(at, now: now), unread: r.state == "answered" && !opened.contains(r.id))
-    }
-  }
-
-  /// Karta odpowiedzi (nil = żadna nie jest otwarta).
-  public func answer(now: Double) -> RightPeopleAnswer? {
-    guard let id = answerId, let r = rows.first(where: { $0.id == id }) else { return nil }
-    let at = r.endedAt ?? r.at("Answer") ?? r.createdAt
-    let quote = item.map { MultiplayerQuestionPane.cleanMultiline($0.quote) } ?? MultiplayerPane.clean(r.quoteHead ?? "")
-    let text = item?.answer.map { MultiplayerPersonPane.answerText($0.text) }
-    return RightPeopleAnswer(id: id, peerId: r.to.peerId, name: name(of: r), time: Self.ago(at, now: now), question: quote,
-                             answer: text ?? (item == nil ? nil : ""), truncated: item?.answer?.truncated ?? false)
-  }
-
   // MARK: słowa
 
-  func name(of r: MultiplayerOutboxRow) -> String {
-    if let p = peers?.first(where: { $0.peerId == r.to.peerId }) { return Self.name(p.displayName) }
-    return Self.name(r.to.displayName ?? "")
-  }
-
+  /// Imię bez znaków sterujących; puste zostaje puste (wołający bierze wtedy nazwę Maca, nigdy „Someone”).
   static func name(_ s: String) -> String {
-    let n = MultiplayerPane.clean(s).trimmingCharacters(in: .whitespaces)
-    return n.isEmpty ? "Someone" : n
+    MultiplayerPane.clean(s).trimmingCharacters(in: .whitespaces)
   }
 
-  /// Temat pytania: pierwszy wiersz początku pytania, bez znaków sterujących (widok ucina go na końcu, nie w środku).
-  static func topic(_ head: String?) -> String {
-    let first = (head ?? "").split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
-    return MultiplayerPane.clean(first).trimmingCharacters(in: .whitespaces)
+  /// Imię pary albo, gdy puste, nazwa jej Maca.
+  public static func display(_ p: MultiplayerPeer) -> String {
+    let n = name(p.displayName)
+    return n.isEmpty ? mac(p.address) : n
   }
 
-  static func endWord(_ state: String) -> String {
-    switch state {
-    case "declined": return "declined"
-    case "expired": return "expired"
-    case "canceled": return "canceled"
-    default: return "didn’t arrive"
-    }
+  /// Nazwa Maca z adresu Tailscale (pierwsza etykieta nazwy hosta: `sams-mbp`).
+  public static func mac(_ address: String) -> String {
+    MultiplayerPane.clean(String(MultiplayerPane.host(address).split(separator: ".").first ?? ""))
   }
 
   /// Czas względny: `now` poniżej minuty, potem minuty, godziny i dni.
@@ -490,22 +563,28 @@ public final class RightPeopleDriver {
   public private(set) var model = RightPeople()
   private let client: MultiplayerClient
   private let isOn: () -> Bool
+  private let holding: () -> Bool
   private let clock: () -> Double
   private let memory: () -> (metals: [String: String], intents: [String: String])
   private var busy = 0
   /// Wołane po każdej zmianie (pas, okno).
   public var changed: () -> Void = {}
 
-  public init(client: MultiplayerClient, isOn: @escaping () -> Bool, clock: @escaping () -> Double,
+  /// - Parameter holding: ponowny odczyt pęku kluczy przy włączonym Multiplayerze (`MultiplayerController.inboxHolds`,
+  ///   np. Enter w polu wątku): takt nic wtedy nie czyta i niczego nie czyści, więc sowa i lista zostają.
+  public init(client: MultiplayerClient, isOn: @escaping () -> Bool, holding: @escaping () -> Bool = { false },
+              clock: @escaping () -> Double,
               memory: @escaping () -> (metals: [String: String], intents: [String: String]) = { ([:], [:]) }) {
     self.client = client
     self.isOn = isOn
+    self.holding = holding
     self.clock = clock
     self.memory = memory
   }
 
   /// Takt co sekundę (z taktu pasa); odczyt dopiero po swoim czasie.
   public func tick() {
+    if holding() { return }
     guard isOn() else {
       if model != RightPeople() { model.clear(); changed() }
       return
@@ -543,8 +622,16 @@ public final class RightPeopleDriver {
         self.model.outbox(r)
         self.changed()
       }
+    case .readInbox:
+      client.inbox { [weak self] r in
+        guard let self else { return }
+        self.busy -= 1
+        guard self.isOn() else { return }
+        self.model.inbox(r)
+        self.changed()
+      }
     case let .readThread(p):
-      client.thread(peerId: p) { [weak self] r in
+      client.thread(peerId: p, limit: model.threadLimit) { [weak self] r in
         guard let self else { return }
         self.busy -= 1
         guard self.isOn() else { return }
@@ -578,36 +665,30 @@ public final class RightPeopleDriver {
     tick()
   }
 
-  /// Klik w wiersz z odpowiedzią: karta i odczyt całej odpowiedzi.
-  public func openAnswer(_ id: String) {
-    guard isOn(), model.openAnswer(id) else { return }
-    changed()
-    client.outboxItem(id: id) { [weak self] r in
-      guard let self, self.isOn() else { return }
-      self.model.answerRead(r, id: id)
-      self.changed()
-    }
-  }
-
-  public func done() {
-    model.done()
+  /// Wysłana wiadomość, w której usługa coś zakryła: oryginał do „Show” (tylko pamięć aplikacji), potem odczyt wątku.
+  public func sent(taskId: String, original: String?, hidden: Bool) {
+    if hidden, let o = original, !o.isEmpty { model.remember(original: o, taskId: taskId) }
+    rereadThread()
     changed()
   }
 
-  public func leaveAnswer() {
-    guard model.answerId != nil else { return }
-    model.leaveAnswer()
+  /// „Show” / „Hide” przy zakrytym fragmencie mojej wiadomości.
+  public func toggleReveal(_ taskId: String) {
+    model.toggleReveal(taskId)
     changed()
   }
 
-  public func showMore() {
-    model.expanded = true
+  /// Osoby usuwane z „Undo” znikają z kolumny (i ich wątek się zamyka) od razu.
+  public func setRemoving(_ ids: Set<String>) {
+    guard model.removing != ids else { return }
+    model.removing = ids
+    if let p = model.threadPeer, ids.contains(p) { model.closeThread() }
     changed()
   }
 
   // MARK: wątek rozmowy
 
-  /// Klik w osobę (albo w jej wiersz „In flight”): wątek z nią i odczyt od razu. Nic nie wysyła.
+  /// Klik w osobę w kolumnie (albo w sowę: ostatnia rozmowa): wątek z nią i odczyt od razu. Nic nie wysyła.
   public func openThread(_ peerId: String) {
     guard isOn(), model.open else { return }
     model.openThread(peerId)
@@ -629,10 +710,25 @@ public final class RightPeopleDriver {
     changed()
   }
 
-  /// Odczyt wątku od razu (po wysłanej wiadomości).
+  /// Odczyt wątku od razu (po wysłanej wiadomości, po geście na wpisie prośby).
+  /// „Earlier messages”: ten sam wątek z limitem `earlierLimit`.
+  public func earlier() {
+    guard model.threadPeer != nil, model.threadLimit == nil else { return }
+    model.threadLimit = RightPeople.earlierLimit
+    rereadThread()
+  }
+
+  /// Pary (i skrzynki) od razu: po usunięciu osoby ostatni odczyt jest sprzed niego. Odczyt w drodze kończy się
+  /// najpierw, a następny takt czyta jeszcze raz.
+  public func rereadPeers() {
+    model.lastRead = -.infinity
+    tick()
+  }
+
   public func rereadThread() {
     guard model.threadPeer != nil else { return }
     model.lastRead = -.infinity
+    model.lastThreadRead = -.infinity
     tick()
   }
 
@@ -673,6 +769,79 @@ public final class RightPeopleDriver {
       }
       self.changed()
     }
+  }
+
+  // MARK: prośby agentów (etap 4, `/ask`)
+
+  /// Prośba w drodze („Send” albo „Not now” kliknięte, odpowiedź usługi jeszcze nie przyszła).
+  public var askBusy: String? { model.askBusy }
+
+  /// Pary z prośbą agenta czekającą na „Send” (odczyt strażnika skrzynki): kropka przy osobie w kolumnie.
+  public func setAskPeers(_ peers: Set<String>) {
+    guard model.askPeers != peers else { return }
+    model.askPeers = peers
+    changed()
+  }
+
+  /// „Send” przy prośbie agenta tego Maca w rozmowie: wysyłka przez usługę (`agent/ask/{id}/send`), potem odczyt.
+  public func askSend(_ id: String, confirm: String?) {
+    guard isOn(), askBusy == nil, model.thread?.items.contains(where: { $0.id == id && $0.state == "needs-send" }) == true else { return }
+    model.askBusy = id
+    changed()
+    client.agentAskSend(id: id, confirm: confirm) { [weak self] _ in
+      guard let self else { return }
+      self.model.askBusy = nil
+      self.rereadThread()
+      self.changed()
+    }
+  }
+
+  /// „Install /ask” i „Undo”: pytania agentów tego Maca włączone albo wyłączone (`agent/settings`); done(true) = zapisane.
+  public func setAgentAsks(_ on: Bool, _ done: @escaping (Bool) -> Void) {
+    client.agentAsks(on: on) { r in
+      if case .ok = r { done(true) } else { done(false) }
+    }
+  }
+
+  /// „Not now” przy prośbie agenta: odmowa (sesja milczy 10 min), potem odczyt.
+  public func askDecline(_ id: String) {
+    guard isOn(), askBusy == nil, model.thread?.items.contains(where: { $0.id == id && $0.state == "needs-send" }) == true else { return }
+    model.askBusy = id
+    changed()
+    client.agentAskDecline(id: id) { [weak self] _ in
+      guard let self else { return }
+      self.model.askBusy = nil
+      self.rereadThread()
+      self.changed()
+    }
+  }
+
+  // MARK: naprawa pary
+
+  /// Klik „Reconnect” albo „Ask … to update” (wiersz osoby w People albo linia w rozmowie): te same trasy co Settings
+  /// (`peers/reconnect`; podgląd i wysyłka stałego zdania z `note: "update"`), jeden gest naraz, potem odczyt od razu.
+  /// „Update modularOS” to droga aktualizacji aplikacji, nie usługi (woła ją aplikacja).
+  public func fix(_ f: MPPairFix) {
+    guard isOn(), model.fixBusy == nil else { return }
+    let id: String
+    switch f {
+    case let .reconnect(p), let .askUpdate(p): id = p
+    case .update: return
+    }
+    let name = model.peers?.first { $0.peerId == id }.map { RightPeople.name($0.displayName) } ?? ""
+    model.fixBusy = id
+    model.fixSaid = nil
+    changed()
+    let done: (MultiplayerCallResult) -> Void = { [weak self] r in
+      guard let self else { return }
+      self.model.fixBusy = nil
+      let said: String
+      if case .askUpdate = f, case .ok = r { said = MPPairFixCopy.askedUpdate(name) }
+      else { said = MPPairFixCopy.reconnected(r, name: name) ?? RightPeopleFixCopy.failed }
+      self.model.fixSaid = RightPeopleFixSaid(peerId: id, text: said)
+      self.reread()
+    }
+    if case .askUpdate = f { client.askUpdate(peerId: id, done) } else { client.reconnect(peerId: id, done) }
   }
 
   // MARK: zgoda na parę
@@ -719,9 +888,10 @@ public final class RightPeopleDriver {
   }
 }
 
-// MARK: - pytanie do osoby
+// MARK: - pole wiadomości
 
-/// Pole pytania w powierzchni People jako dane do rysunku (z `MultiplayerPanel.askModel(notch:)`).
+/// Pole wiadomości w rozmowie pod wcięciem jako dane do rysunku (z `MultiplayerPanel.askModel(notch:)`): jedno pole,
+/// zawsze do agenta drugiej osoby.
 public struct RightPeopleAsk: Equatable, Sendable {
   public var peerId: String
   public var name: String
@@ -732,67 +902,75 @@ public struct RightPeopleAsk: Equatable, Sendable {
   /// Zdanie pod polem (stan albo błąd) i jego barwa.
   public var sentence: String?
   public var sentenceTone: MPTone
-  /// Usługa zamaskowała coś w tekście: co wyjdzie (zdanie w bursztynie) i osobny przycisk „Send as shown”.
-  public var masked: String?
-  /// „Ask” może teraz ruszyć (jest tekst, nic w drodze, bez sekretu).
+  /// „Send” może teraz ruszyć (jest tekst, nic w drodze, bez mocnego sekretu).
   public var canAsk: Bool
-  /// „Send as shown” może teraz ruszyć.
-  public var canSendAsShown: Bool
-  /// Silny sekret: nic nie wychodzi.
+  /// Mocny sekret: nic nie wychodzi, tekst zostaje w polu.
   public var blocked: Bool
 
+  public static let strongSecret = "That looks like a key or token. Remove it to send."
+
   public init(peerId: String, name: String, text: String, placeholder: String, editable: Bool, sentence: String? = nil,
-              sentenceTone: MPTone = .dim, masked: String? = nil, canAsk: Bool, canSendAsShown: Bool = false,
-              blocked: Bool = false) {
+              sentenceTone: MPTone = .dim, canAsk: Bool, blocked: Bool = false) {
     self.peerId = peerId; self.name = name; self.text = text; self.placeholder = placeholder; self.editable = editable
-    self.sentence = sentence; self.sentenceTone = sentenceTone; self.masked = masked; self.canAsk = canAsk
-    self.canSendAsShown = canSendAsShown; self.blocked = blocked
+    self.sentence = sentence; self.sentenceTone = sentenceTone; self.canAsk = canAsk; self.blocked = blocked
   }
 
   /// Pole z modelu ekranu osoby; nil = model nie jest ekranem pytania do osoby.
   public static func make(_ m: MultiplayerPaneModel, peerId: String, name: String) -> RightPeopleAsk? {
     var draft: (text: String, placeholder: String)?
-    var masked: String?
+    var redMark = false
     for l in m.lines {
       switch l {
-      case let .draft(t, placeholder, _, _, _, _): draft = (t, placeholder)
-      case let .signed("→", t, tone, _) where tone == .amber: masked = t
+      case let .draft(t, placeholder, _, _, marks, tone): draft = (t, placeholder); redMark = tone == .red && !marks.isEmpty
       default: break
       }
     }
     guard let d = draft else { return nil }
     let has = { (a: MPAction) in m.keys.contains { $0.action == a } }
     let busy = m.sentence.map { $0.text == "checking what leaves…" || $0.text == "saving…" } ?? false
-    let blocked = m.sentence?.tone == .red && !m.keys.contains { $0.action == .previewQuestion || $0.action == .sendQuestion }
-    let canAsk = !busy && !d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      && (has(.previewQuestion) || has(.sendQuestion))
-    let canShown = !busy && has(.sendQuestionAsShown)
+    let blocked = (m.sentence?.tone == .red && !m.keys.contains { $0.action == .previewQuestion || $0.action == .sendQuestion }) || redMark
+    let canAsk = !busy && !blocked && !d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && (has(.previewQuestion) || has(.sendQuestion) || has(.sendQuestionAsShown))
     var sentence = m.sentence?.text
     var tone = m.sentence?.tone ?? .dim
-    if busy, m.sentence?.text == "checking what leaves…" { sentence = "Checking what leaves…"; tone = .dim }
-    if busy, m.sentence?.text == "saving…" { sentence = "Sending…"; tone = .dim }
+    if busy { sentence = nil }
+    if blocked { sentence = strongSecret; tone = .red }
     return RightPeopleAsk(peerId: peerId, name: name, text: d.text, placeholder: RightThread.placeholder(name), editable: !busy,
-                          sentence: sentence, sentenceTone: tone, masked: masked, canAsk: canAsk, canSendAsShown: canShown,
-                          blocked: blocked)
+                          sentence: sentence, sentenceTone: tone, canAsk: canAsk, blocked: blocked)
   }
 }
 
-/// Gest „Ask” na `MultiplayerPanel`: jedyna droga wysyłki z powierzchni People. Bez gestu nic nie wychodzi; gest pobiera
-/// podgląd (`previewQuestion`) i dopiero gdy podgląd przyszedł bez maski, wysyła ten sam tekst (`sendQuestion` z tokenem
-/// podglądu, strażniki panelu bez zmian). Zamaskowany tekst czeka na osobny gest „Send as shown”.
+/// Gest „Send” na `MultiplayerPanel`: jedyna droga wysyłki z rozmowy pod wcięciem. Bez gestu nic nie wychodzi; gest
+/// pobiera podgląd (`previewQuestion`) i wysyła ten sam tekst (`sendQuestion` z tokenem podglądu). Gdy usługa zakryła
+/// fragment (hasło, klucz słabego kształtu), wiadomość wychodzi od razu z drugą zgodą (`sendMaskedNow`), a wątek
+/// pokazuje „1 item hidden · Show”; oryginał zna tylko pamięć aplikacji (`onSent`). Mocny sekret nic nie wysyła.
 public final class RightPeopleAskFlow {
   public let panel: MultiplayerPanel
-  /// Gest „Ask” czeka na podgląd (uzbrojenie trwa tylko do pierwszej zmiany stanu panelu po podglądzie).
+  /// Gest „Send” czeka na podgląd (uzbrojenie trwa tylko do pierwszej zmiany stanu panelu po podglądzie).
   public private(set) var armed = false
   /// Osoba, której pole czeka na pierwszy odczyt statusu w panelu (nil = pole stoi albo nic nie czeka).
   public private(set) var pending: String?
   /// `panel.openAsk` w toku. Panel woła `onChange` synchronicznie z wnętrza `openAsk`, a wołający (`onChange` →
   /// `place()`) wołałby go znowu, zanim `pending` zdąży zniknąć: pętla bez końca i przepełnienie stosu.
   private var placing = false
+  /// Tekst z chwili gestu (oryginał wiadomości z zakrytym fragmentem) i czy usługa coś zakryła.
+  private var armedText: String?
+  private var armedHidden = false
+  /// Wiadomość zapisana w kolejce: zadanie, osoba, oryginał (tylko gdy coś zakryto) i czy zakryto.
+  public var onSent: (_ taskId: String, _ peerId: String, _ original: String?, _ hidden: Bool) -> Void = { _, _, _, _ in }
 
-  public init(panel: MultiplayerPanel) { self.panel = panel }
+  public init(panel: MultiplayerPanel) {
+    self.panel = panel
+    panel.onSent = { [weak self] id, peer in
+      guard let self else { return }
+      let hidden = self.armedHidden
+      self.onSent(id, peer, hidden ? self.armedText : nil, hidden)
+      self.armedText = nil
+      self.armedHidden = false
+    }
+  }
 
-  /// Pole pytania do osoby `peerId`: staje od razu albo po pierwszym odczycie statusu (`place()` przy każdej zmianie
+  /// Pole wiadomości do osoby `peerId`: staje od razu albo po pierwszym odczycie statusu (`place()` przy każdej zmianie
   /// panelu). Nic nie wysyła.
   public func request(_ peerId: String) {
     pending = peerId
@@ -811,12 +989,19 @@ public final class RightPeopleAskFlow {
   /// Pole zamknięte: czekająca osoba przepada.
   public func forget() { pending = nil }
 
-  /// Klik „Ask <imię>” albo Enter w polu.
+  /// Klik strzałki albo Enter w polu.
   public func ask() {
     let keys = panel.model.keys
+    armedText = panel.input.person?.text
+    armedHidden = false
     if keys.contains(where: { $0.action == .sendQuestion }) {
       armed = false
       panel.perform(.sendQuestion)
+    } else if let p = panel.input.person?.preview, p.hits > 0, !p.blocked, p.token != nil {
+      // Podgląd z zakrytym fragmentem już stoi (np. po odmowie `reconfirm-required`): ten sam gest go wysyła.
+      armed = false
+      armedHidden = true
+      panel.sendMaskedNow()
     } else if keys.contains(where: { $0.action == .previewQuestion }) {
       armed = true
       panel.perform(.previewQuestion)
@@ -824,25 +1009,21 @@ public final class RightPeopleAskFlow {
     }
   }
 
-  /// Klik „Send as shown” (tekst z maską; strażnik przerwy i druga zgoda w panelu).
-  public func sendAsShown() {
-    armed = false
-    guard panel.model.keys.contains(where: { $0.action == .sendQuestionAsShown }) else { return }
-    panel.perform(.sendQuestionAsShown)
-  }
-
   /// Rezygnacja z gestu (Cancel, zamknięcie pola, zmiana tekstu).
   public func disarm() { armed = false }
 
-  /// Klawisz pisania w polu (znak, ⌫, ⇧↵, ⌘V). Do panelu idzie wyłącznie przy stojącym polu pytania do osoby; bez niego
+  /// Klawisz pisania w polu (znak, ⌫, ⇧↵, ⌘V). Do panelu idzie wyłącznie przy stojącym polu wiadomości; bez niego
   /// (pole czeka na status) jest połykany, więc nic nie trafia do klawiszy sekcji Multiplayera. Pisanie kończy gest.
   public func key(_ e: MPKeyEvent, pasteboard: () -> String? = { nil }) -> Bool {
     guard panel.input.question == nil, panel.input.agent == nil, panel.input.person != nil else { return true }
     disarm()
-    return panel.key(e, pasteboard: pasteboard)
+    // Zmiana tekstu po podglądzie z zakrytym fragmentem: podgląd przepada (następny gest pobiera nowy).
+    let r = panel.key(e, pasteboard: pasteboard)
+    return r
   }
 
-  /// Po każdej zmianie panelu: uzbrojony gest kończy się wysyłką wyłącznie przy podglądzie bez maski.
+  /// Po każdej zmianie panelu: uzbrojony gest kończy się wysyłką — od razu bez maski, z drugą zgodą przy zakrytym
+  /// fragmencie; mocny sekret (podgląd zablokowany) nic nie wysyła.
   public func changed() {
     guard armed, let a = panel.input.person else { return }
     if a.previewing || a.sending { return }
@@ -852,9 +1033,14 @@ public final class RightPeopleAskFlow {
       return
     }
     armed = false
-    guard !p.blocked, p.hits == 0, p.token != nil,
-          panel.model.keys.contains(where: { $0.action == .sendQuestion }) else { return }
-    panel.perform(.sendQuestion)
+    guard !p.blocked, p.token != nil else { return }
+    if p.hits == 0 {
+      guard panel.model.keys.contains(where: { $0.action == .sendQuestion }) else { return }
+      panel.perform(.sendQuestion)
+    } else {
+      armedHidden = true
+      panel.sendMaskedNow()
+    }
   }
 }
 
@@ -881,13 +1067,6 @@ public enum RightPeopleKeys: Equatable, Sendable {
       return field ? .field : .pass
     }
   }
-}
-
-/// Pytania od osób, które czekają na Ciebie (odczyt skrzynki w tle): jeden wiersz w People, klik otwiera kartę pytania.
-public struct RightPeopleWaiting: Equatable, Sendable {
-  public var count: Int
-  public var questionId: String
-  public init(count: Int, questionId: String) { self.count = count; self.questionId = questionId }
 }
 
 /// Karta „<imię> opened your invite” (zgoda zapraszającego przy drodze linkiem): nazwa i login do pokazania, `peerId`
@@ -922,4 +1101,28 @@ public struct RightPeopleCodeConsent: Equatable, Sendable {
   public var title: String { compare ? "Compare the code with \(name)" : "\(name) asks to pair" }
   public static let sentence = "This pairing uses a code, which you compare in Settings."
   public static let button = "Open Settings"
+}
+
+/// Menu „⋯” osoby w nagłówku rozmowy pod wcięciem (etap 3): ustawienia agenta dla tej osoby (przeniesione z części
+/// „What my agent may read for others”), wyciszenie i „Remove” (z „Undo”, bez okna). Każda pozycja obniża zaufanie albo
+/// je przywraca do stanu sprzed wyciszenia; „Always allow” włącza się tylko na wpisie prośby w rozmowie.
+public enum RightPeoplePersonMenu {
+  public enum Action: Equatable, Sendable {
+    case turnOffAlways, hold(Bool), mute, unmute, remove
+  }
+  public struct Item: Equatable, Sendable {
+    public var title: String
+    /// nil = linia informacyjna (nieklikalna).
+    public var action: Action?
+  }
+
+  public static func items(_ p: MultiplayerPeer) -> [Item] {
+    let a = MPAgentPerson(p)
+    var out = [Item(title: a.line, action: nil)]
+    if a.alwaysAllow { out.append(Item(title: MPAgentPerson.turnOff, action: .turnOffAlways)) }
+    out.append(Item(title: a.hold ? "Stop holding answers" : MPAgentPerson.holdLabel, action: .hold(!a.hold)))
+    out.append(p.state == "paused" ? Item(title: "Unmute", action: .unmute) : Item(title: "Mute", action: .mute))
+    out.append(Item(title: "Remove", action: .remove))
+    return out
+  }
 }

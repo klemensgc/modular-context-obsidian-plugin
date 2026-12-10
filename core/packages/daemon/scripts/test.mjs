@@ -1,4 +1,4 @@
-// Testy samego daemona: bundluje src/*.test.ts, src/core/*.test.ts, src/hooks/*.test.ts, src/hook-shim/*.test.ts, src/remote/*.test.ts, src/remote-page/*.test.ts, src/secrets/*.test.ts, src/mo/*.test.ts, src/multiplayer/*.test.ts, src/telemetry/*.test.ts, src/agent-ops/*.test.ts, src/agent-cli/*.test.ts, src/agent-link/*.test.ts
+// Testy samego daemona: bundluje src/*.test.ts, src/core/*.test.ts, src/hooks/*.test.ts, src/hook-shim/*.test.ts, src/remote/*.test.ts, src/remote-page/*.test.ts, src/secrets/*.test.ts, src/mo/*.test.ts, src/multiplayer/*.test.ts, src/telemetry/*.test.ts, src/agent-ops/*.test.ts, src/agent-cli/*.test.ts, src/agent-link/*.test.ts, src/ask-link/*.test.ts
 // oraz ../shared/src/{dock,terminal}/*.test.ts esbuildem (konfiguracja DOCKD_BUILD z esbuild.config.mjs — te same
 // loadery i wtyczki co bundel demona) i uruchamia każdy plik przez osobny node --test z limitem czasu na plik
 // (FILE_TIMEOUT_S, domyślnie 120 s; zawieszony plik = porażka z nazwą); potem scripts/t-agent-e2e.mjs (test od końca
@@ -24,7 +24,7 @@ import { TIMING_TESTS } from './timing-tests.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dirs = [join(root, 'src'), join(root, 'src/core'), join(root, 'src/hooks'), join(root, 'src/hook-shim'), join(root, 'src/remote'), join(root, 'src/remote-page'),
-  join(root, 'src/secrets'), join(root, 'src/mo'), join(root, 'src/multiplayer'), join(root, 'src/telemetry'), join(root, 'src/agent-ops'), join(root, 'src/agent-cli'), join(root, 'src/agent-link'),
+  join(root, 'src/secrets'), join(root, 'src/mo'), join(root, 'src/multiplayer'), join(root, 'src/telemetry'), join(root, 'src/agent-ops'), join(root, 'src/agent-cli'), join(root, 'src/agent-link'), join(root, 'src/ask-link'),
   join(root, '../shared/src/dock'), join(root, '../shared/src/terminal')];
 const sources = dirs.filter((d) => existsSync(d)).flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.test.ts')).map((f) => join(d, f)));
 

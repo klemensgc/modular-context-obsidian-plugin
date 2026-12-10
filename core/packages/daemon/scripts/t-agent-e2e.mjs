@@ -361,9 +361,9 @@ try {
     const r = await cli(['status']);
     check('status: kod 0 i pierwsza linia z wersją', r.code === 0 && r.out.startsWith('modularOS 1.1.0-beta.4 (build 412)\n'), leakDetail(r));
     // Zwykłe klucze jedną ramką, klucze nowsze niż pierwsza aplikacja z `app.*` (środowisko, „+”, Tailscale, liczby par
-    // Multiplayera) drugą.
+    // Multiplayera, `/ask` z etapu 4) drugą.
     const late = (k) => k.startsWith('mac.') || k.startsWith('plus.') || k.startsWith('multiplayer.macs.')
-      || k.startsWith('multiplayer.people.') || k === 'multiplayer.tailscale' || k === 'multiplayer.listening';
+      || k.startsWith('multiplayer.people.') || k.startsWith('ask.') || k === 'multiplayer.tailscale' || k === 'multiplayer.listening';
     const fs = framesSince(n);
     check('status: odczyt przez dwie ramki app.read (zwykłe klucze, osobno nowsze)', fs.length === 2 && fs.every((f) => f.op === 'app.read')
       && !fs[0].args.keys.some(late) && fs[1].args.keys.length > 0 && fs[1].args.keys.every(late));

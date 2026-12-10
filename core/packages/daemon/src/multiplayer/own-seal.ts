@@ -22,6 +22,11 @@ export const PAIR_DOMAIN = "mp.pair.v1";
 /** A trusted pair together with its trust state and `alwaysOpenQuestions`. */
 export const PAIR_STATE_DOMAIN = "mp.pair.v2";
 export const CONTENT_DOMAIN = "mp.content.v1";
+/** The key a link named for an outgoing invite (joined by a link): the pair becomes active without the code comparison
+ *  only if the other Mac answers with exactly this key, so the expectation is kept on disk only under this seal. */
+export const EXPECT_DOMAIN = "mp.expect.v1";
+/** Etap 2: the list of projects this Mac's agent may read for other people (sorted real paths). */
+export const AGENT_PROJECTS_DOMAIN = "mp.agent-projects.v1";
 
 export interface OwnGrant { v: 1; grantedAt: number; sig: string }
 export interface OwnControlSeal { v: 1; sealedAt: number; sig: string }
@@ -30,6 +35,9 @@ export interface OwnControlSeal { v: 1; sealedAt: number; sig: string }
 export interface PairSeal { v: 1 | 2; sealedAt: number; sig: string }
 /** Outgoing content (a question, an answer, a decline reason) approved by the human at the gesture. */
 export interface ContentSeal { v: 1; sealedAt: number; sig: string }
+/** The key a link named for an outgoing invite, bound to the pair id and that invite. */
+export interface ExpectSeal { v: 1; sealedAt: number; sig: string }
+export interface ExpectSubject { peerId: string; inviteId: string; keyId: string }
 
 const SIG_RE = /^[A-Za-z0-9_-]{86}$/;
 
@@ -61,6 +69,21 @@ export async function sealOwnGrant(signer: Signer, p: GrantSubject, now: number)
 
 export async function sealOwnControl(signer: Signer, now: number): Promise<OwnControlSeal> {
   return { v: 1, sealedAt: now, sig: await sign(signer, controlPayload(signer.keyId(), now)) };
+}
+
+/** Etap 2: the list is sealed sorted, so the order on disk never matters. */
+export function agentProjectsPayload(selfKeyId: string, projects: readonly string[], sealedAt: number): string {
+  return canonicalJson({ d: AGENT_PROJECTS_DOMAIN, selfKeyId, projects: [...projects].sort(), sealedAt });
+}
+
+export async function sealAgentProjects(signer: Signer, projects: readonly string[], now: number): Promise<OwnControlSeal> {
+  return { v: 1, sealedAt: now, sig: await sign(signer, agentProjectsPayload(signer.keyId(), projects, now)) };
+}
+
+/** The list carries a seal of this installation key over exactly these paths. */
+export function agentProjectsSealValid(signer: Signer, projects: readonly string[], s: OwnControlSeal | null | undefined): boolean {
+  if (!s || s.v !== 1 || !Number.isFinite(s.sealedAt) || typeof s.sig !== "string" || !SIG_RE.test(s.sig)) return false;
+  return verifyP256(signer.publicJwk(), agentProjectsPayload(signer.keyId(), projects, s.sealedAt), s.sig);
 }
 
 export interface PairSubject { peerId: string; keyId: string | null; login: string | null; address: string }
@@ -96,6 +119,27 @@ export function contentPayload(selfKeyId: string, c: ContentSubject, sealedAt: n
 export async function sealPair(signer: Signer, p: PairStateSubject, now: number): Promise<PairSeal> {
   const t = pairTrustOf(p) ?? { state: "paused", open: false };
   return { v: 2, sealedAt: now, sig: await sign(signer, pairStatePayload(signer.keyId(), p, t, now)) };
+}
+
+export function expectPayload(selfKeyId: string, e: ExpectSubject, sealedAt: number): string {
+  return canonicalJson({ d: EXPECT_DOMAIN, selfKeyId, peerId: e.peerId, inviteId: e.inviteId, keyId: e.keyId, sealedAt });
+}
+
+export async function sealExpect(signer: Signer, e: ExpectSubject, now: number): Promise<ExpectSeal> {
+  return { v: 1, sealedAt: now, sig: await sign(signer, expectPayload(signer.keyId(), e, now)) };
+}
+
+/** The expectation carries a seal of this installation key for exactly this pair, invite and key. */
+export function expectSealValid(signer: Signer, e: ExpectSubject, s: ExpectSeal | null | undefined): boolean {
+  if (!sealShape(s)) return false;
+  return verifyP256(signer.publicJwk(), expectPayload(signer.keyId(), e, s.sealedAt), s.sig);
+}
+
+/** Shape check for an expectation seal read from disk (the signature is checked separately). */
+export function sanitizeExpectSeal(v: unknown): ExpectSeal | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  return sealShape(o) ? { v: 1, sealedAt: o.sealedAt, sig: o.sig } : null;
 }
 
 export async function sealContent(signer: Signer, c: ContentSubject, now: number): Promise<ContentSeal> {

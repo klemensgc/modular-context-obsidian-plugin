@@ -26,6 +26,7 @@ import { GUARDED_ROUTES, MULTIPLAYER_ROUTE_PREFIX, PeerGuard, PROJECT_GUARDED_RO
 import { ProjectError } from "./agent-projects";
 import { AGENT_ROUTE_PREFIX, handleAgentRoute, type AgentRoutesDeps } from "./agent-routes";
 import { AGENT_TURNS, ownPackage, promptFromSessionHook, ServiceTree, type AgentTurns } from "./agent-verdict";
+import { TypedAsks } from "../multiplayer/ask-typed";
 import { AGENT_SWITCH } from "../remote/supervisor-frames";
 import type { AppHost } from "../hosts";
 import {
@@ -715,6 +716,18 @@ const MAX_BODY = 512 * 1024;
 /** Limit ciała tras /hook/* (PostToolUse niesie całe tool_response). */
 const HOOK_MAX_BODY = 4 * 1024 * 1024;
 const HOOK_ROUTES = new Set(["/hook/observe", "/hook/observe-lite", "/hook/decide"]);
+/** Etap 4: the `PreSkillShellCommand` hook that `modularos /ask` installs (never a hook of the hooks installer). */
+export const ASK_TYPED_ROUTE = "/ask/typed";
+
+/** UserPromptSubmit from a hook body: session, prompt id and text; null = another event. */
+function promptOf(body: string): { sid: string; promptId: string | null; prompt: string } | null {
+  if (!body.includes("UserPromptSubmit")) return null;
+  try {
+    const o = JSON.parse(body) as Record<string, unknown> | null;
+    if (!o || typeof o !== "object" || o.hook_event_name !== "UserPromptSubmit" || typeof o.session_id !== "string" || typeof o.prompt !== "string") return null;
+    return { sid: o.session_id, promptId: typeof o.prompt_id === "string" ? o.prompt_id : null, prompt: o.prompt };
+  } catch { return null; }
+}
 
 /** Sesja UserPromptSubmit z ciała hooka, gdy ma znacznik obcej tury; null = inne zdarzenie albo sesja bez znacznika. */
 function markedPromptSid(body: string, turns: Pick<AgentTurns, "isForeign">): string | null {
@@ -792,7 +805,10 @@ export interface DockServerOptions {
     /** Origin of a question/permission of a session that works on a Multiplayer request (data for the widget). */
     originOf?(sid: string | null | undefined): { mpTaskId: string; fromDisplayName: string } | null;
     /** Stage 1c: the session works on a prompt from another Mac of the owner (trail on every row, not only questions). */
-    controlOf?(sid: string | null | undefined): { byName: string; taskId: string; since: number } | null };
+    controlOf?(sid: string | null | undefined): { byName: string; taskId: string; since: number } | null;
+    /** Etap 2: the agent that answers other people (Superagent): one row per approved request (name, stage, since;
+     *  never text). null = no flow. */
+    runs?(): { taskId: string; name: string; state: string; since: number }[] | null };
   /** Sejf haseł (kontrakt sejfu §10): podany = testy; brak = własny, nadzorowany tylko w demonie z `MC_DOCK_SUPERVISOR=stdin`. */
   secrets?: InstalledSecrets;
   /** Trasy `/api/agent/*` (testy podmieniają zależności werdyktu i kanału aplikacji). Brak = prawdziwe: identyfikacja
@@ -915,6 +931,8 @@ export function startDockServer(port: number, hooks: DockServerHooks, options: D
       folderOf: (sid) => hooks.agentFolderOf?.(sid) ?? "",
       version: () => appVersion(process.env.MC_APP_VERSION),
       ...(options.peerLog ? { log: options.peerLog } : {}),
+      // Etap 4: typed `/ask` texts and consents of this service process.
+      typed: new TypedAsks(Date.now, process.env.HOME ?? null),
       ...(options.agent ?? {}),
     };
     const ctx: DockContext = { options, bridge, viewer, serverInstanceId: randomUUID(), startedAt: Date.now(), leaseMs: viewerTimeoutMs, intake, guard, secrets, agent };
@@ -1033,7 +1051,16 @@ function agentsBody(hooks: DockServerHooks, ctx: DockContext, monitorOnly: boole
     ...(followed?.filter ? { filter: followed.filter } : {}),
     // Widoczny szkic Glauki (identyfikator i wersja): karta na Macu widzi Send, Discard i nowy szkic z telefonu.
     ...glaukaDraftField(hooks),
+    // Etap 2 (Multiplayer): rows of the agent that answers other people; absent = an older service or no flow.
+    ...mpRunsField(ctx),
     monitorOnly, serverInstanceId: ctx.serverInstanceId };
+}
+
+/** `mpRuns` w GET /api/agents: wiersze agenta odpowiadającego innym (imię, etap, od kiedy; bez treści). */
+function mpRunsField(ctx: DockContext): { mpRuns?: { taskId: string; name: string; state: string; since: number; peerId?: string }[] } {
+  let runs: { taskId: string; name: string; state: string; since: number; peerId?: string }[] | null | undefined;
+  try { runs = ctx.options.multiplayer?.runs?.(); } catch { runs = null; }
+  return runs ? { mpRuns: runs } : {};
 }
 
 /** `glaukaDraft` w GET /api/agents: tylko przy usłudze ze szkicami (null = brak szkicu; brak klucza = stara usługa). */
@@ -1286,6 +1313,31 @@ async function handle(req: IncomingMessage, res: ServerResponse, hooks: DockServ
     sendJson(res, 200, { rev: state?.rev ?? 0, sessions: state ? Object.values(state.sessions) : [] });
     return;
   }
+  if (req.method === "POST" && url.pathname === ASK_TYPED_ROUTE) {
+    // Etap 4: `PreSkillShellCommand` from Claude Code (http hook). Answers `{}` to every request: it never blocks a
+    // command, it only records the service's consent for one `/ask` the person typed (`TypedAsks.grant`).
+    if (origin !== undefined || req.headers["x-mc-dock"] !== "1" || req.headers["x-mc-ask"] !== "1"
+      || !/^application\/json(?:\s*;|$)/i.test(String(req.headers["content-type"] ?? ""))) {
+      send(res, 403, "text/plain; charset=utf-8", "Forbidden");
+      return;
+    }
+    const body = await readHookBody(req, 64 * 1024);
+    const typed = ctx.agent.typed;
+    let o: Record<string, unknown> | null = null;
+    try { o = body === null ? null : JSON.parse(body) as Record<string, unknown>; } catch { o = null; }
+    if (typed && o && typeof o === "object" && o.hook_event_name === "PreSkillShellCommand" && typeof o.session_id === "string" && o.command_name === "ask") {
+      const sid = o.session_id;
+      const peer = await ctx.agent.identify(req).catch((): PeerInfo => ({ pid: null, kind: "unknown", reason: "lsof-error" }));
+      const own = await promptFromSessionHook(peer, sid, ctx.agent);
+      const vouched = own && !ctx.agent.turns.isForeign(sid) && ctx.agent.inputBusy?.(sid) !== true;
+      const input = o.tool_input && typeof o.tool_input === "object" ? o.tool_input as Record<string, unknown> : {};
+      const why = typed.grant({ sid, promptId: typeof o.prompt_id === "string" ? o.prompt_id : null, toolName: o.tool_name, command: input.command,
+        invokedBy: o.invoked_by, commandName: o.command_name, commandSource: o.command_source }, vouched);
+      ctx.agent.log?.("agent.ask.typed", { consent: why === null, why: why ?? "granted" });
+    }
+    sendJson(res, 200, {});
+    return;
+  }
   if (req.method === "POST" && HOOK_ROUTES.has(url.pathname)) {
     // Hooki agentów: tylko klient lokalny (bez Origin), nagłówek X-MC-Dock i JSON jak każdy POST.
     if (origin !== undefined || req.headers["x-mc-dock"] !== "1"
@@ -1307,9 +1359,21 @@ async function handle(req: IncomingMessage, res: ServerResponse, hooks: DockServ
       // Poręczenie idzie razem z tym zdarzeniem do hook-intake (nie przez chwilę zdarzenia).
       const sid = url.pathname === "/hook/observe" ? markedPromptSid(body, ctx.agent.turns) : null;
       let vouchSid: string | null = null;
-      if (sid) {
-        const peer = await ctx.agent.identify(req).catch((): PeerInfo => ({ pid: null, kind: "unknown", reason: "lsof-error" }));
-        if (await promptFromSessionHook(peer, sid, ctx.agent)) vouchSid = sid;
+      // Etap 4: a prompt that starts with `/ask` is kept (with whether the service vouches for it) for the skill's
+      // command; any other prompt of the session drops what was kept.
+      const typed = url.pathname === "/hook/observe" && ctx.agent.typed ? promptOf(body) : null;
+      const isAsk = !!typed && TypedAsks.args(typed.prompt) !== null;
+      let peer: PeerInfo | null = null;
+      if (sid || isAsk) peer = await ctx.agent.identify(req).catch((): PeerInfo => ({ pid: null, kind: "unknown", reason: "lsof-error" }));
+      const fromHook = peer && (sid || isAsk) ? await promptFromSessionHook(peer, (sid ?? typed!.sid), ctx.agent) : false;
+      if (sid && fromHook) vouchSid = sid;
+      if (typed) {
+        let ok = false;
+        if (isAsk) {
+          const own = typed.sid === (sid ?? typed.sid) ? fromHook : peer ? await promptFromSessionHook(peer, typed.sid, ctx.agent) : false;
+          ok = own && !ctx.agent.turns.promptFromOutside(typed.sid, receivedAt) && ctx.agent.inputBusy?.(typed.sid) !== true;
+        }
+        try { ctx.agent.typed!.noteSubmit(typed.sid, typed.promptId, typed.prompt, ok); } catch { /* /ask is an extra */ }
       }
       // Odpowiedź przed jakąkolwiek pracą: zawieszony listener kosztowałby agenta pełny timeout.
       sendJson(res, 200, {});

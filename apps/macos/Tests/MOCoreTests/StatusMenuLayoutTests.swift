@@ -183,7 +183,7 @@ private let czeka = MenuWaitingAgent(id: "a2", name: "Landing copy", ask: .quest
         switch e {
         case .header, .hint, .restartService, .hooks, .installUpdate, .waiting, .moreWaiting, .module, .separator, .sounds,
              .focus, .following, .restartForMode, .showGuide, .setupMac, .healthCheck, .settings, .checkUpdates, .quit,
-             .updateApp, .pendingRequests, .restartToUpdate, .preparingUpdate, .prepareFailed, .glauka, .glaukaDesk, .help, .perspective, .secrets, .setUp, .learning, .notesReady, .askClaude, .notch: return true
+             .updateApp, .pendingRequests, .restartToUpdate, .preparingUpdate, .prepareFailed, .glauka, .glaukaDesk, .help, .perspective, .secrets, .setUp, .learning, .notesReady, .askClaude, .notch, .peopleWaiting: return true
         }
       })
     }
@@ -361,5 +361,44 @@ private let czeka = MenuWaitingAgent(id: "a2", name: "Landing copy", ask: .quest
     #expect(StatusMenuLayout.glaukaTitle(hidden: true, key: nil) == "Show Glauka")
     #expect(StatusMenuEntry.help(items: []).symbol == "questionmark.circle" && StatusMenuEntry.help(items: []).isAction)
     #expect(StatusMenuEntry.glaukaDesk.symbol == "rectangle.stack.person.crop")
+  }
+
+  // MARK: licznik próśb Multiplayera (Hide zawsze chowa sowę People, MULTIPLAYER-OD-NOWA §3)
+
+  /// Liczba obok ikony: „ N” przy czekających prośbach, pusto przy zerze; zaległe rutyny niczego nie dokładają
+  /// (`showsRoutineCount = false`).
+  @Test func licznikPrzyIkonie() {
+    var i = StatusMenuInput(agents: agenci())
+    #expect(StatusMenuLayout.badge(i) == "")
+    i.waitingCount = 1
+    #expect(StatusMenuLayout.badge(i) == " 1")
+    i.waitingCount = 12
+    #expect(StatusMenuLayout.badge(i) == " 12")
+    #expect(StatusMenuLayout.iconLine(i) == "modularOS — 4 agents · all quiet · 12 requests are waiting for you")
+    i.waitingCount = 0
+    i.routinesDue = 5
+    #expect(!StatusMenuLayout.showsRoutineCount)
+    #expect(StatusMenuLayout.badge(i) == "", "rutyny ukryte: bez liczby")
+    #expect(StatusMenuLayout.iconLine(i) == "modularOS — 4 agents · all quiet")
+    i.waitingCount = 2
+    #expect(StatusMenuLayout.badge(i) == " 2", "rutyny nie dokładają do liczby próśb")
+  }
+
+  /// Wiersz u góry menu (zaraz pod nagłówkiem), liczba pojedyncza i mnoga, z kropką i akcją; przy zerze (także przy
+  /// wyłączonym Multiplayerze, `NotchVisibility.waitingCount` = 0) wiersza nie ma.
+  @Test func wierszCzekajacychProsb() {
+    var i = StatusMenuInput(agents: agenci(waitingMine: 1, waiting: [czeka]))
+    #expect(!StatusMenuLayout.entries(i).contains { if case .peopleWaiting = $0 { true } else { false } })
+    i.waitingCount = NotchVisibility.waitingCount(asks: 2, pairing: true, multiplayerOn: false)
+    #expect(i.waitingCount == 0 && !StatusMenuLayout.entries(i).contains { if case .peopleWaiting = $0 { true } else { false } })
+    i.waitingCount = NotchVisibility.waitingCount(asks: 1, pairing: false, multiplayerOn: true)
+    let one = StatusMenuLayout.entries(i)
+    #expect(one[0] == .header("4 agents · 1 needs you") && one[1] == .peopleWaiting(1) && one[2] == .waiting(czeka))
+    #expect(StatusMenuLayout.peopleWaiting(1) == "1 request is waiting for you")
+    i.waitingCount = 3
+    #expect(StatusMenuLayout.entries(i)[1] == .peopleWaiting(3))
+    #expect(StatusMenuLayout.peopleWaiting(3) == "3 requests are waiting for you")
+    #expect(StatusMenuEntry.peopleWaiting(3).dot && StatusMenuEntry.peopleWaiting(3).isAction)
+    #expect(StatusMenuEntry.peopleWaiting(3).symbol == nil, "kropka zajmuje miejsce ikony")
   }
 }

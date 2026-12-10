@@ -1,6 +1,7 @@
 // Przełącznik przebiegu testów (`TestRun`): w testach okna powstają i są dla logiki widoczne, ale na ekranie są
 // przezroczyste; zwykła aplikacja trybu nie włącza (wykrycie tylko po obrazach testowych załadowanych do procesu).
-// Strażnik źródeł: każde wysunięcie okna i każda aktywacja w kodzie aplikacji idzie przez przełącznik.
+// Strażnik źródeł: każde wysunięcie okna i każda aktywacja w kodzie aplikacji idzie przez przełącznik, a każdy alert,
+// panel modalny i arkusz przez `Modals`.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -59,24 +60,52 @@ struct TestRunTests {
     }
   }
 
-  /// Gołe `orderFrontRegardless()` / `makeKeyAndOrderFront` / `NSApp.activate` tylko w znanych miejscach:
-  /// przełącznik, okno migawki stojące poza wszystkimi ekranami i alerty modalne (`runModal` blokuje i tak testy).
+  /// Gołe `orderFrontRegardless()` / `makeKeyAndOrderFront` tylko w przełączniku i w oknie migawki stojącym poza
+  /// wszystkimi ekranami; każda aktywacja (kooperatywna, wymuszona, „od” innej aplikacji) i podskoczenie w Docku tylko
+  /// w przełączniku. Alerty nie mają już wyjątku: idą przez `Modals` i `WindowRegistry.modal`.
   @Test func wysuniecieOknaTylkoPrzezPrzelacznik() throws {
-    let orderAllowed: Set<String> = ["TestRun.swift", "WebSnapshotSource.swift"]
-    let activateAllowed: Set<String> = ["TestRun.swift", "ScreenShot.swift", "Relaunch.swift", "AppDelegate.swift",
-                                        "UpdatePrompt.swift"]
-    var bad: [String] = []
+    let bad = WysuniecieOkien.goleWywolania(try swiftFiles())
+    #expect(bad.isEmpty, "\(bad.joined(separator: "\n"))")
+  }
+
+  /// Strażnik gołych wywołań pada na aktywacji i podskoczeniu poza przełącznikiem.
+  @Test func straznikPadaNaGolejAktywacji() {
+    #expect(WysuniecieOkien.goleWywolania([("SingleInstance.swift", "    other.activate(options: [])")]).isEmpty)
+    for l in ["    NSApp.activate()", "    NSApp.activate(ignoringOtherApps: true)", "    app.activate(ignoringOtherApps: true)",
+              "    NSRunningApplication.current.activate(from: f, options: [])",
+              "    NSRunningApplication.current.activate(options: [.activateAllWindows])",
+              "    NSApp.requestUserAttention(.criticalRequest)", "    w.makeKeyAndOrderFront(nil)", "    w.orderFrontRegardless()"] {
+      #expect(WysuniecieOkien.goleWywolania([("Relaunch.swift", l)]).count == 1, "\(l)")
+    }
+    #expect(WysuniecieOkien.goleWywolania([("TestRun.swift", "    NSApp.requestUserAttention(t)")]).isEmpty)
+    #expect(WysuniecieOkien.goleWywolania([("Relaunch.swift", "    // NSApp.activate()")]).isEmpty)
+  }
+
+  /// Alerty, panele plików i arkusze tylko przez `Modals` (jedna droga: rodzic albo alert na wierzch, bieżący pulpit).
+  @Test func modalTylkoPrzezModals() throws {
+    let bad = WysuniecieOkien.goleModale(try swiftFiles())
+    #expect(bad.isEmpty, "\(bad.joined(separator: "\n"))")
+    #expect(try swiftFiles().contains { $0.name == "Modals.swift" })
+  }
+
+  /// Strażnik modali pada na gołym `runModal`, `beginSheetModal` i `beginSheet` poza `Modals.swift`.
+  @Test func straznikPadaNaGolymModalu() {
+    #expect(WysuniecieOkien.goleModale([("Relaunch.swift", "    return a.runModal() == .alertFirstButtonReturn")]).count == 1)
+    #expect(WysuniecieOkien.goleModale([("Nowe.swift", "    p.beginSheetModal(for: w, completionHandler: done)")]).count == 1)
+    #expect(WysuniecieOkien.goleModale([("Nowe.swift", "    parent.beginSheet(sheet)")]).count == 1)
+    #expect(WysuniecieOkien.goleModale([("Modals.swift", "    a.runModal()")]).isEmpty)
+    #expect(WysuniecieOkien.goleModale([("Nowe.swift", "    // a.runModal()")]).isEmpty)
+  }
+
+  /// Pozycja menu liczy się jako gest przed akcją (`willSendAction`); `didSendAction` przychodzi po wysunięciu okna.
+  @Test func menuPrzedAkcja() throws {
     for (name, text) in try swiftFiles() {
-      for line in text.split(separator: "\n") {
-        let l = line.trimmingCharacters(in: .whitespaces)
-        if l.hasPrefix("//") || l.hasPrefix("///") { continue }
-        if (l.contains("orderFrontRegardless()") || l.contains("makeKeyAndOrderFront("))
-          && !orderAllowed.contains(name) { bad.append("\(name): \(l)") }
-        if l.contains("NSApp.activate(") && !activateAllowed.contains(name) { bad.append("\(name): \(l)") }
-        if l.contains("NSApp.setActivationPolicy(") && name == "WindowRegistry.swift" { bad.append("\(name): \(l)") }
+      for line in text.split(separator: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+        #expect(!line.contains("didSendActionNotification"), "\(name): \(line)")
       }
     }
-    #expect(bad.isEmpty, "\(bad.joined(separator: "\n"))")
+    let reg = try #require(try swiftFiles().first { $0.name == "WindowRegistry.swift" }?.text)
+    #expect(reg.contains("NSMenu.willSendActionNotification"))
   }
 
   /// Jedna droga wysuwania zwykłego okna: `stageKeyAndFront` / `stageFrontRegardless` / `TestRun.activateApp` tylko
@@ -104,6 +133,11 @@ struct TestRunTests {
     #expect(WysuniecieOkien.naruszenia([("NotchPanel.swift", "    stageKeyAndFront()")]).count == 1)
     #expect(WysuniecieOkien.naruszenia([("NotchPanel.swift", "    stageFrontRegardless()")]).isEmpty)
     #expect(WysuniecieOkien.naruszenia([("Nowe.swift", "    // w.stageKeyAndFront()")]).isEmpty)
+    // Wymuszona aktywacja, aktywacja „od” i podskoczenie w Docku też tylko w rejestrze.
+    #expect(WysuniecieOkien.naruszenia([("ReportWindow.swift", "    TestRun.forceActivateApp()")]).count == 1)
+    #expect(WysuniecieOkien.naruszenia([("Modals.swift", "    TestRun.activateFrom(app)")]).count == 1)
+    #expect(WysuniecieOkien.naruszenia([("GitUpdater.swift", "    TestRun.requestAttention(.informationalRequest)")]).count == 1)
+    #expect(WysuniecieOkien.naruszenia([("WindowRegistry.swift", "    TestRun.forceActivateApp()")]).isEmpty)
   }
 
   /// Jeden rodzaj okna (`WindowKind`) pokazuje najwyżej jeden plik: wspólny klucz dwóch różnych okien gubi widoczne
@@ -127,7 +161,8 @@ struct TestRunTests {
 
 /// Strażnik źródeł jednej drogi wysuwania zwykłego okna.
 enum WysuniecieOkien {
-  static let wywolania = ["stageKeyAndFront(", "stageFrontRegardless(", "TestRun.activateApp("]
+  static let wywolania = ["stageKeyAndFront(", "stageFrontRegardless(", "TestRun.activateApp(", "TestRun.forceActivateApp(",
+                          "TestRun.activateFrom(", "TestRun.requestAttention("]
 
   /// Plik → dozwolone wywołania i powód.
   static let wyjatki: [String: (Set<String>, String)] = [
@@ -150,6 +185,39 @@ enum WysuniecieOkien {
                             "niewidoczny KeyDrop i powrót klawiatury do własnego okna, które ją przed chwilą miało"),
     "GitUpdater.swift": (["stageFrontRegardless("], "okno aktualizacji w trybie cichym: na wierzchu bez aktywacji"),
   ]
+
+  /// Gołe wysunięcia (poza przełącznikiem i oknem migawki poza ekranami) i gołe aktywacje (tylko w przełączniku).
+  static func goleWywolania(_ files: [(name: String, text: String)]) -> [String] {
+    let orderAllowed: Set<String> = ["TestRun.swift", "WebSnapshotSource.swift"]
+    // Aktywacja CUDZEJ aplikacji (`other.activate(options:)`: druga kopia, powrót klawiatury) nie jest wysunięciem.
+    let activate = ["NSApp.activate(", ".activate(ignoringOtherApps", ".activate(from:", "NSRunningApplication.current.activate(",
+                    "requestUserAttention("]
+    var bad: [String] = []
+    for (name, text) in files {
+      for line in text.split(separator: "\n") {
+        let l = line.trimmingCharacters(in: .whitespaces)
+        if l.hasPrefix("//") { continue }
+        if (l.contains("orderFrontRegardless()") || l.contains("makeKeyAndOrderFront("))
+          && !orderAllowed.contains(name) { bad.append("\(name): \(l)") }
+        if activate.contains(where: { l.contains($0) }) && name != "TestRun.swift" { bad.append("\(name): \(l)") }
+        if l.contains("NSApp.setActivationPolicy(") && name == "WindowRegistry.swift" { bad.append("\(name): \(l)") }
+      }
+    }
+    return bad
+  }
+
+  /// `runModal(` / `beginSheetModal(` / `.beginSheet(` poza `Modals.swift`.
+  static func goleModale(_ files: [(name: String, text: String)]) -> [String] {
+    var bad: [String] = []
+    for (name, text) in files where name != "Modals.swift" {
+      for line in text.split(separator: "\n") {
+        let l = line.trimmingCharacters(in: .whitespaces)
+        if l.hasPrefix("//") { continue }
+        if ["runModal(", "beginSheetModal(", ".beginSheet("].contains(where: { l.contains($0) }) { bad.append("\(name): \(l)") }
+      }
+    }
+    return bad
+  }
 
   static func naruszenia(_ files: [(name: String, text: String)]) -> [String] {
     var bad: [String] = []

@@ -10,6 +10,9 @@ import { sanitizeJwkP256, type JwkP256 } from "../remote/state-schema";
 import { delivered, pairNodes } from "./testing/flow-rig";
 import { localApi, peerAt, startPeopleRig } from "./testing/people";
 import { sha256hex } from "./signature";
+import { buildSendBody } from "./outbox-runner";
+import { EXT_MP as EXT_MP_NOW } from "./constants";
+import type { OutboundTask } from "./types";
 
 // ── Frozen at build 19 (schema.ts, constants.ts, types.ts) ──
 
@@ -262,4 +265,22 @@ test("build 19 reads a pair request that carries an invite link (Sam joins with 
     // Without the link field (an ordinary invite) build 19 refuses `link`, as before: the shape is the same as then.
     assert.throws(() => parsePairBodyB19(wire.pairs[0], { sandbox: true, link: false }), (e: unknown) => e instanceof SchemaErrorB19 && e.field === "pair");
   } finally { await apiA.close(); await apiB.close(); await r.close(); }
+});
+
+test("protocol 2: a request to a pair that never said its protocol has the metadata keys of build 19 exactly; the update marker goes only to protocol 2", () => {
+  const t = { id: "mpo_1", messageId: "mpm_1", peerId: "peer_0000000000000001", kind: "ask-person", quote: "Please update modularOS.", attachment: null,
+    returnTo: null, depth: 0, referenceTaskIds: [], note: "update" } as unknown as OutboundTask;
+  const keysOf = (b: unknown) => Object.keys(((b as { message: { metadata: Obj } }).message.metadata[EXT_MP_NOW]) as Obj);
+  for (const peerProtocol of [undefined, null, 1]) {
+    const body = buildSendBody(t, 1_800_000_000_000, { peerProtocol });
+    assert.deepEqual(keysOf(body), ["kind", "senderTaskId", "ttlSeconds", "returnContext", "sentAt"], String(peerProtocol));
+    assert.equal(parseSendMessageB19(JSON.parse(JSON.stringify(body))).meta.kind, "ask-person", "build 19 takes it");
+  }
+  assert.deepEqual(keysOf(buildSendBody(t, 1, { probe: true })), ["kind", "senderTaskId", "ttlSeconds", "returnContext", "sentAt", "probe"]);
+  const two = buildSendBody(t, 1_800_000_000_000, { peerProtocol: 2 });
+  assert.deepEqual(keysOf(two), ["kind", "senderTaskId", "ttlSeconds", "returnContext", "sentAt", "note"]);
+  // Build 19's strict reader would refuse that body: which is why it only goes to a pair that said protocol 2.
+  assert.throws(() => parseSendMessageB19(JSON.parse(JSON.stringify(two))), (e: unknown) => e instanceof SchemaErrorB19 && e.field === "metadata");
+  // Any other kind never carries it.
+  assert.equal(keysOf(buildSendBody({ ...t, kind: "ask-agent" } as OutboundTask, 1, { peerProtocol: 2 })).includes("note"), false);
 });

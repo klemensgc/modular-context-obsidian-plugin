@@ -34,6 +34,14 @@ final class OwnDraftStore: ObservableObject {
     return s.sectionVisible && s.enabledOnThisMac && !s.disablePending
   }
 
+  /// Multiplayer widać na tym Macu: jak `multiplayerOn()`, ale ponowny odczyt pęku po geście (okno pęku czeka na
+  /// człowieka) przeczekuje zamiast gasić (`MultiplayerController.shownOnThisMac`). Wyłącznie do tego, co stoi na
+  /// ekranie (People, sowa, pole wiadomości, okno prawej powierzchni, karta pytania); akcje pilnuje `multiplayerOn()`.
+  static func multiplayerShown() -> Bool {
+    guard Flags.standard.multiplayer else { return false }
+    return MultiplayerWiring.shared.controller.shownOnThisMac
+  }
+
   /// Szkic stoi na lewej powierzchni tylko przy włączonej postaci Glauki; bez niej rysuje go i bierze klawiaturę
   /// wyłącznie prawa powierzchnia (`RightSurfaceStore.draftHere`), więc nic nie trafia do niewidocznego pola.
   static var drawsLeft: Bool { WidgetSettingsStore.app.value.glaukaCharacter }

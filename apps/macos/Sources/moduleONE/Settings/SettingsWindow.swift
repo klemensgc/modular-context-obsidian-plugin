@@ -299,6 +299,10 @@ final class SettingsController: ObservableObject {
         let p = MultiplayerWiring.shared.makePanel(port: port,
                                                    serviceTooOld: RemoteWiring.shared.snapshot.serviceSupportsRemote == false)
         p.onChange = { [weak self] in self?.readMultiplayer() }
+        // Etap 5: strona okna bez okien potwierdzenia i bez dwóch kroków; przy fladze tożsamości konto z `whois`.
+        p.oneClick = true
+        MultiplayerSettingsClassic.tailscaleIdentity = MultiplayerFlags.identityOn(UserDefaults.standard)
+        p.tailscaleLogin = { MultiplayerSettingsClassic.tailscaleIdentity ? MultiplayerNearbyBox.shared.login(for: $0) : nil }
         mpPanel = p
         readMultiplayer()
       } else {
@@ -758,7 +762,9 @@ final class SettingsController: ObservableObject {
       escape: { [weak p] e in
         guard let p else { return false }
         return MultiplayerSettingsActions.escape(p, e)
-      })
+      },
+      inviteNearby: { [weak p] m, ts in p?.inviteNearby(m, tsLogin: ts) },
+      macPrompts: { [weak p] id, on in p?.macPrompts(id, on: on) })
   }
 
   private func readLocal() {
@@ -854,7 +860,7 @@ final class SettingsController: ObservableObject {
     p.prompt = CustomizePane.pickPrompt
     p.message = CustomizePane.pickMessage
     if let first = state.customize.sheet?.folders.first { p.directoryURL = URL(fileURLWithPath: first) }
-    guard p.runModal() == .OK, let d = state.customize.sheet else { return }
+    guard Modals.run(p) == .OK, let d = state.customize.sheet else { return }
     state.customize.sheet = CustomizePane.adding(p.urls.map(\.path), to: d)
   }
 
@@ -1044,7 +1050,7 @@ final class SettingsController: ObservableObject {
     p.prompt = "Use This Folder"
     p.message = "Pick a folder in your home folder, outside iCloud, Obsidian and other git repositories."
     if let d = state.superagent.settings?.effectiveDir { p.directoryURL = URL(fileURLWithPath: d) }
-    guard p.runModal() == .OK, let url = p.url else { return }
+    guard Modals.run(p) == .OK, let url = p.url else { return }
     postSuperagent { [weak self] in self?.apply.setChronicleDir(url.path, done: $0) }
   }
 

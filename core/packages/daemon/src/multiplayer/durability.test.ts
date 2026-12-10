@@ -3,7 +3,7 @@
  *  decision window expires and never runs later. In-process instances with real HTTP, a fake clock and a stand-in host. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,7 +255,9 @@ test("after the beta: allowing an agent request, opening questions without a car
       assert.equal((await ask("ask-person", "Lunch?")).state, "received", "a question still waits on a card");
       heldP.unblock();
       assert.equal((await api.call("POST", "peers/always-open", { peerId: pa.peerId, on: true })).status, 200);
-      assert.equal((await ask("ask-person", "Dinner?")).state, "answering");
+      assert.equal(b.core.trust.byId(pa.peerId)!.alwaysOpenQuestions, true, "on once saved");
+      // Etap 2: the flag hands questions to this Mac's agent that answers; without one here a question stays a card.
+      assert.equal((await ask("ask-person", "Dinner?")).state, "received");
     } finally { await api.close(); }
 
     // A chain: nothing leaves and nothing is queued while outbox.json cannot be written.
@@ -441,7 +443,7 @@ test("a cancel of a delivered question that failed to save never reaches Nora: a
     const back = await restartCore(r, s);
     try {
       assert.equal(back.store.getOutbound(out)!.state, "delivered", "after a restart: the state shown before the gesture");
-      for (let i = 0; i < 30; i++) { r.clock.advance(60_000); await back.tick(); await new Promise((res) => setTimeout(res, 5)); }
+      for (let i = 0; i < 30; i++) { r.clock.advance(DECIDE_MS / 25); await back.tick(); await new Promise((res) => setTimeout(res, 5)); }
       assert.equal(back.store.getOutbound(out)!.state, "expired", "it ends, never stays open for good");
       assert.equal(n.core.store.getInbound(inbound.id)!.state, "expired", "Nora never got a cancel");
     } finally { await back.close(); }
@@ -775,6 +777,10 @@ test("a cancel after a lost answer, while Nora's Mac does not answer: it asks ag
     assert.equal((await apiS.call("POST", `outbox/${out}/cancel`, {})).json.task.state, "canceling");
     for (let i = 0; i < 5; i++) { r.clock.advance(60_000); await s.core.tick(); }
     assert.equal(s.core.store.getOutbound(out)!.state, "canceling", "still asking while her copy may be open");
+    // Her copy waits 24 h for her: still asked just before that.
+    r.clock.advance(DECIDE_MS - 7 * 60_000);
+    await s.core.tick();
+    assert.equal(s.core.store.getOutbound(out)!.state, "canceling", "still asking at 23 h 58 min");
     for (let i = 0; i < 8; i++) { r.clock.advance(60_000); await s.core.tick(); }
     const t = s.core.store.getOutbound(out)!;
     assert.deepEqual([t.state, t.stop], ["canceled", "cancel-unconfirmed"]);
@@ -1140,7 +1146,8 @@ test("raising trust counts only once on disk: accept with a failed write is 503,
     assert.equal(hits(r, "s", "n"), before, "no pair/accept was sent");
     // A request signed with Nora's key: Sam's gate still treats the pair as an invite.
     const res = await n.core.client.send(s.address, s.core.signer.publicJwk(), { message: {} });
-    assert.equal(res.kind === "refused" && res.status === 403, true, JSON.stringify(res));
+    // (a sender of protocol 2 gets the signed `not-paired`; an older one the empty 403)
+    assert.equal(res.kind === "error" && res.status === 403 && (res.json as { error?: string }).error === "not-paired", true, JSON.stringify(res));
     held.unblock();
     const disk = new FileTrustStore(s.dir, r.clock.now);
     await disk.load();
@@ -1654,4 +1661,105 @@ test("Multiplayer switched off while an owed pairing message is on the way: the 
     await tick;
     assert.equal(started.length, 1, `only the message already on the way: ${started.join(", ")}`);
   } finally { await r.close(); }
+});
+
+test("etap 1 fields on disk: a valid lastTry, remote wait, remote deadline and exec wait are read back; anything else is dropped; an older file without them reads as before", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mp-etap1-"));
+  try {
+    const out = (id: string, extra: Record<string, unknown>) => ({ id, peerId: "peer_0000000000000001", kind: "ask-person", quote: "q", attachment: null, contentHash: "h",
+      returnTo: null, depth: 0, chainParent: null, referenceTaskIds: [], state: "held", heldReason: "not-paired", failReason: null, declineText: null,
+      remoteTaskId: null, messageId: `m${id}`, attempts: 1, nextAttemptAt: 0, pollDelayMs: 0, createdAt: 1, lastContactAt: null, statusAt: {}, answer: null,
+      delivery: null, ...extra });
+    writeFileSync(join(dir, "outbox.json"), JSON.stringify({ v: 1, tasks: [
+      out("o1", { lastTry: { at: 5, why: "repair" }, remoteWait: "busy", remoteDecideBy: 600_000 }),
+      out("o2", { lastTry: { at: 5, why: "asleep" }, remoteWait: "<script>", remoteDecideBy: -1 }),
+      out("o3", { lastTry: "offline", remoteWait: 7, remoteDecideBy: "soon" }),
+      out("o4", {}),
+    ] }));
+    const inn = (id: string, extra: Record<string, unknown>) => ({ id, owner: "sam@example.test", peerId: "peer_0000000000000001", senderTaskId: `s${id}`, contextId: "c",
+      messageId: `m${id}`, kind: "ask-agent", quote: "q", attachment: null, contentHash: "h", depth: 0, parentLogin: null, referenceTaskIds: [], hasReturnTo: false,
+      state: "allowed", reason: null, declineText: null, decideBy: 9, deliveredAt: 1, seenAt: null, allowedAt: 2, workingAt: null, answeredAt: null, updatedAt: 2,
+      agentSid: null, promptMarker: null, answer: null, ...extra });
+    writeFileSync(join(dir, "inbox.json"), JSON.stringify({ v: 1, tasks: [
+      inn("i1", { execWait: { reason: "draft", since: 3, tries: 4 } }),
+      inn("i2", { execWait: { reason: "Draft!", since: 3, tries: 4 } }),
+      inn("i3", { execWait: [1, 2] }),
+      inn("i4", {}),
+    ] }));
+    const store = new MultiplayerStore(dir);
+    await store.load();
+    const o = (id: string) => store.getOutbound(id)!;
+    assert.deepEqual([o("o1").lastTry, o("o1").remoteWait, o("o1").remoteDecideBy], [{ at: 5, why: "repair" }, "busy", 600_000]);
+    for (const id of ["o2", "o3"]) assert.deepEqual([o(id).lastTry, o(id).remoteWait, o(id).remoteDecideBy], [null, null, null], id);
+    assert.deepEqual(["lastTry" in o("o4"), "remoteWait" in o("o4"), "remoteDecideBy" in o("o4")], [false, false, false], "an older file stays as it was");
+    const i = (id: string) => store.getInbound(id)!;
+    assert.deepEqual(i("i1").execWait, { reason: "draft", since: 3, tries: 4 });
+    assert.equal(i("i2").execWait, null);
+    assert.equal(i("i3").execWait, null);
+    assert.equal("execWait" in i("i4"), false);
+  } finally { rmTemp(dir); }
+});
+
+// ── Etap 1: pair lifecycle across a restart (sealed cores, as the real service) ──
+
+test("Remove answers at once; the removal record and the owed notice are on disk and survive a restart, which sends the notice once the other Mac is back", async () => {
+  const x = await people();
+  const { r, n, s, apiS } = x;
+  try {
+    await n.core.acceptFrame({ t: "multiplayer.state", v: 1, n: 5, enabled: false, selfAddress: n.address, displayName: "N", selfLogin: n.login });
+    const t0 = Date.now();
+    const res = await apiS.call("POST", "peers/remove", { peerId: peerAt(s, n).peerId });
+    assert.equal(res.status, 200);
+    assert.ok(Date.now() - t0 < 2_000, "Remove never waits on the other Mac");
+    await s.core.byes;
+    await s.core.trust.flush();
+    const raw = JSON.parse(readFileSync(join(s.dir, "peers.json"), "utf8"));
+    assert.deepEqual(raw.removed.map((m: { login: string; byeOwedUntil?: number }) => [m.login, typeof m.byeOwedUntil]), [[n.login, "number"]]);
+    x.s.flow.stop();
+    await s.core.close();
+    const back = await restartCore(r, s);
+    try {
+      assert.equal(back.trust.removedFor(n.login, n.core.signer.keyId()), true);
+      await n.core.acceptFrame({ t: "multiplayer.state", v: 1, n: 6, enabled: true, selfAddress: n.address, displayName: "N", selfLogin: n.login });
+      await back.tick();
+      assert.equal(peerAt(n, s).gone?.by, "peer", "the notice arrived after the restart");
+      assert.equal(back.trust.removals()[0].byeOwedUntil, undefined);
+    } finally { await back.close(); }
+  } finally { await x.done(); }
+});
+
+test("a repair exchange is sealed and survives a restart: the other Mac's one click completes it on the same pair, which stays sealed and active", async () => {
+  const x = await people();
+  const { r, n, s } = x;
+  try {
+    const ps = peerAt(s, n).peerId;
+    // N lost its record of S (no Remove): S's question waits and S asks to pair again by itself.
+    const store = n.core.trust as unknown as { peers: { address: string }[] };
+    store.peers = store.peers.filter((p) => p.address !== s.address);
+    await s.core.createOutbound({ peerId: ps, kind: "ask-person", quote: "Still there?", attachment: null, returnTo: null });
+    await s.core.tick();
+    const open = s.core.trust.byId(ps)!;
+    assert.ok(open.repairInviteId && open.expectSeal, "the exchange and its sealed expected key");
+    await s.core.trust.flush();
+    x.s.flow.stop();
+    await s.core.close();
+    const back = await restartCore(r, s);
+    // The stand-ins in front of S now reach the restarted service.
+    (s as { core: MultiplayerCore }).core = back;
+    try {
+      assert.equal(back.trust.byId(ps)!.repairInviteId, open.repairInviteId, "kept across the restart");
+      const card = peerAt(n, s);
+      assert.equal(card.state, "invited-in");
+      await n.core.accept(mintHumanApproval({ pid: 1, kind: "human", supervisor: true }, "accept", card.peerId, r.clock.now(), { sealed: true })!, card.peerId, card.keyId!);
+      const p = back.trust.byId(ps)!;
+      assert.deepEqual([p.state, p.untrusted ?? null, p.repairInviteId ?? null, p.keyId], ["active", null, null, open.keyId]);
+      await back.trust.flush();
+      // Read once more from disk: the seal of the pair still proves it.
+      const disk = new FileTrustStore(s.dir, r.clock.now);
+      await disk.load();
+      assert.equal(disk.byId(ps)!.state, "active");
+      await back.tick();
+      assert.ok(n.core.store.listInbound().some((t) => t.quote === "Still there?"), "the question went");
+    } finally { await back.close(); }
+  } finally { await x.done(); }
 });

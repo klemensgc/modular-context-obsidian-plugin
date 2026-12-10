@@ -14,6 +14,9 @@
         "candidateKeyId": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "candidateWords": "leaf · clay · 12",
         "alwaysOpenQuestions": false,
+        "alwaysAllow": false,
+        "holdAnswers": false,
+        "agentAnswers24h": 0,
         "createdAt": 1800000000000,
         "updatedAt": 1800000000000,
         "version": "1.0.0-beta.5",
@@ -21,7 +24,12 @@
         "sameLogin": true,
         "notice": "A new Mac claims to be yours.",
         "pausedBy": "update",
-        "untrustedBy": "check"
+        "untrustedBy": "check",
+        "protocol": 2,
+        "needsUpdate": "they",
+        "gone": false,
+        "repair": "auto",
+        "canReconnect": true
       }
     ]
   },
@@ -33,7 +41,10 @@
     "peers[].candidateWords",
     "peers[].version",
     "peers[].pausedBy",
-    "peers[].untrustedBy"
+    "peers[].untrustedBy",
+    "peers[].protocol",
+    "peers[].needsUpdate",
+    "peers[].repair"
   ],
   "optional": [
     "peers[].notice"

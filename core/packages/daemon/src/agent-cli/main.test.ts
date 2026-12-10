@@ -773,7 +773,7 @@ test("log: wpis zgłoszenia agenta pokazuje sam numer; wartość spoza wzoru nie
 const PAIR_KEYS = OPS.operations.filter((o) => /^multiplayer\.(macs|people)\./.test(o.key)).map((o) => o.key);
 
 test("liczby par Multiplayera: same liczby; imię, login, adres albo kod od usługi nie wychodzą", async () => {
-  assert.equal(PAIR_KEYS.length, 10);
+  assert.equal(PAIR_KEYS.length, 11);
   for (const k of PAIR_KEYS) {
     const op = findOp(k)!;
     assert.equal(op.kind, "status", k);
@@ -823,14 +823,14 @@ test("do multiplayer.join: applied = czeka na ich Connect (waiting-for-them); no
 });
 
 test("get przy waiting: linia next: dla człowieka; przy none bez niej", async () => {
-  for (const k of ["multiplayer.pair", "multiplayer.confirm"]) {
+  for (const k of ["multiplayer.pair", "multiplayer.confirm", "multiplayer.new-key", "multiplayer.trust-new-key"]) {
     const w = await withService(() => ({ body: { schema: 1, version: "0", build: "0", switch: true, values: { [k]: "waiting" }, problems: [] } }), ["get", k]);
     assert.equal(w.code, 0, k);
     assert.equal(w.out, `${k}: waiting\n`, k);
     assert.match(w.err, /^next: [^\n]+\n$/, k);
     assert.match(w.err, /Settings… > Plugins > Multiplayer/, k);
-    // Część strony, w której człowiek znajdzie parę: prośba do decyzji pod „Waiting for you”, para czekająca na
-    // drugą stronę pod „Connected”.
+    // Część strony, w której człowiek znajdzie parę: prośba do decyzji i nowy klucz (etap 5) pod „Waiting for you”,
+    // para czekająca na drugą stronę pod „People”.
     if (k === "multiplayer.pair") {
       assert.ok(w.err.includes(`under "${MP_PAGE.connected}"`) && w.err.includes(`"${MP_PAGE.pending}"`), k);
       assert.ok(!w.err.includes(MP_PAGE.waiting), k);

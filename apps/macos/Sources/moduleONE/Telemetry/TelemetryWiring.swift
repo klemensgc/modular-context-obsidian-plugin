@@ -224,7 +224,8 @@ final class TelemetryWiring {
           FirstRun.connectDone(storage: UserDefaults.standard) || lifecycle?.firstLaunch == false else { return }
     noticeOpened = true
     log("tel.notice open whats-new")
-    HubWindow.show(.whatsNew)
+    // Zdarzenie usługi, nie człowiek: okno widoczne bez kradzieży klawiatury (kliknięcie sprzed chwili tego nie zmienia).
+    WindowRegistry.shared.raising(.programmatic, source: .service) { HubWindow.show(.whatsNew) }
   }
 
   /// Stan nadzorcy: awaria usługi = błąd obsługiwany i zdarzenia czekające na usługę do kolejki.

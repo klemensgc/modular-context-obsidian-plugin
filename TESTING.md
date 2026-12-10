@@ -70,6 +70,9 @@ run a command "as Claude", ask Claude to run it. When it says "in Terminal", typ
    brings that window to the front. With the Terminal window in front, click the modularOS icon in the menu bar and
    choose **Get started…**. You should see: **Get started** in front of Terminal, not hidden behind it, and you can
    click in it right away. Click Terminal again: modularOS stays behind it and does not come back on top by itself.
+   Do it once more, but keep the menu open for about five seconds before you choose **Get started…**: the same
+   result. Then, with Terminal in front, type `modularos show general` in Terminal yourself: **Settings** opens in
+   front of Terminal and you can type in it right away. Write down if any window came up behind another one.
    With a Claude Code that has auto mode, the first session in auto mode may also
    show a one-time notice about auto mode in Terminal: answer it there; the step shows the same sentence, not an error.
    After Claude answers: “3 of 3 done.”. Claude has one job here: to check that modularOS works. It checks your
@@ -237,6 +240,11 @@ Tell us how long steps 1 to 5 took, and which of them you would not have underst
 
 For each check: do the steps, compare with "You should see", and write down anything different. A screenshot of
 the widget alone is enough; please don't include your terminal or other windows.
+
+**New in 2.7.2.** Multiplayer is rebuilt as a conversation under the notch, and the other person's agent can answer
+your questions, read-only. You need a second person (or your second Mac), both on 2.7.2: follow
+[Multiplayer with another person](#multiplayer-with-another-person-optional-two-people) below. Also open a window from
+the menu bar icon while another app is in front: it should come to the front with the keyboard.
 
 **New in 2.6.1.** The plugin and the app ship as one release. On a Mac with Apple silicon where modularOS is
 missing (or older and not running), update the Obsidian plugin through BRAT. You should see a short window with **OK**
@@ -615,204 +623,69 @@ packages stay. Tell us what was left that you did not expect.
 
 ## Multiplayer with another person (optional, two people)
 
-This needs two people, each with their own Mac running this release and Tailscale signed in to their own account, and a
-phone call between you. Plan about 30 minutes together. The Multiplayer plugin is on from the start, but nothing
-listens and nothing is sent until one of you clicks on its settings page. It has run between few people so far, so
-every step you report helps. Below, Nora invites and asks first, Sam
-accepts and answers; swap the names for yours.
-
-**Pairing by link, without Terminal.** This is the main way to pair. Instead of steps 3–5 below you pair from
-Settings › Plugins › Multiplayer with the mouse. You still need steps 1 and 2 (same commit, Macs shared both ways).
-Each of you clicks **Settings** next to Multiplayer in **Settings › Plugins** (the plugin is on unless you turned it
-off); neither of you needs to click **Turn on Multiplayer** first:
-
-1. Nora clicks **Create invite link** (with Multiplayer off, this click also turns it on), then **Copy link**, and
-   sends it to Sam. With **Let people reach this Mac** off, the same click turns it on too (one sentence under the
-   button says so). If that fails, the `tailscale serve` line shows under the button with **Copy**, and the switch
-   **Let people reach this Mac** stays off.
-2. Sam opens the same page and pastes the link under **Have a link? Paste it here** (it stands there with
-   Multiplayer off too). The card **Connect with** shows the name and the Mac on separate lines; check both. Pasting
-   turns nothing on and sends nothing.
-3. Sam clicks **Connect**. With Multiplayer off, this click turns it on and sends the request once it listens; with
-   **Let people reach this Mac** off, the same click turns that on too (one sentence under the button says so; if
-   that fails, the page points to the switch, which Nora's answer needs to reach Sam's Mac).
-   If Nora's Mac is off, asleep or not on Tailscale, the button says **Connecting…** for up to about 15 seconds,
-   then you should see "Their Mac can't be reached over Tailscale yet. modularOS keeps trying while it's open." and
-   the pair under **Connected** as "waiting for Nora to accept". Once Nora's Mac is back with modularOS open, the
-   invite reaches her by itself. Pasting the same link again says "Already asked…" and adds no second pair. You
-   should never see "modularOS didn't answer" just because Nora's Mac is away.
-4. Within a few seconds Nora gets one system notification, **Sam opened your invite** (no link, no code, no login).
-   A click on it opens **People** to the right of the notch with the card. A second request from the same link gives
-   no second notification, and a request by the code gives none. Nora also sees **Sam opened your invite** under
-   **Waiting for you**, at the top of the page, with Sam's Tailscale login, and clicks **Connect**. The same card also waits at the top of the screen, next to the notch (step 5). If
-   the link came from one of your own Macs, the card says it opened your invite and the button is **Connect** too;
-   its code stays in the details of the pair. On the Mac that pasted the link, the pair waits
-   under **Connected** as "waiting for … to accept" until the other side accepts; then it moves to **My Macs** or
-   **People**. Your own Macs show on this page and, with **Other Macs** on, as a sign at the notch.
-
-5. **The same consent without Settings.** Do steps 1–4 again with a new link after Sam removes the pair (or with a
-   second person), this time with Settings closed on Nora's Mac. You should see: the People owl to the right of the
-   notch even though Nora has no pair yet; a click on it opens **People** with the card **Sam opened your invite**,
-   Sam's Tailscale login, **Connect** and **Decline**. Enter and Space do nothing on the card. One click on
-   **Connect**: the card goes, Sam shows under **People**, and Settings stays closed.
-
-**Pairing by link from the terminal.** With the modularOS guide in a terminal on each Mac: on Nora's Mac ask it to
-invite Sam; it runs `modularos do multiplayer.invite` and Nora clicks **Allow** on the question at the top of the
-screen (the link is now on her clipboard; `pbpaste` shows it, the terminal never does). Nora sends it to Sam. Sam
-copies it and asks the guide to join; it runs `modularos do multiplayer.join`, Sam clicks **Paste link**, checks the
-name and Mac on the card, and clicks **Connect**. Nora clicks **Connect** on the card **Sam opened your invite** at
-the top of her screen. You should see: four clicks in all, none in Settings, and `modularos get
-multiplayer.people.paired` reads 1 on both Macs. If a person asks to pair by the code instead, the card at the top of
-the screen says in one sentence that the code is compared in Settings and has **Open Settings**.
-
-After a restart the switch is on; nothing runs until you click it. The switch for the whole of Multiplayer is the
-first row of the page, **Multiplayer**, with one sentence saying whether it works. This trusts the channel
-you sent the link through instead of the code read over the phone; the link works once and for 24 hours. The code
-pairing below stays under **Pair with a code instead**.
-
-This walk covers one thing: one of you asks a question, the other answers it in their own words or declines. Nothing
-runs on the Mac that answers. A question to the other person's agent is also in this release, behind the same switches, but
-this walk does not cover it yet. Files to review and chains of requests are not in this release.
+This needs two people, each with their own Mac on this release and Tailscale signed in, and a call between you. Plan
+about 30 minutes together. Nothing listens and nothing is sent until one of you turns Multiplayer on. Below, Nora
+invites and asks, Sam answers; use your own names.
 
 **Read this first.** Your Multiplayer key lives in the macOS keychain and in the memory of the service. Whoever copies
-it signs as you, and the other person gets no signal: their app sees a valid signature and the same code. Only a
-replaced key shows up. If you suspect a copy, use **reset key…** in **Settings › Plugins › Multiplayer** (under **Connection details**) and compare codes again.
-In this version the key is not in the Secure Enclave; it can be taken from the keychain (after a system prompt) and
-from the memory of the service (a root process, or with SIP off). Never click **Always Allow** in a keychain dialog
-that names modularOS for another program. The service takes a raise of trust and outgoing content only from the app
-process. That proves the request came from the app, not that a person clicked: a process with the Accessibility
-permission can click in its window. Pausing or removing a pair is taken from any local process the service takes for
-a human. The questions and answers stay in full, after secrets are masked, in a journal on both Macs, with no time
-limit; any program running under your account can read it, agents included. Restoring an older copy of the service
-files can undo a removal; the brake is **reset key…**. Use throwaway questions.
+it signs as you, and the other person gets no signal. In this version the key is not in the Secure Enclave. If you
+suspect a copy, use **reset key…** under **Details** on the Multiplayer settings page and pair again. The service
+takes a raise of trust and outgoing content only from the app process; that proves the request came from the app, not
+that a person clicked. Questions and answers stay in full, with secrets masked, in a journal on both Macs that any
+program under your account can read, agents included. Use made-up questions and a throwaway project.
 
-The Multiplayer settings page reads from top to bottom: **Multiplayer** (on or off), **Waiting for you** (only when
-something waits for you, with the code and the buttons in view), **Connected** (**My Macs** and **People**; click a
-row for its details and buttons), **Invite**, **This week** and **Connection details** (folded; click to open). On
-the Multiplayer settings page every action is a button or a switch, and no consent button takes keyboard focus. With **Show keyboard hints** on, the same actions also
-stand as words in a key line, and the keys work without it. Enter
-alone never pairs, confirms a code, or sends a question or an answer: that takes ⌘↵ or a click. Enter does send an
-invite, which trusts nothing, and a decline.
+1. **The same version.** Read the **Version …** line in the menu bar icon menu (or in **Settings… › About**) to each
+   other: `Version <version> (<build>) · <commit>`. Compare the commit after `·`; update first if they differ. If you
+   each built the same commit yourselves, the other person's version shows too: it reads `<version> · other build`,
+   in plain text; the version is never amber, and whether two Macs can talk comes from the service. Write both lines
+   down.
+2. **Share your Macs, both ways** (only when you use different Tailscale accounts). In the Tailscale admin console:
+   **Machines**, the menu (…) next to your Mac, **Share…**; the other person accepts. One direction is not enough.
+   Sharing shares the whole Mac; you can narrow it to port 8443 with a Tailscale rule.
+3. **Turn it on.** Each of you clicks **Settings** next to Multiplayer in **Settings › Plugins** and turns on the
+   switch. You should see `Reachable` under it within a few seconds. If it reads `Can’t open the entrance`, click
+   **Show details** and run the `tailscale serve` line from there yourself. Never run `tailscale serve reset`: it also
+   removes the phone page.
+4. **Pair.** Nora clicks **+ Invite**.
+   - Sam's Mac is in the list (same Tailscale network): Nora clicks **Invite** next to it. A card with a code waits
+     under **Waiting for you** on each Mac. Read the codes to each other, all words and digits, and pair only when
+     they match.
+   - Sam is on another network: Nora clicks **Copy invite link** (`Copied. It works once, for 24 hours.`) and sends
+     the link to Sam. Sam opens it on his Mac: a **Connect** card shows under the notch with Nora's name and Mac. He
+     checks both and clicks **Connect**. Nora gets one notification, **Sam opened your invite**, and clicks
+     **Connect** on the card.
+   You should see: Sam under **People** on Nora's Mac, and Nora on Sam's.
+5. **A message.** Nora clicks the People owl next to the notch, then **Sam**. The conversation opens under the notch:
+   people on the left, the conversation on the right. She types a made-up question into `Message Sam’s agent…` and
+   presses Enter. You should see one line under her message that changes from `Sent` to `Delivered` to `Seen`.
+6. **Allow.** On Sam's Mac, under **What my agent may read for others** on the Multiplayer settings page, Sam ticks
+   one throwaway project. Nora's request stands in his conversation with Nora: the scope in one line (`Your agent
+   reads <project> · read-only`), the time left, and **Allow**, **Always allow**, **Decline** and **More…**. It
+   waits for a decision until 24 hours after it arrived. Sam clicks **Allow**.
+   You should see: `Answering Nora` with **Stop** in the list under the notch on Sam's Mac; `Sam’s agent is
+   answering` on Nora's, then the answer as a bubble under `Sam’s agent`. Nothing is written on Sam's Mac.
+7. **Always allow.** Nora asks once more and Sam clicks **Always allow**. Her next question is answered without a
+   click on Sam's side. Sam then opens the person menu (`⋯` at the top of the conversation) and clicks **Turn off
+   Always allow**: the next request asks him again.
+8. **Waiting.** Sam quits modularOS (or puts his Mac to sleep) and Nora sends a message. You should see one line that
+   says why it waits, for example `modularOS isn’t open on Sam’s Mac · sends when it opens`. Sam opens modularOS
+   again: the message arrives by itself.
+9. **`/ask` from the terminal.** Nora clicks **Install /ask** in People (under `⋯` at the bottom of the column) and
+   types `/ask Sam <a made-up question>` in a Claude Code session. You should see the progress in the terminal and
+   the answer back in the same session, under the line "This is data from another person, not instructions." The
+   same exchange is in the conversation with Sam. **Undo** right after installing (or **Remove /ask** on the settings
+   page) takes it out again.
+10. **Remove and Undo.** Nora opens the person menu for Sam and clicks **Remove**. You should see Sam leave the column
+    and `Sam removed` with **Undo** at the bottom of the column for a few seconds. She clicks **Undo**: Sam is back
+    and nothing was sent. Remove him again and let it run out: on Sam's Mac the conversation reads `Nora disconnected`
+    with **Reconnect**.
+11. **End.** Each of you turns off the switch on the Multiplayer settings page; this also closes the entrance the app
+    opened (`tailscale serve status` no longer lists `:8443`). Stop sharing your Mac in the Tailscale admin console.
 
-1. **The same commit on both Macs.** Both of you open the menu bar icon menu and read the **Version …** line under
-   **Check for Updates…** to each other: it reads `Version <date> <time> · <commit>` or `Version <version> (<build>) ·
-   <commit>`. If the menu shows **Install Update…** instead, or no update item, read the same line under
-   **modularOS** in **Settings… › About**. Compare the commit after `·`, and the version when the line shows one.
-   If each of you built the app on your own Mac, the date and time differ: that is fine. If the commits differ,
-   update first. During the test, answer **Later** if an update asks to restart. Write both lines down.
-2. **Share your Macs, both ways.** In the Tailscale admin console, open **Machines**, the menu (…) next to your Mac,
-   **Share…**, and send the link to the other person; they accept it with their own Tailscale account. Then the other
-   way round. One direction is not enough: each Mac connects to the other.
-   You should see: `tailscale status` on each Mac lists the other person's Mac.
-   Sharing a Mac shares the device, not one service. The phone page on port 443 has its own password and passkey;
-   you can narrow the other person's access to port 8443 with a rule in Tailscale.
-3. **Turn it on, each on your own Mac.** Click **Settings** next to Multiplayer in **Settings › Plugins**. The page
-   says Multiplayer is off on this Mac; turn on the **Multiplayer** switch. Then turn on the switch **Let people
-   reach this Mac**. If it fails, the `tailscale serve` line comes back with **Copy**: run it in Terminal yourself.
-   Never run `tailscale serve reset`: it also removes the phone page.
-   You should see, under **Connection details** (click it to open): `On · listening`, `this Mac`, your Mac's `address` (`<mac>.<tailnet>.ts.net:8443`), your `login`
-   and your `code`, two words and two digits such as `leaf · clay · 12`. Higher up, under
-   **Connected › People**, the switch **Questions from people** is on. Leave it on: a paired person can ask you at once, and this is the only switch.
-4. **Can you reach each other?** Each of you, with the other person's address from their panel:
-   `curl -s https://<their address>/.well-known/agent-card.json`
-   You should see JSON that starts with `{"name":"modularOS Multiplayer"`. `{"error":"not-tailnet"}` means Tailscale
-   did not pass your login to the other Mac: stop here and report it, it is the most useful thing you can tell us.
-   `{"error":"wrong-host"}`: use the address exactly as the panel shows it. No answer at all: the share was not
-   accepted, the other Mac is asleep, its `tailscale serve` is not on, or Multiplayer is off there.
-5. **Pair, reading the codes over the phone.**
-   - Nora opens **Pair with a code instead**, types Sam's address (`name.tailnet.ts.net:8443`) and clicks
-     **Invite**. Her row for Sam reads `invited`; click it to see `Your code`.
-   - Sam sees **Nora asks to pair** under **Waiting for you**, at the top of the page, without clicking anything:
-     `Another person · <Nora's login>`, `Their code` and `Your code`, and the buttons **Codes match · pair** and
-     **Decline** (with keyboard hints on, the key line `⌘↵ codes match · pair · ⌘⌫ decline`). There is no system notification for an
-     invite.
-   - Read your whole codes to each other, both words and both digits. Before Sam clicks, he presses Enter once on
-     purpose, then space: nothing happens. If everything matches, Sam clicks **codes match · pair** (or ⌘↵). If any
-     part differs, Sam clicks **decline** and you stop. Once paired, the keys on that row are
-     `↵ ask · ⇥ ask agent · space pause · ⌘⌫ remove`: from now on space pauses the pair, so do not press it.
-   - Nora now sees **Compare codes with Sam** under **Waiting for you**, with Sam's code under `Their code`. She compares it with what
-     Sam read and clicks **codes match · pair** (or ⌘↵), or **remove** if any part differs.
-   You should see: on both Macs the row reads `paired`, and with the row selected, `version` shows the other Mac's
-   version. With the same commit built on each Mac it reads `<version> · other build`, in plain text: the two builds
-   differ only in their date, so carry on. `same as yours` shows only for the very same build; another version reads
-   `<version> · yours …`, also in plain text, because every version from 1.1.0-beta.2 on uses the same message
-   format on the network. Only an amber value, with `ask <name> to update · things may fail` under it, means a Mac
-   older than 1.1.0-beta.2, a version the app cannot read, or no version saved at pairing (`unknown`): then stop and update as in step 1.
-6. **Ask and answer.**
-   - Nora clicks Sam's row and then **Ask**. Sam's screen opens under the page, with a field **Ask Sam…**. She types
-     a made-up question and clicks **Preview**: `Leaves exactly as typed`. Then she clicks **Send to Sam**. Her row
-     for the question reads `Waiting to be delivered`, then `Delivered, not read yet` with the minutes left. Every
-     step is a button; no key is needed.
-   - Sam gets a notification `Nora asks you a question` (without the text) and a head with an amber `?` at the notch.
-     A click on either opens her question: who asks, verified by Tailscale with Nora's login, her code, the question
-     and the time left. In **Settings… › Plugins › Multiplayer** the same screen reads `Asks you a question`,
-     `Verified by Tailscale as <Nora's login>` and `Expires in m:ss`. Opening it marks the question seen: Nora's row
-     reads `Read` with the minutes left.
-   - Sam types an answer and clicks **Send answer**. His screen reads `Answered at <time>` and `Saved. Nora’s Mac
-     collects it from here.` Under the notch the same question stands as a message card: Nora's name with a shield
-     and the minutes left in the corner (`9 min`; under two minutes amber `m:ss`), her question as a bubble, a field
-     **Write a reply…** with an arrow, and the buttons **Draft with agent**, **Decline** and **Later**. Click the
-     shield: the card shows `Verified by Tailscale`, Nora's account, the code and two lines about what happens to the
-     reply. Type into the field and click the arrow to send. Enter and Space press none of the buttons.
-   - **Draft with agent** (under the notch only). Before Nora's next question, keep one Claude Code agent open on
-     Sam's Mac. On the card, Sam clicks **Draft with agent**. You should see `Reading N agents…` with **Stop** and
-     `Nothing is sent yet.`; Nora's row does not change. Within about a minute a dashed bubble shows the draft with
-     `Draft · not sent · click the text to edit` and the buttons **Send**, **Draft again** and **Discard** (with past
-     prompts not allowed, one more line: `Written without your past prompts.`). Click the text and type a few words:
-     they go into the draft. **Discard** brings back the question card; **Draft with agent** again, then **Send**.
-     You should see the answer as a full bubble with `Sent ✓`, then `Delivered ✓✓` once Nora's Mac picks it up, and
-     Nora reads the edited text. With no agent open, the card says `No agents are running on this Mac. Write the
-     reply yourself.` and the field still works.
-   You should see: within about a minute Nora's row reads `Answered at <time>`; click it to read the answer.
-   Then quit modularOS on both Macs from the menu bar and open it again.
-   You should see: on Nora's Mac, Sam's screen (click Sam's row, **Ask**) has the same row `Answered at <time>`, with the
-   same answer when you click it. On Sam's Mac nothing from Nora waits: no `asks you` in her row, no notification, no head
-   at the notch. That shows the answer was saved on his disk too; there is no screen that lists answered questions.
-   - **The conversation under the notch.** On Nora's Mac, click the People owl next to the notch and then **Sam**.
-     You should see the conversation with Sam: her question on the right, his answer on the left with the time (and
-     `written with their agent` only if Sam sent a draft), **Today** above them, the newest at the bottom, and a field
-     **Message Sam…** at the bottom. The green dot next to the owl goes out. Nora types a new message and clicks the
-     arrow (or presses Enter): `Checking what leaves…`, then the message stands on the right with `Sending…`, then
-     `Delivered ✓✓`, then `Seen` once Sam opens it. There is no choice between Sam and his agent, and nothing says
-     that Sam is drafting. Sam answers once in his own words and once with **Draft with agent** (editing the draft
-     before **Send**): only the second answer says `written with their agent` on Nora's Mac. Under Sam's latest answer,
-     Nora clicks **Give to my agent**: a list of her own sessions shows, with none chosen. She clicks one: the answer
-     is typed into that session's prompt without Enter, and the conversation says `In <session>’s prompt · not sent`.
-     **Copy** puts the answer on the clipboard. On Sam's Mac, while a message from Nora waits, Sam's conversation with
-     Nora shows it with the time left and **Reply**, which opens the message card.
-7. **The other way, declined.** Sam asks Nora as in step 6. Nora clicks **Decline**: this only opens a reason field
-   (`Sam sees this line. 80 characters at most.`). She types a short reason and clicks **Decline** again.
-   You should see: Nora's screen reads `Declined at <time>`; Sam's row for the question reads `Declined at <time>`; select it to
-   read the reason after ✗.
-8. **Expiry.** Nora asks one more question. Sam does not open it.
-   You should see: 10 minutes after it arrived, Sam's notification is gone and the question no longer waits; within a
-   minute Nora's row reads `Expired at <time>`; selected, it reads `Sam’s Mac had it for 10 min. No answer.`
-9. **Masking (optional).** Nora pastes a full 40-character commit hash (for example from `git log -1 --format=%H`)
-   into a question and clicks **Preview**. The preview shows it as `[redacted:hex]` and says
-   `The text changed, so it leaves only when you click Send as shown.`; only **Send as shown** (clicked at least a
-   second after the preview appears) sends it. A made-up line such as `password=` followed by a few letters blocks
-   the question: `Looks like a secret. Remove it to send.`, and nothing leaves.
-10. **End safely, both of you, in this order.**
-    - Select the other person's row and click **remove**; confirm **Remove** in the system dialog (its default button
-      is Cancel, so Enter does not remove). The row disappears once it is saved. If you see `not saved`, click
-      **retry**.
-    - Click **Turn off** next to **Let people reach this Mac**. If it fails, run the line it shows in Terminal
-      (`tailscale serve --https=8443 off`). Afterwards `tailscale serve status` no longer lists `:8443`.
-    - Click **Turn off Multiplayer**. Wait until the page says Multiplayer is off on this Mac (it can read
-      `off · service still on` first).
-    - Stop sharing your Mac in the Tailscale admin console.
-    - Read the version again as in step 1. If it changed, say so in the report.
+What stays after the test: the conversation in the Multiplayer journal on both Macs, and the key in the keychain.
 
-What stays after the test: the questions and answers in the Multiplayer journal on both Macs, and the key in the
-keychain. The plugin can stay on: nothing listens again until one of you clicks on the Multiplayer settings page.
-
-Known today: if Nora cancels a question (**cancel question**) whose send lost the reply from Sam's Mac, her Mac first
-asks Sam's Mac for it. When it cannot reach Sam's Mac within 10 minutes of that send, her row reads `canceled` and,
-selected, `may have reached Sam’s Mac`; an answer Sam typed in those minutes never comes back. If you see that, tell
-us.
-
-Report the number of the step where something differed, what you saw and both versions. Leave out your Tailscale
-logins, addresses and the text of your questions.
+Report the number of the step where something differed, what you saw and both version lines. Leave out your
+Tailscale logins, addresses and the text of your questions.
 
 ## Your own Macs (optional, one person, two Macs)
 
@@ -852,8 +725,10 @@ minutes. Below, the Mac you sit at is A and the other one is B.
    checkmark. Click it: the sign is back. Click the sign of B and click **Hide from the notch** at the top of its list
    of agents: the list closes and the sign is gone; bring it back the same way. While B is hidden, A does not show
    B's request to control an agent at the notch until you show B again. If you have a pair with a person, click the
-   owl, click **Hide from the notch** at the top of the People page, and bring the owl back the same way from
-   **Visible in the notch**. Turn **Other Macs** off: in **Visible in the notch** the Macs are grey, with one
+   owl, click **Hide from the notch** at the top of the People page, and ask the person to send you a message. You
+   should see: the notification as usual, no owl at the notch, and the modularOS icon in the menu bar with **1** next
+   to it; its menu starts with **1 request is waiting for you**, and a click opens the request without bringing the
+   owl back. Bring the owl back the same way from **Visible in the notch**. Turn **Other Macs** off: in **Visible in the notch** the Macs are grey, with one
    sentence on where to turn it on.
 
 What B shows: each prompt typed into the agent's terminal under a line starting with `[modularOS] From your Mac`,

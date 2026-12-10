@@ -67,7 +67,7 @@ KLUCZE_PLIST="CFBundleIdentifier CFBundleName CFBundleDisplayName CFBundleExecut
 CFBundleInfoDictionaryVersion CFBundleShortVersionString CFBundleVersion CFBundleIconFile CFBundleDevelopmentRegion
 LSMinimumSystemVersion LSApplicationCategoryType LSUIElement NSPrincipalClass NSHighResolutionCapable
 NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSScreenCaptureUsageDescription
-NSAppleEventsUsageDescription NSAppTransportSecurity
+NSAppleEventsUsageDescription NSAppTransportSecurity CFBundleURLTypes
 SUFeedURL SUPublicEDKey SUEnableAutomaticChecks SUAutomaticallyUpdate SUScheduledCheckInterval
 SUVerifyUpdateBeforeExtraction SURequireSignedFeed
 NSDesktopFolderUsageDescription NSDocumentsFolderUsageDescription NSDownloadsFolderUsageDescription"
@@ -168,6 +168,8 @@ for k in EkranikCommit moduleONECommit moduleONEDaemonCommit MOCommit MODockdSHA
   bez_klucza "Info.plist ma $k — metadane budowy wyłącznie w BUILDINFO.json (K0-08, D4-24)" "$PLIST" "$k"
 done
 klucze_rowne "NSAppTransportSecurity" "$PLIST" ":NSAppTransportSecurity" "NSAllowsLocalNetworking"
+# Etap 5 Multiplayera: jedyny schemat adresów aplikacji to `modularos` (link z zaproszeniem, MultiplayerURLOpen).
+napis_rowny   "Multiplayer etap 5" "$PLIST" ":CFBundleURLTypes:0:CFBundleURLSchemes:0" modularos
 info "$PRZYPADKI przypadków"
 
 krok "3. Info.plist: wartości D4 §6 i teksty zgód (D4 §6, D3 §13.3, K0-04, K0-22)"

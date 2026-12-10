@@ -208,9 +208,12 @@ final class ScreenShot: BoardShooter {
       }
     }
     guard let probe = Relaunch.busyProbe else { go(); return }           // bez nadzorcy demona nic nie jest w toku
+    let intent = WindowRegistry.shared.intent()
     probe { [weak self] snap in
       DispatchQueue.main.async {
-        if snap.total == 0 || ScreenShot.confirmRelaunch(snap) { go(); return }
+        var now = snap.total == 0
+        if !now { WindowRegistry.shared.raising(intent) { now = ScreenShot.confirmRelaunch(snap) } }
+        if now { go(); return }
         self?.relaunchAsking = false
         log("zrzut: ponowne uruchomienie odłożone (praca w toku)")
       }
@@ -224,8 +227,7 @@ final class ScreenShot: BoardShooter {
     a.informativeText = L10n.busyDescription(s)
     a.addButton(withTitle: L10n.t("relaunch.busy.confirm", "Restart"))
     a.addButton(withTitle: L10n.t("common.cancel", "Cancel"))
-    NSApp.activate()
-    return a.runModal() == .alertFirstButtonReturn
+    return Modals.run(a, .screenshotRelaunch) == .alertFirstButtonReturn
   }
 
   // MARK: praca w tle (ScreenCaptureKit, ImageIO, zapis)

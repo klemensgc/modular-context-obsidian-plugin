@@ -55,18 +55,28 @@ public enum RightSurfacePlacement {
   /// Margines od krawędzi ekranu: ten sam co skorupy.
   public static var screenMargin: CGFloat { NotchMetrics().screenMargin }
 
-  /// Prostokąt czarnej powierzchni (układ AppKit) dla treści o wysokości `height` (najwyżej `maxHeight`).
+  /// Rozmiar powierzchni: zwykła karta (360 × ≤320) albo duży panel People (560 × 300…520, etap 3).
+  public enum Size: Equatable, Sendable {
+    case standard, people
+
+    var width: CGFloat { self == .people ? SurfaceTokens.peopleWidth : SurfaceTokens.width }
+    var minWidth: CGFloat { self == .people ? SurfaceTokens.peopleMinWidth : SurfaceTokens.minWidth }
+    var minHeight: CGFloat { self == .people ? SurfaceTokens.peopleMinHeight : 0 }
+    var maxHeight: CGFloat { self == .people ? SurfaceTokens.peopleMaxHeight : SurfaceTokens.maxHeight }
+  }
+
+  /// Prostokąt czarnej powierzchni (układ AppKit) dla treści o wysokości `height` (najwyżej `maxHeight` rozmiaru).
   /// `below` = powierzchnia stoi pod skorupą, bo obok niej nie mieści się `minWidth`.
-  public static func frame(_ a: RightSurfaceAnchor, height: CGFloat) -> (rect: CGRect, below: Bool) {
-    let h = min(max(0, height), SurfaceTokens.maxHeight)
+  public static func frame(_ a: RightSurfaceAnchor, height: CGFloat, size: Size = .standard) -> (rect: CGRect, below: Bool) {
+    let h = min(max(size.minHeight, height), size.maxHeight)
     let x = a.shellRight + SurfaceTokens.shellGap
     let room = a.screen.maxX - screenMargin - x
-    if room >= SurfaceTokens.minWidth {
+    if room >= size.minWidth {
       let top = a.bandBottom - SurfaceTokens.bandGap
-      return (CGRect(x: x, y: top - h, width: min(SurfaceTokens.width, room), height: h), false)
+      return (CGRect(x: x, y: top - h, width: min(size.width, room), height: h), false)
     }
     // Pod skorupą, przy prawej krawędzi ekranu: ta sama strona, nigdy na skorupie.
-    let w = min(SurfaceTokens.width, max(0, a.screen.width - 2 * screenMargin))
+    let w = min(size.width, max(0, a.screen.width - 2 * screenMargin))
     let top = a.shellFloor - SurfaceTokens.shellGap
     return (CGRect(x: a.screen.maxX - screenMargin - w, y: top - h, width: w, height: h), true)
   }
@@ -80,12 +90,12 @@ public enum RightSurfacePlacement {
   }
 
   /// Okno dla treści o wysokości zależnej od szerokości (lista albo podgląd pracy): to samo miejsce i te same warunki.
-  public static func window(height: (CGFloat) -> CGFloat, multiplayer: Bool, anchor: RightSurfaceAnchor?)
+  public static func window(height: (CGFloat) -> CGFloat, multiplayer: Bool, anchor: RightSurfaceAnchor?, size: Size = .standard)
     -> (rect: CGRect, width: CGFloat)?
   {
     guard multiplayer, let a = anchor else { return nil }
-    let width = frame(a, height: 0).rect.width
-    return (frame(a, height: height(width)).rect, width)
+    let width = frame(a, height: 0, size: size).rect.width
+    return (frame(a, height: height(width), size: size).rect, width)
   }
 }
 

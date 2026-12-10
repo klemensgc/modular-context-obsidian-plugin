@@ -19,7 +19,7 @@ import { commanderArgs } from "../core/commander";
 import { modelArgs } from "../core/glauka-model";
 import { delivered, pairNodes, pump, type FlowNode } from "./testing/flow-rig";
 import { AGENT, journalOf, localApi, NOT_APP, peerAt, startPeopleRig, UNKNOWN, type Api, type PeopleRig } from "./testing/people";
-import { ANSWER_MAX } from "./constants";
+import { ANSWER_MAX, DECIDE_MS } from "./constants";
 
 const SECRET = ["ghp_", "D7r4f8T1x2Y3z4A5b6C7", "d8E9f0G1h2I3j4K5l6M7"].join("");
 const QUESTION = "What is Sam working on today?";
@@ -378,7 +378,7 @@ test("ask-agent: the answer route takes the person's text only once a draft is r
     const eh = await hashOf(c, e.id);
     await c.api.call("POST", `inbox/${e.id}/draft`, { contentHash: eh });
     await draftUntilDone(c, e.id);
-    c.r.clock.advance(11 * 60_000);
+    c.r.clock.advance(DECIDE_MS + 60_000);
     assert.equal((await c.api.call("GET", `inbox/${e.id}/draft`)).json.error, "no-draft");
     assert.equal((await c.api.call("POST", `inbox/${e.id}/draft`, { contentHash: eh })).json.error, "expired");
   } finally { await close(c); }

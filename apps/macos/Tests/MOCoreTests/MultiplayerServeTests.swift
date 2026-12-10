@@ -1,6 +1,7 @@
-// „Let people reach this Mac”: the Tailscale command runs only from the two clicks, with the same words as the
-// command shown for copying, from a fixed list of places (no shell PATH, no sudo), within a time limit. Only stand-ins:
-// a recording runner and a stand-in binary in a temporary directory; the real tailscale is never called.
+// The Multiplayer entrance command: the same words as the command shown for copying, from a fixed list of places (no
+// shell PATH, no sudo), within a time limit. When it runs is the entrance guardian's decision
+// (`MultiplayerServeGuardTests`); the model itself never runs anything when it is made. Only stand-ins: a recording
+// runner and a stand-in binary in a temporary directory; the real tailscale is never called.
 import Foundation
 import Testing
 @testable import MOCore
@@ -35,22 +36,23 @@ private func model(_ r: Recorder, present: Set<String> = [MultiplayerServe.candi
                                             "/opt/homebrew/bin/tailscale"])
   }
 
-  @Test func nicNieRuszaBezKlikniecia() {
+  @Test func samoPowstanieNicNieUruchamia() {
     let r = Recorder((0, Data()))
     let m = model(r)
     var changes = 0
     m.onChange = { changes += 1 }
     #expect(m.state == .idle)
-    #expect(r.calls.isEmpty, "making the model (app start, opening the page) runs nothing")
+    #expect(r.calls.isEmpty, "making the model runs nothing")
     m.turnOn()
     #expect(r.calls.count == 1)
     #expect(m.state == .on)
     #expect(changes == 2)
   }
 
-  /// After a restart the row remembers, as an app setting, that the entrance was turned on here: „on” without running
-  /// or checking anything. A successful Turn off forgets it.
-  @Test func stanOnPrzezywaRestartBezUruchamiania() {
+  /// The app setting only says that the entrance was opened here (so turning Multiplayer off closes it). It never shows
+  /// „on” after a restart: the state starts idle and the truth about the entrance comes from the guardian's reading
+  /// (the 9 Dec incident: the setting was there, the entrance was not). A successful turn-off forgets it.
+  @Test func zapamietaneUstawienieNigdyNieDajeOn() {
     let store = Flags()
     let r = Recorder((0, Data()))
     let m = MultiplayerServeModel(runner: r, isExecutable: { _ in true }, background: { $0() }, main: { $0() }, store: store)
@@ -60,8 +62,8 @@ private func model(_ r: Recorder, present: Set<String> = [MultiplayerServe.candi
 
     let again = Recorder((0, Data()))
     let restarted = MultiplayerServeModel(runner: again, isExecutable: { _ in true }, background: { $0() }, main: { $0() }, store: store)
-    #expect(restarted.state == .on)
-    #expect(again.calls.isEmpty, "a restart runs nothing")
+    #expect(restarted.state == .idle, "a stored flag is not a reading")
+    #expect(again.calls.isEmpty, "a restart runs nothing by itself")
     restarted.turnOff()
     #expect(store.items[MultiplayerServeModel.serveOnKey] == nil)
 

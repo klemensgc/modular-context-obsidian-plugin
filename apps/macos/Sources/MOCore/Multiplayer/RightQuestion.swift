@@ -593,6 +593,8 @@ public enum RightMessage {
   public static func corner(_ ms: Double) -> (String, MPTone) {
     let s = Int((ms / 1000).rounded(.up))
     if s < 120 { return (MultiplayerQuestionPane.clock(ms), .amber) }
+    // Okno 24 h: od godziny w górę pełne godziny.
+    if s >= 3600 { return ("\(Int((Double(s) / 3600).rounded(.up))) h", .dim) }
     return ("\(Int((Double(s) / 60).rounded(.up))) min", .dim)
   }
 
@@ -879,6 +881,12 @@ public struct RightRequestCard: Equatable, Sendable {
     case answered
     /// Skończone bez odpowiedzi (odmowa, wygaśnięcie, wycofanie, błąd, zatrzymanie).
     case ended
+    /// Etap 2: agent, który odpowiada, mówi, że to praca do zrobienia („Start an agent”).
+    case proposal
+    /// Etap 2: agent pyta Ciebie („Reply”) i pole odpowiedzi.
+    case ownerAsk, ownerReply
+    /// Etap 2: odpowiedź agenta czeka na Twoje „Send” („Hold answers for review”).
+    case held
   }
 
   public var id: String
@@ -916,6 +924,20 @@ public struct RightRequestCard: Equatable, Sendable {
   /// Odliczanie do wygaśnięcia (`expires 9:58`) przed decyzją.
   public var expires: String?
   public var expiresTone: MPTone
+  /// Druga linia pod zdaniem stanu (po zgodzie, gdy sesja jeszcze nie bierze promptu: `It tries for 10 min.`).
+  public var statusNote: String?
+  /// Etap 2: „Allow” = Twój agent odpowiada (`canAllowAgent`); nil `agentLine` = może, inaczej zdanie, czemu nie.
+  public var canAllowAgent: Bool = false
+  /// Zgoda dla agenta uzbrojona (sekunda po pokazaniu propozycji).
+  public var agentReady: Bool = false
+  public var agentLine: String?
+  /// Projekty, które agent przeczyta (nazwy folderów).
+  public var agentProjects: [String] = []
+  /// „Start an agent” (propozycja agenta) albo „Start a new agent instead” (zajęta sesja).
+  public var canStart: Bool = false
+  public var startTitle: String = "Start an agent"
+  /// Odpowiedź osoby tutaj na pytanie agenta (krok `ownerReply`).
+  public var reply: String = ""
 }
 
 public enum RightRequest {
@@ -931,7 +953,8 @@ public enum RightRequest {
     if r.saving { out.sentence = "Saving…"; out.sentenceTone = .dim }
     guard let c = r.card else { return out }
     let who = RightPeople.name(c.from.displayName)
-    out.name = who
+    // Puste imię: login z Tailscale (nigdy „Someone”).
+    out.name = who.isEmpty ? MultiplayerPane.clean(c.from.login) : who
     out.time = RightPeople.ago(c.deliveredAt, now: now)
     out.question = MultiplayerQuestionPane.cleanMultiline(c.quote)
     let sessions = r.answerers?.sessions ?? []
@@ -945,7 +968,7 @@ public enum RightRequest {
       out.phase = r.step == .reason ? .reason : .pending
       out.canDecline = has(.armDecline) || has(.sendDecline)
       let left = MultiplayerAgentRequestPane.remaining(r, now: now)
-      out.expires = "expires \(MultiplayerQuestionPane.clock(left))"
+      out.expires = "expires \(MultiplayerPersonPane.left(left))"
       out.expiresTone = (left / 1000).rounded(.up) < 120 ? .amber : .dim
       if let a = r.answerers {
         out.noSession = a.sessions.isEmpty
@@ -959,11 +982,44 @@ public enum RightRequest {
       let allowStands = r.step == .card && focused != nil && has(.allowAgent)
       out.canAllow = allowStands && MultiplayerAgentRequestPane.armed(r, now: now) && !r.saving
       out.allowSoon = allowStands && !out.canAllow && !r.saving
+      // Etap 2: agent, który odpowiada innym — „Allow” bez wyboru sesji; sesje zostają pod „More”.
+      if let sa = c.superagent {
+        out.agentProjects = sa.projects.map { MultiplayerPane.clean($0) }
+        out.canAllowAgent = r.step == .card && has(.allowSuperagent) && !r.saving && sa.available
+        out.agentReady = out.canAllowAgent && MultiplayerAgentRequestPane.agentArmed(r, now: now)
+        out.agentLine = sa.available ? nil : MPSuperagentText.unavailable(sa.why)
+        if sa.available { out.scope = (sa.scope ?? []).map { MultiplayerPane.clean($0) } }
+      }
+    case "answer-ready"?:
+      out.phase = .held
+      out.status = "Your agent’s answer · \(who) gets it when you send it"; out.statusTone = .tx2
+      out.statusNote = c.answer.map { MultiplayerQuestionPane.cleanMultiline($0.text) }
+      out.canStart = false
+    case "allowed"? where c.executor?.kind == "superagent" && !r.stopping:
+      let sa = c.superagent
+      out.status = MPSuperagentText.stage(sa); out.statusTone = .tx2
+      out.canStop = true
+      switch sa?.stage {
+      case "needs-person"?:
+        out.phase = .proposal
+        out.statusNote = sa?.proposal.map { MultiplayerPane.clean($0.summary) }
+        out.canStart = c.startHash != nil && has(.startAgent) && !r.saving
+      case "asks-owner"?:
+        out.phase = r.step == .ownerReply ? .ownerReply : .ownerAsk
+        out.statusNote = sa?.ownerAsk.map { MultiplayerPane.clean($0.text) }
+        out.reply = r.reason
+      default:
+        out.phase = .answering
+        if let p = sa?.projects, !p.isEmpty { out.statusNote = "Only reads · \(p.map { MultiplayerPane.clean($0) }.joined(separator: ", "))" }
+      }
     case "allowed"?, "working"?:
       out.phase = .answering
+      out.canStart = c.state == "allowed" && c.wait != nil && c.startHash != nil && has(.startAgent) && !r.saving
+      out.startTitle = "Start a new agent instead"
       out.status = answering(c, stopping: r.stopping)
       out.statusTone = r.stopping ? .amber : .tx2
       out.canStop = !r.stopping
+      if !r.stopping, c.state == "allowed", c.wait != nil, c.executor?.kind != "codex-task" { out.statusNote = MPExecWait.tries }
     case "answered"?:
       out.phase = .answered
       if c.withheld != nil { out.status = "Answer held back · \(who) won’t get it"; out.statusTone = .amber }
@@ -978,7 +1034,8 @@ public enum RightRequest {
       out.status = "Declined"; out.statusTone = .dim
     case "failed"?:
       out.phase = .ended
-      out.status = sentenceCase(MultiplayerAgentRequestPane.failedText(c.reason, session: c.executor?.session)); out.statusTone = .red
+      out.status = MPSuperagentText.failed(c.reason)
+        ?? sentenceCase(MultiplayerAgentRequestPane.failedText(c.reason, session: c.executor?.session)); out.statusTone = .red
     case "canceled"?:
       out.phase = .ended
       out.status = "\(who) took the request back"; out.statusTone = .dim
@@ -1025,6 +1082,10 @@ public enum RightRequest {
     let codex = c.executor?.kind == "codex-task"
     let who = codex ? "A Codex task" : (c.executor?.session.map { MultiplayerPane.clean($0) } ?? "Your session")
     if stopping { return "Stopping \(codex ? "the Codex task" : who)…" }
+    // Po zgodzie usługa podaje blokadę sesji, która trzyma prompt (`wait.reason`): zdanie mówi, co ją trzyma.
+    if c.state == "allowed", !codex, let w = c.wait {
+      return MPExecWait.line(session: c.executor?.session.map { MultiplayerPane.clean($0) } ?? "your session", reason: w.reason)
+    }
     return c.state == "working" ? "\(who) is answering" : "\(who) will answer when it is free"
   }
 

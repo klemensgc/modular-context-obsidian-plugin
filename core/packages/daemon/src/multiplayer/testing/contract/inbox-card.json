@@ -37,6 +37,10 @@
       "reason": "declined",
       "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
       "agentSid": "00000000-0000-4000-8000-000000000001",
+      "wait": {
+        "reason": "draft",
+        "since": 1800000000000
+      },
       "chain": {
         "depth": 1,
         "parentFrom": "Nora"
@@ -59,7 +63,36 @@
         "mode": "read-only",
         "session": "api"
       },
-      "stop": "confirmed"
+      "superagent": {
+        "available": true,
+        "why": "no-projects",
+        "projects": [
+          "northwind"
+        ],
+        "scope": [
+          "Reads: northwind."
+        ],
+        "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "alwaysAllow": false,
+        "auto": false,
+        "stage": "needs-person",
+        "since": 1800000000000,
+        "proposal": {
+          "summary": "Add a retry to the sync job.",
+          "project": "northwind",
+          "at": 1800000000000,
+          "contentHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "ownerAsk": {
+          "text": "Which branch?",
+          "askedAt": 1800000000000,
+          "replied": false
+        },
+        "tries": 1
+      },
+      "startHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "stop": "confirmed",
+      "note": "update"
     }
   },
   "nullable": [
@@ -80,7 +113,22 @@
     "card.executor.project",
     "card.executor.mode",
     "card.executor.session",
-    "card.stop"
+    "card.stop",
+    "card.wait",
+    "card.superagent",
+    "card.superagent.why",
+    "card.superagent.scope",
+    "card.superagent.contentHash",
+    "card.superagent.auto",
+    "card.superagent.stage",
+    "card.superagent.since",
+    "card.superagent.proposal",
+    "card.superagent.proposal.project",
+    "card.superagent.proposal.contentHash",
+    "card.superagent.ownerAsk",
+    "card.startHash"
   ],
-  "optional": []
+  "optional": [
+    "card.note"
+  ]
 }

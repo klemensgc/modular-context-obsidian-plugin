@@ -12,12 +12,12 @@
 //   (e) wykonanie wyczerpującym `switch` po `AgentOpKey` (bez `default`) przez `SettingsApply` i wiązania aplikacji;
 //       paczka w całości albo wcale: po błędzie w środku już zastosowane pozycje wracają do wartości sprzed wywołania;
 //   (f) `applied` dopiero po odczycie stanu po zmianie (odczyt różny od żądanej wartości = cofnięcie i `failed`);
-//       zmiana ze skutkiem asynchronicznym (Multiplayer, „Let people reach this Mac”) czeka na niego w `apply`,
+//       zmiana ze skutkiem asynchronicznym (Multiplayer, wejście z Tailscale) czeka na niego w `apply`,
 //       zanim padnie ten odczyt; każde `failed` niesie przyczynę z zamkniętej listy `AppOpsCause` (ramka i dziennik);
 //   (g) po `applied` szara linia przy wcięciu (`AgentCopy.trail`, bez wartości `personal`, `secret` i tekstu) i wpis
 //       w dzienniku aplikacji (`AgentChangeStore`), do którego trafiają też `declined` i `timeout`.
-// Parowanie linkiem z polecenia: „Allow” na karcie `do multiplayer.invite` włącza Multiplayer i „Let people reach this
-// Mac”, robi link i kopiuje go do schowka (gest człowieka); `do multiplayer.join` stawia kartę „Paste link”, schowek
+// Parowanie linkiem z polecenia: „Allow” na karcie `do multiplayer.invite` włącza Multiplayer (wejście pilnuje strażnik
+// `MultiplayerServeGuard`), robi link i kopiuje go do schowka (gest człowieka); `do multiplayer.join` stawia kartę „Paste link”, schowek
 // czyta dopiero jej kliknięcie, potem karta „Connect with <nazwa>?” z Makiem z linku i dołączenie po „Connect”. Bez obu
 // kliknięć nic nie wychodzi; wynik ramki to tylko klasa (`applied`, `declined`, `timeout`, przyczyny `no-link`,
 // `not-ready`), nigdy link, nazwa ani host.
@@ -155,12 +155,13 @@ final class AppOpsExecutor: AppOpsHandling {
     }
   }
 
-  /// Ta sama droga bez kolejki (testy, wątek główny).
+  /// Ta sama droga bez kolejki (testy, wątek główny). `modularos show/do` to jawne polecenie człowieka (wprost albo
+  /// przez agenta, którego prowadzi): okno z niego wychodzi na wierzch z klawiaturą (`WindowRaiseCause.command`).
   func run(_ op: String, args: Any?, reply: @escaping (AppOpsReply) -> Void) {
     switch op {
     case AppOpsWire.readOp: read(args, reply: reply)
-    case AppOpsWire.doOp: change(args, reply: reply)
-    case AppOpsWire.showOp: showScreen(args, reply: reply)
+    case AppOpsWire.doOp: WindowRegistry.shared.raising(.command, source: .terminal) { change(args, reply: reply) }
+    case AppOpsWire.showOp: WindowRegistry.shared.raising(.command, source: .terminal) { showScreen(args, reply: reply) }
     case AppOpsWire.logOp: reply(.value(AgentChangeLog.logValue(changes.recent(limit: AgentChangeLog.wireLimit))))
     default: reply(.failure("unsupported"))
     }
@@ -673,6 +674,10 @@ struct AppOpsSnapshot {
   /// Liczby par według listy i stanu (`multiplayer.macs.*`, `multiplayer.people.*`); nil = nie odczytano albo
   /// Multiplayer wyłączony.
   var pairs: MultiplayerRead.Pairs?
+  /// Etap 5: para z nowym kluczem czeka na „Trust new key” (`multiplayer.new-key`, `multiplayer.trust-new-key`).
+  var newKeyWaiting: Bool?
+  /// Etap 5: ile Maców sieci odpowiedziało jako modularOS przy ostatnim „+ Invite” (nil = jeszcze nie szukano).
+  var nearby: Int?
   var deviceConnected: Bool?
   var driverInstalled: Bool?
   var inputMonitoring: Bool?
@@ -694,6 +699,8 @@ struct AppOpsSnapshot {
   var addFolder: AgentAddFolderResult?
   /// Stan pliku „What your superagent knows” (bez treści).
   var superagentFile: AppOpsSuperagentFile?
+  /// Etap 4: `/ask` dla Claude Code (`installed` / `partial` / `not installed`; nil = nie wiadomo).
+  var askCommand: String?
 }
 
 /// Stan pliku „What your superagent knows” dla polecenia: rodzaj z `SuperagentFile.State`, rozmiar w KB (w górę) i dni
@@ -781,6 +788,16 @@ enum AppOpsValues {
 
   /// Wartość klucza w postaci z listy operacji; akcja i brak odczytu = nil.
   /// Klucz liczby par: lista (osoby albo własne Maki) i stan; nil = inny klucz.
+  /// Etap 5: krok pierwszego startu (`multiplayer.setup`) z tych samych odczytów co strona; nil = brak odczytu.
+  static func setupWord(tailscale: TailscaleState?, on: Bool?, status: MultiplayerStatus?, pairs: MultiplayerRead.Pairs?,
+                        done: Bool) -> String? {
+    var f = MultiplayerSetupFlow(done: done)
+    if let t = tailscale { f.handle(.tailscale(t)) } else if !done { return nil }
+    f.handle(.multiplayer(on: on == true, listening: status?.gate == "listening"))
+    if let p = pairs, (p.macs.values.reduce(0, +) + p.people.values.reduce(0, +)) > 0 { f.handle(.paired) }
+    return MultiplayerSetupFlow.word(f.step)
+  }
+
   static func pairCount(_ k: AgentOpKey) -> (people: Bool, state: MultiplayerRead.PairState)? {
     let parts = k.rawValue.split(separator: ".")
     guard parts.count == 3, parts[0] == "multiplayer", parts[1] == "macs" || parts[1] == "people",
@@ -894,6 +911,21 @@ enum AppOpsValues {
       guard let p = s.pairs, let c = AppOpsValues.pairCount(k) else { return nil }
       return String(max(0, (c.people ? p.people : p.macs)[c.state] ?? 0))
     case .multiplayerReset: return "none"
+    // Etap 5: liczba Maców sieci z ostatniego „+ Invite” (bez nazw i adresów), nowy klucz, flaga i krok pierwszego startu.
+    case .multiplayerNearby: return s.nearby.map(String.init)
+    case .multiplayerNewKey, .multiplayerTrustNewKey: return word(s.newKeyWaiting, "waiting", "none")
+    case .multiplayerTailscaleIdentity: return onOff(MultiplayerFlags.identityOn(UserDefaults.standard))
+    case .multiplayerSetup:
+      return AppOpsValues.setupWord(tailscale: s.tailscale, on: s.multiplayerOn, status: s.multiplayer, pairs: s.pairs,
+                                    done: MultiplayerFlags.setupDone(UserDefaults.standard))
+    // Etap 2: agent, który odpowiada innym — same liczby ze statusu usługi (nigdy imiona ani ścieżki).
+    case .multiplayerAgentProjects: return s.multiplayer?.agent.map { String($0.projects) }
+    case .multiplayerPeopleAlwaysAllow: return s.multiplayer?.agent.map { String($0.alwaysAllow) }
+    case .multiplayerAgentAnswersDay: return s.multiplayer?.agent.map { String($0.answersDay) }
+    case .multiplayerAlwaysAllowRevokeAll, .multiplayerHoldAnswersAllOn: return nil
+    // Etap 4: `/ask` — sam stan instalacji (bez ścieżek i treści plików).
+    case .askCommand: return s.askCommand
+    case .askInstall, .askUninstall: return nil
     case .generalOpenAtLogin: return onOff(s.loginItem)
     case .generalLanguage: return s.language
     case .ownerName: return s.ownerName
@@ -968,6 +1000,21 @@ final class AppOpsSettingsBackend: AppOpsBackend {
   var addFolderResult: () -> AgentAddFolderResult = { AppShow.liveAddFolder.result }
   /// Fakty strony `this-mac`.
   var macFacts: () -> AppOpsMacFacts = AppOpsMacFacts.live
+  /// Etap 4: `/ask` przez ten sam egzemplarz co People i wiersz w Settings › Multiplayer (`AskCommandInstall`): odczyt
+  /// `ask-link status`, instalacja (skill, hook, pytania agentów) i zdjęcie. W przebiegu testów nigdy prawdziwe CLI
+  /// (odczyt nil, zmiana nieudana); testy podmieniają.
+  var askCommand: (@escaping (String?) -> Void) -> Void = { done in
+    guard !TestRun.isActive else { return done(nil) }
+    AskCommandInstall.shared.commandWord(done)
+  }
+  var askInstall: (@escaping (Bool) -> Void) -> Void = { done in
+    guard !TestRun.isActive else { return done(false) }
+    AskCommandInstall.shared.install(done: done)
+  }
+  var askUninstall: (@escaping (Bool) -> Void) -> Void = { done in
+    guard !TestRun.isActive else { return done(false) }
+    AskCommandInstall.shared.uninstall(force: true, done: done)
+  }
   /// Stan pliku „What your superagent knows” w katalogu domowym (bez treści); podmiana w testach.
   var superagentFile: () -> AppOpsSuperagentFile = {
     AppOpsSuperagentFile(SuperagentFile.status(file: SuperagentFile.path(home: NSHomeDirectory())), now: Date())
@@ -996,7 +1043,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
 
   /// Klucz wymaga odczytu par (liczby, `multiplayer.pair`, `multiplayer.confirm`).
   static func readsPairs(_ k: AgentOpKey) -> Bool {
-    k == .multiplayerPair || k == .multiplayerConfirm || AppOpsValues.pairCount(k) != nil
+    k == .multiplayerPair || k == .multiplayerConfirm || k == .multiplayerNewKey || k == .multiplayerTrustNewKey
+      || k == .multiplayerSetup || AppOpsValues.pairCount(k) != nil
   }
 
   /// Jedno sprawdzenie Tailscale (`status --json`); w przebiegu testów nigdy prawdziwy program.
@@ -1051,7 +1099,7 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       if wants(.multiplayerInviteLink, .multiplayerReach) {
         let box = inviteBox()
         if case .made = box.invite.stage { s.inviteMade = true } else { s.inviteMade = false }
-        s.reach = box.serve.state == .on
+        s.reach = box.entrance.health == .reachable
       }
       // Pary czyta tylko Multiplayer włączony tu i w dodatku (jak strona); inaczej nic nie czeka, a liczb nie ma.
       if keys.contains(where: Self.readsPairs), !(s.plugins[.multiplayer] == true && s.multiplayerOn == true) {
@@ -1142,11 +1190,18 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Self.terminalWaitMs)) { finish(nil) }
     }
     // Stan Tailscale z pamięci (w testach sprawdzenie nie uruchamia programu: `probeTailscale`).
-    if wants(.multiplayerTailscale) {
+    if wants(.multiplayerTailscale, .multiplayerSetup) {
       g.enter()
       tailscale.read(waitMs: Self.tailscaleWaitMs) { st in
         s.tailscale = st
         g.leave()
+      }
+    }
+    if wants(.askCommand) {
+      g.enter()
+      askCommand { w in
+        let deliver = { s.askCommand = w; g.leave() }
+        if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
       }
     }
     if keys.contains(where: { $0.rawValue.hasPrefix("mac.sessions.") }) {
@@ -1163,8 +1218,9 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       }
     }
     // Nasłuch pyta usługę tylko przy włączonym dodatku i Multiplayerze na tym Macu (inaczej wartość `off` bez pytania).
-    let listening = wants(.multiplayerListening) && s.plugins[.multiplayer] == true && s.multiplayerOn == true
-    if wants(.multiplayerOwnControl, .multiplayerAcceptRequests) || listening, !local {
+    let listening = wants(.multiplayerListening, .multiplayerSetup) && s.plugins[.multiplayer] == true && s.multiplayerOn == true
+    if wants(.multiplayerOwnControl, .multiplayerAcceptRequests, .multiplayerAgentProjects, .multiplayerPeopleAlwaysAllow,
+             .multiplayerAgentAnswersDay) || listening, !local {
       g.enter()
       mpClient.status { r in
         DispatchQueue.main.async {
@@ -1173,6 +1229,11 @@ final class AppOpsSettingsBackend: AppOpsBackend {
         }
       }
     }
+    if keys.contains(.multiplayerNearby) {
+      // Lokalnie jak `apply.store` wyżej: stan pudełka „+ Invite” w pamięci aplikacji, bez sieci.
+      let b = MultiplayerNearbyBox.shared
+      s.nearby = b.looked ? b.rows.filter { $0.state == .ready }.count : nil
+    }
     if keys.contains(where: Self.readsPairs), s.plugins[.multiplayer] == true, s.multiplayerOn == true {
       let intents = multiplayerIntents()
       let take = { (st: MultiplayerStatus?, peers: [MultiplayerPeer]?) in
@@ -1180,6 +1241,7 @@ final class AppOpsSettingsBackend: AppOpsBackend {
         s.pairs = r.pairs
         s.confirmWaiting = r.confirmWaiting
         s.pairWaiting = r.pairWaiting
+        s.newKeyWaiting = peers.map { $0.contains { $0.state == "key-changed" } }
       }
       if let read = multiplayerPairs {
         g.enter()
@@ -1250,7 +1312,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       if case .ready = GitUpdater.shared.backgroundState { return true }
       return false
     case .remoteAccess, .remotePush, .remotePrivateNetworkOnly, .remoteUnlock: return apply.plugins.isOn(.phone)
-    case .multiplayerOn, .multiplayerInvite, .multiplayerJoin, .multiplayerOwnControl, .multiplayerAcceptRequests, .multiplayerReach:
+    case .multiplayerOn, .multiplayerInvite, .multiplayerJoin, .multiplayerOwnControl, .multiplayerAcceptRequests, .multiplayerReach,
+         .multiplayerAlwaysAllowRevokeAll, .multiplayerHoldAnswersAllOn, .askInstall:
       return apply.plugins.isOn(.multiplayer)
     default: return true
     }
@@ -1260,7 +1323,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
   static func plugin(of k: AgentOpKey) -> PluginID? {
     switch k {
     case .remoteAccess, .remotePush, .remotePrivateNetworkOnly, .remoteUnlock: return .phone
-    case .multiplayerOn, .multiplayerInvite, .multiplayerJoin, .multiplayerOwnControl, .multiplayerAcceptRequests, .multiplayerReach:
+    case .multiplayerOn, .multiplayerInvite, .multiplayerJoin, .multiplayerOwnControl, .multiplayerAcceptRequests, .multiplayerReach,
+         .multiplayerAlwaysAllowRevokeAll, .multiplayerHoldAnswersAllOn, .askInstall:
       return .multiplayer
     default: return nil
     }
@@ -1379,9 +1443,25 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       done(RemoteWiring.shared.controller.unlock() == nil)
     case .multiplayerOn:
       guard a.plugins.isOn(.multiplayer) else { return done(false) }
-      if on { multiplayerOn { done($0 == nil) } } else { done(multiplayer().disableFromPanel() == nil) }
+      if on {
+        multiplayerOn { cause in
+          if cause == nil { self.entrance().switched(true) }
+          done(cause == nil)
+        }
+      } else {
+        let ok = multiplayer().disableFromPanel() == nil
+        // Ten sam gest co przełącznik strony: wejście otwarte stąd schodzi razem z Multiplayerem.
+        if ok { entrance().switched(false) }
+        done(ok)
+      }
     case .multiplayerInvite: invite { done($0 == nil) }
     case .multiplayerJoin: done(false)
+    case .multiplayerTailscaleIdentity:
+      // Tylko flaga aplikacji; każde „Trust new key” i „Pair” dalej wymaga kliknięcia człowieka, a usługa sprawdza
+      // login i klucz sama. Włączenie po kliknięciu karty (klasa z listy).
+      MultiplayerFlags.setIdentity(on, UserDefaults.standard)
+      MultiplayerSettingsClassic.tailscaleIdentity = on
+      done(true)
     case .multiplayerOwnControl:
       guard a.plugins.isOn(.multiplayer), !TestRun.isActive else { return done(false) }
       mpClient.setOwnControl(on) { r in DispatchQueue.main.async { if case .ok = r { done(true) } else { done(false) } } }
@@ -1391,6 +1471,30 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     case .multiplayerReach:
       guard a.plugins.isOn(.multiplayer) else { return done(false) }
       reach(on, done)
+    // Etap 2: obniżenia dla wszystkich osób naraz (każda zmiana po jednej osobie, wynik dopiero po wszystkich).
+    case .multiplayerAlwaysAllowRevokeAll, .multiplayerHoldAnswersAllOn:
+      guard a.plugins.isOn(.multiplayer), !TestRun.isActive else { return done(false) }
+      let revoke = c.key == .multiplayerAlwaysAllowRevokeAll
+      mpClient.peers { [mpClient] r in
+        guard case let .success(peers) = r else { return DispatchQueue.main.async { done(false) } }
+        let people = peers.filter { $0.role != "own" && (revoke ? $0.alwaysAllow == true : $0.holdAnswers != true) }
+        let g = DispatchGroup()
+        var ok = true
+        let lock = NSLock()
+        for p in people {
+          g.enter()
+          let end: (MultiplayerCallResult) -> Void = { r in
+            if case .ok = r {} else { lock.lock(); ok = false; lock.unlock() }
+            g.leave()
+          }
+          if revoke { mpClient.setAlwaysAllow(peerId: p.peerId, on: false, end) } else { mpClient.setHoldAnswers(peerId: p.peerId, on: true, end) }
+        }
+        g.notify(queue: .main) { done(ok) }
+      }
+    // Etap 4: „Install /ask” po kliknięciu karty (klasa z listy; pytania agentów włącza ta sama droga co People)
+    // i zdjęcie bez karty (obniżenie). Wynik dopiero po skillu, hooku i przełączniku usługi.
+    case .askInstall: askInstall(done)
+    case .askUninstall: askUninstall(done)
     case .generalOpenAtLogin: done(a.setLoginItem(on) == on)
     case .generalLanguage: if !a.setLanguage(v, done: done) { done(false) }
     case .ownerName: if !a.setOwnerName(v, done: { r in if case .saved = r { done(true) } else { done(false) } }) { done(false) }
@@ -1402,7 +1506,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
       // Tylko po kliknięciu karty (klasa z listy); restart pyta jeszcze o pracę w toku.
       guard AppModeWiring.shared.restartNeeded else { return done(false) }
       done(true)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { a.restartForMode() }
+      let intent = WindowRegistry.shared.intent()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1) { WindowRegistry.shared.raising(intent) { a.restartForMode() } }
     case .deviceDisconnect:
       // Odłączenie modułu robi integrator okna (domknięcie `onDisconnectModule`); bez okna nie ma tej drogi.
       done(false)
@@ -1435,7 +1540,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
          .agentsSuperagentFileKb, .agentsSuperagentFileDays, .multiplayerMacsPaired, .multiplayerMacsWaitingForYou,
          .multiplayerMacsCompareCode, .multiplayerMacsWaitingForThem, .multiplayerMacsPaused, .multiplayerPeoplePaired,
          .multiplayerPeopleWaitingForYou, .multiplayerPeopleCompareCode, .multiplayerPeopleWaitingForThem,
-         .multiplayerPeoplePaused:
+         .multiplayerPeoplePaused, .multiplayerNearby, .multiplayerNewKey, .multiplayerTrustNewKey, .multiplayerSetup,
+         .multiplayerAgentProjects, .multiplayerPeopleAlwaysAllow, .multiplayerAgentAnswersDay, .askCommand:
       done(false)
     }
   }
@@ -1470,18 +1576,18 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     apply.setModels(p) { _, ok in done(ok) }
   }
 
-  /// „Allow” na karcie `do multiplayer.invite`: strona Multiplayera w Settings (link widać tam jak dziś), włączenie
-  /// „Let people reach this Mac”, gdy jest wyłączone, i link, który od razu trafia do schowka (jak „Create invite link”
-  /// i „Copy link”; przy wyłączonym Multiplayerze ten sam gest go włącza). Wynik, gdy link jest w schowku, najwyżej po
+  /// „Allow” na karcie `do multiplayer.invite`: strona Multiplayera w Settings (link widać tam jak dziś), szturchnięcie
+  /// strażnika wejścia i link, który od razu trafia do schowka (jak „Create invite link” i „Copy link”; przy wyłączonym
+  /// Multiplayerze ten sam gest go włącza). Wynik, gdy link jest w schowku, najwyżej po
   /// `inviteLimit`. Link nie trafia do wyniku ramki, dziennika ani linii śladu.
   func invite(_ done: @escaping (AppOpsCause?) -> Void) {
     guard apply.plugins.isOn(.multiplayer), let page = multiplayerPage() else { return done(.notAvailable) }
     let m = page.model
     let box = inviteBox()
     let actions = page.actions
-    if box.serve.state != .on { box.serve.turnOn() }
+    box.entrance.kick()
     let r = MultiplayerClassicView.readiness(m)
-    box.invite.createAndCopy(on: r.on, listening: r.listening) { actions.perform(.turnOn) }
+    box.invite.createAndCopy(on: r.on, listening: r.listening) { MultiplayerClassicView.turnOn(box, actions) }
     Self.wait(limit: Self.inviteLimit, done: done) {
       switch box.invite.stage {
       case .made: return box.invite.copied ? .some(nil) : nil
@@ -1505,8 +1611,10 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     let w = SettingsWindow.show(section: .multiplayer)
     return w.controller.state.multiplayer.map { ($0, w.controller.actions.multiplayer) }
   }
-  /// Link i wiersz Tailscale strony (testy: pudełko na atrapie usługi, schowka i Tailscale).
+  /// Link i strażnik wejścia strony (testy: pudełko na atrapie usługi, schowka i Tailscale).
   var inviteBox: () -> MultiplayerInviteBox = { MultiplayerInviteBox.shared }
+  /// Strażnik wejścia (ten sam, który rysuje linię zdrowia strony).
+  var entrance: () -> MultiplayerServeGuard = { MultiplayerInviteBox.shared.entrance }
 
   /// Linki ze schowka po „Paste link”, każdy pod kluczem swojego wywołania (do `join(call:…)`); żyją tylko między
   /// kartami tego wywołania. Odmowa albo termin jednego wywołania nie dotyka linku drugiego.
@@ -1520,8 +1628,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
   var pendingJoinCount: Int { pendingJoins.count }
   /// Odczyt schowka po kliknięciu „Paste link”; w przebiegu testów nigdy prawdziwy schowek.
   var readClipboard: () -> String? = { TestRun.isActive ? nil : NSPasteboard.general.string(forType: .string) }
-  /// „Let people reach this Mac” włączone (karta mówi, co „Connect” włączy).
-  var reachOn: () -> Bool = { MultiplayerInviteBox.shared.serve.state == .on }
+  /// Wejście tego Maca osiągalne według ostatniego odczytu strażnika (karta mówi, co „Connect” włączy).
+  var reachOn: () -> Bool = { MultiplayerInviteBox.shared.entrance.health == .reachable }
 
   func pasteJoin(call: String) -> AppOpsJoinPaste {
     pendingJoins[call] = nil
@@ -1537,7 +1645,7 @@ final class AppOpsSettingsBackend: AppOpsBackend {
   func forgetJoin(call: String) { pendingJoins[call] = nil }
 
   /// „Connect” na karcie wywołania `call`: link tego wywołania w polu strony Multiplayera i ta sama droga co jej
-  /// „Connect” (przy wyłączonym Multiplayerze gest włączenia), plus „Let people reach this Mac”, gdy jest wyłączone.
+  /// „Connect” (przy wyłączonym Multiplayerze gest włączenia; zawsze szturchnięcie strażnika wejścia).
   /// Link musi dawać nazwę i Maca z karty. Wynik z klasy dołączenia (`MultiplayerInviteModel.joinOutcome`), najwyżej po
   /// `joinLimit`; kolejne dołączenie czeka na wynik poprzedniego.
   func join(call: String, name: String, host: String, done: @escaping (AppOpsCause?) -> Void) {
@@ -1550,6 +1658,8 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     let text = pendingJoins.removeValue(forKey: call)
     guard let text, case let .link(l, _) = MultiplayerInviteModel.pasted(text), l.displayName == name, l.host == host
     else { return done(.noLink) }
+    // Dołączenie z kolejki rusza po wyniku poprzedniego: okno strony z zamiarem z chwili kliknięcia karty.
+    let intent = WindowRegistry.shared.intent()
     let run = { [weak self] in
       guard let self else { return done(.applyError) }
       guard alive() else {
@@ -1558,10 +1668,12 @@ final class AppOpsSettingsBackend: AppOpsBackend {
         return self.nextJoin()
       }
       self.joinBusy = true
-      self.joinNow(text) { cause in
-        self.joinBusy = false
-        done(cause)
-        self.nextJoin()
+      WindowRegistry.shared.raising(intent) {
+        self.joinNow(text) { cause in
+          self.joinBusy = false
+          done(cause)
+          self.nextJoin()
+        }
       }
     }
     if joinBusy { joinQueue.append(run) } else { run() }
@@ -1576,7 +1688,7 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     let box = inviteBox()
     box.invite.setField(text)
     guard box.invite.card != nil else { return done(.noLink) }
-    // „Connect” strony włącza też „Let people reach this Mac”, gdy jest wyłączone (kliknięcie karty to gest).
+    // „Connect” strony szturcha też strażnika wejścia (kliknięcie karty to gest).
     MultiplayerClassicView.connect(box, page.model, page.actions)
     Self.wait(limit: Self.joinLimit, done: done) {
       switch box.invite.joinOutcome {
@@ -1601,24 +1713,34 @@ final class AppOpsSettingsBackend: AppOpsBackend {
     poll()
   }
 
-  /// Najdłużej czeka „Let people reach this Mac” na stan modelu po kliknięciu karty: ten sam budżet co włączenie
+  /// Najdłużej czeka `reach` na stan strażnika po kliknięciu karty: ten sam budżet co włączenie
   /// Multiplayera, żeby karta (`AgentCopy.askSeconds`) i czekanie zmieściły się w terminie `app.do` (`doDeadline`).
   static let reachLimit: TimeInterval = AgentMultiplayerConfirm.limit
   /// Co ile sprawdza stan modelu.
   static let reachEvery: TimeInterval = 0.5
 
-  /// „Let people reach this Mac”: ta sama droga co przycisk strony; wynik po stanie modelu (najwyżej `reachLimit`).
+  /// `reach on` / `reach off` (nazwa operacji polecenia `modularos` bez zmian). `on` zdejmuje znacznik
+  /// `multiplayer.serveGuardOff` i szturcha strażnika: wynik po jego odczycie. `off` zapisuje znacznik i zdejmuje port
+  /// 8443 (jedyna droga, żeby wejście stało zamknięte przy włączonym Multiplayerze): wynik po poleceniu. Najwyżej
+  /// `reachLimit`.
   private func reach(_ on: Bool, _ done: @escaping (Bool) -> Void) {
     guard !TestRun.isActive else { return done(false) }
-    let serve = MultiplayerInviteBox.shared.serve
-    if on { serve.turnOn() } else { serve.turnOff() }
+    let e = entrance()
+    e.hold(closed: !on)
     var left = Int((Self.reachLimit / Self.reachEvery).rounded(.down))
     func poll() {
-      switch serve.state {
-      case .on: return done(on)
-      case .off, .idle: if !on { return done(true) }
-      case .failed: return done(false)
-      case .working: break
+      if on {
+        switch e.health {
+        case .reachable: return done(true)
+        case .tailscaleMissing, .needsLogin, .foreign, .failed, .unknown, .off, .closed: return done(false)
+        case .checking, .fixing: break
+        }
+      } else {
+        switch e.serve.state {
+        case .off, .idle: return done(true)
+        case .failed: return done(false)
+        case .working, .on: break
+        }
       }
       left -= 1
       guard left > 0 else { return done(false) }

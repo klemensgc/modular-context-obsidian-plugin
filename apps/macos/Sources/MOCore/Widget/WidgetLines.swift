@@ -519,6 +519,10 @@ public struct WidgetLinesBody: Equatable, Sendable {
   public var lines: [WidgetLine] = []
   /// Linia superagenta (pierwsza z trzech) — w trybie `lines` i jako linia samoczynna odliczania.
   public var superLine: SuperagentLine?
+  /// Etap 3: wiersze agenta, który odpowiada innym (najwyżej `MPRunLine.shown`, reszta jako `mpRunsMore`); nie zabierają
+  /// miejsc agentom.
+  public var mpRuns: [MPRunLine] = []
+  public var mpRunsMore = 0
   public var more: WidgetMoreLine?
   /// Tryb `lines` przy rozwiniętej szufladzie „Others”: pozostali agenci pod wierszem „Others”, w kolejności demona.
   public var drawer: [WidgetLine] = []
@@ -762,6 +766,8 @@ public enum WidgetLines {
       break
     }
     b.superLine = superLine
+    b.mpRuns = Array(r3.mpRuns.prefix(MPRunLine.shown))
+    b.mpRunsMore = max(0, r3.mpRuns.count - MPRunLine.shown)
     var shown: [WidgetLine]
     if let held = i.freeze.lines {
       // Rozwinięta skorupa: te same linie w tych samych miejscach, świeża tylko treść; zniknięty agent zostaje
@@ -790,6 +796,7 @@ public enum WidgetLines {
       // stosy przebiegów w granicach sufitu (pierwsze narysowanie; potem trzyma zamrożenie).
       let more = all.universe.count > shown.count
       let fixed = (superLine != nil ? WidgetLineLayout.line : 0) + (r3.note != nil ? WidgetLineLayout.row : 0)
+        + CGFloat(b.mpRuns.count) * WidgetLineLayout.line
         + (more ? WidgetLineLayout.othersRow : 0)
       shown = fitStacks(shown, bodyMax: bodyMax - fixed, more: more)
     }
@@ -820,7 +827,7 @@ public enum WidgetLines {
     if let n = r3.note, n.agentId == nil || all.byId[n.agentId!] == nil || !shownIds.contains(n.agentId!) {
       b.looseNote = n.text
     }
-    if b.lines.isEmpty && superLine == nil && b.more == nil && b.looseNote == nil {
+    if b.lines.isEmpty && superLine == nil && b.more == nil && b.looseNote == nil && b.mpRuns.isEmpty {
       b.lines = [WidgetLine.note(noAgents, id: "empty")]
     }
     b.hints = r3.keyHints
@@ -828,6 +835,7 @@ public enum WidgetLines {
     // Lista bez wiersza tytułu (także przy kilku Makach): resztę zwija wiersz „› Others · N” pod listą.
     var heights = b.lines.map(\.height)
     if superLine != nil { heights.append(WidgetLineLayout.line) }
+    heights += b.mpRuns.map { _ in WidgetLineLayout.line }
     if b.looseNote != nil { heights.append(WidgetLineLayout.row) }
     if b.title == nil, b.more != nil { heights.append(WidgetLineLayout.othersRow) }
     // Szuflada dostaje najmniej jeden wiersz przed kartą, resztę miejsca pod sufitem po niej.

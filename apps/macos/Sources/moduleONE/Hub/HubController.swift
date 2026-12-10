@@ -178,7 +178,7 @@ final class HubController: ObservableObject {
       panel.canChooseDirectories = true
       panel.canChooseFiles = true
       panel.allowsMultipleSelection = false
-      return panel.runModal() == .OK ? panel.url : nil
+      return Modals.run(panel) == .OK ? panel.url : nil
     }
     /// Wtyczka Obsidiana podłączona: to samo źródło co krok „plugin on” w oknie Set Up.
     var obsidianOn: () -> Bool = { StatusMenu.shared.agents?.pluginConnected == true }
@@ -707,6 +707,8 @@ final class HubController: ObservableObject {
       _ = sources.showList()
       return
     }
+    // Okno po odpowiedzi usługi: zamiar z chwili kliknięcia w menu.
+    let intent = WindowRegistry.shared.intent()
     OnboardingClient(poster: sources.poster(sources.port())).status { r in
       DispatchQueue.main.async {
         var learn: LearnStatus?
@@ -715,7 +717,7 @@ final class HubController: ObservableObject {
           HubMenuState.shared.update(s.learn)
           deliverNotesToGuide(s.learn)
         }
-        openAskClaude(notes: guideNotes(learn))
+        WindowRegistry.shared.raising(intent) { openAskClaude(notes: guideNotes(learn)) }
       }
     }
   }

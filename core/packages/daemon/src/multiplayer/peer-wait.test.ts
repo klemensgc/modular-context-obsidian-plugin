@@ -8,9 +8,10 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { CLIENT_TIMEOUT_MS, OWN_PEER_TIMEOUT_MS, PEER_WAIT_MARGIN_MS, PEER_WAIT_ROUTES } from "./constants";
-import { PeerClient } from "./peer-client";
+import { connectFailure, mayHaveReached, PeerClient, type ConnectTarget } from "./peer-client";
 import { KeySigner } from "./signer";
-import { listenLocal } from "./testing/harness";
+import { listenLocal, startRig } from "./testing/harness";
+import { pairNodes } from "./testing/flow-rig";
 import { localApi, startPeopleRig } from "./testing/people";
 
 function repoRoot(): string | null {
@@ -71,4 +72,76 @@ test("the listed routes exist in the registry, and the own routes reach the othe
     silent.closeAllConnections?.();
     await new Promise<void>((done) => silent.close(() => done()));
   }
+});
+
+// ── Why a delivery did not get through (etap 1): the cause the sender shows next to "it waits" ──
+
+test("outgoing client: a refused connection is `connect`, an address that does not answer is `unreachable`, a 502 is `bad-gateway`; none of them may have reached", async () => {
+  for (const code of ["ECONNREFUSED", "ECONNRESET", "EPIPE"]) assert.equal(connectFailure(code), "connect", code);
+  for (const code of ["ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND", "EAI_AGAIN", "EHOSTDOWN", undefined]) assert.equal(connectFailure(code), "unreachable", String(code));
+  const closed = createServer(() => undefined);
+  const closedPort = await listenLocal(closed);
+  await new Promise<void>((done) => closed.close(() => done()));
+  const proxy = createServer((_req, res) => { res.writeHead(502); res.end(); });
+  const proxyPort = await listenLocal(proxy);
+  const signer = KeySigner.generate();
+  const key = KeySigner.generate().publicJwk();
+  try {
+    const cases: [string, ConnectTarget, string][] = [
+      ["nothing takes the port", { protocol: "http:", host: "127.0.0.1", port: closedPort }, "connect"],
+      // TEST-NET-1 (RFC 5737) is never routed: no answer within the limit (or no route at all).
+      ["the address does not answer", { protocol: "http:", host: "192.0.2.1", port: 9 }, "unreachable"],
+      ["the proxy answers 502", { protocol: "http:", host: "127.0.0.1", port: proxyPort }, "bad-gateway"],
+    ];
+    for (const [name, target, why] of cases) {
+      const client = new PeerClient({ signer, connect: () => target, timeoutMs: 300 });
+      const r = await client.send("https://nora.example.ts.net", key, { message: {} });
+      // An answer that came keeps its status and the protocol its headers said (here: none, a proxy's 502).
+      assert.deepEqual({ kind: r.kind, why: (r as { why?: string }).why }, { kind: "network", why }, name);
+      if (why === "bad-gateway") assert.deepEqual([(r as { status?: number }).status, r.protocol], [502, 1], name);
+      else assert.equal("status" in r, false, name);
+      assert.equal(mayHaveReached(r), false, name);
+    }
+  } finally { proxy.closeAllConnections?.(); await new Promise<void>((done) => proxy.close(() => done())); }
+});
+
+test("sender queue: the last failed try names the cause (502 and a refused connection → closed, no answer → offline), nothing is marked as reached, and it clears on delivery", async () => {
+  const rig = await startRig(["a", "b"]);
+  try {
+    const { a, b } = rig.nodes;
+    await pairNodes(rig, a, b);
+    const peerId = a.core.trust.byLogin(b.login)!.peerId;
+    const client = a.core.client as unknown as { d: { connect?: (addr: string) => ConnectTarget; timeoutMs?: number } };
+    const viaServe = client.d.connect!;
+    const t = a.core.enqueueOutbound({ peerId, kind: "ask-person", quote: "Are you there?", attachment: null, returnTo: null });
+    const read = () => a.core.store.getOutbound(t.id)!;
+    const again = async () => { rig.clock.advance(6 * 60_000); await a.core.tick(); };
+
+    // B's service does not listen: the stand-in for `tailscale serve` answers 502 (the Mac is awake, the app is closed).
+    await b.core.acceptFrame({ t: "multiplayer.state", v: 1, n: 2, enabled: false, selfAddress: b.address, displayName: "B" });
+    await a.core.tick();
+    assert.deepEqual([read().state, read().lastTry?.why, read().mayHaveReachedAt ?? null], ["waiting-for-peer", "closed", null], "502");
+    assert.equal(read().lastTry?.at, rig.clock.now());
+
+    // Nothing takes the port at that address (the entrance is closed).
+    const closed = createServer(() => undefined);
+    const closedPort = await listenLocal(closed);
+    await new Promise<void>((done) => closed.close(() => done()));
+    client.d.connect = () => ({ protocol: "http:", host: "127.0.0.1", port: closedPort });
+    await again();
+    assert.deepEqual([read().state, read().lastTry?.why, read().mayHaveReachedAt ?? null], ["waiting-for-peer", "closed", null], "refused");
+
+    // The address does not answer at all (asleep, off the network).
+    client.d.connect = () => ({ protocol: "http:", host: "192.0.2.1", port: 9 });
+    client.d.timeoutMs = 300;
+    await again();
+    assert.deepEqual([read().state, read().lastTry?.why, read().mayHaveReachedAt ?? null], ["waiting-for-peer", "offline", null], "no answer");
+
+    // Back: delivered, and the cause is gone.
+    client.d.connect = viaServe;
+    delete client.d.timeoutMs;
+    await b.core.acceptFrame({ t: "multiplayer.state", v: 1, n: 3, enabled: true, selfAddress: b.address, displayName: "B", selfLogin: b.login });
+    await again();
+    assert.deepEqual([read().state, read().lastTry ?? null], ["delivered", null]);
+  } finally { await rig.close(); }
 });

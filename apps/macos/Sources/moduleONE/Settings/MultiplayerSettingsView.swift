@@ -23,6 +23,10 @@ struct MultiplayerSettingsActions {
   var key: (MPKeyEvent) -> Bool = { _ in false }
   /// `esc` z okna: true, gdy panel coś nim zrobił (zdjął zdanie, wyszedł z ekranu osoby); false = okno wraca do listy.
   var escape: (MPKeyEvent) -> Bool = { _ in false }
+  /// Etap 5: „Invite” przy Macu z listy sieci (`MultiplayerPanel.inviteNearby`); drugi argument = konto Tailscale albo nil.
+  var inviteNearby: (MPNearbyMac, String?) -> Void = { _, _ in }
+  /// Etap 5: przełącznik „Let this Mac send prompts here” przy własnym Macu (`MultiplayerPanel.macPrompts`).
+  var macPrompts: (String, Bool) -> Void = { _, _ in }
 
   /// `esc` z okna do panelu: panel bierze go, gdy coś nim zmienia (zdanie stanu, ekran osoby, uzbrojony gest); na
   /// pierwszym ekranie bez zmiany false i okno wraca do listy. Wspólne dla kontrolera okna i uprzęży.
@@ -373,12 +377,14 @@ struct MultiplayerSettingsView: View {
       answererRow(r)
     case let .choice(r):
       choiceRow(r)
-    case let .valueRow(t, value):
+    case let .valueRow(t, value, detail):
       // `answer goes to`: 28 pt od krawędzi czerni (kolumna znaku), wartość dosunięta do prawej.
       HStack(spacing: 6) {
         Text(t).foregroundStyle(MPSurface.tx2).lineLimit(1)
         Spacer(minLength: 6)
-        Text(value).foregroundStyle(MPSurface.tx).lineLimit(1).truncationMode(.tail)
+        Text(value).foregroundStyle(MPSurface.tx).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+        // Projekt sesji: osobna przygaszona etykieta przy tytule (ustępuje miejsca tytułowi).
+        if let detail { Text(verbatim: detail).foregroundStyle(MPSurface.dim).lineLimit(1).truncationMode(.tail) }
       }
       .font(MPSurface.mono(12))
       .padding(.leading, MPSurface.signCol)

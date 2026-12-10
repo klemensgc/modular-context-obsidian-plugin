@@ -2,7 +2,7 @@
  *  transcript per session (records in Claude Code's JSONL shape). Never touches a terminal or a real transcript. */
 import type { PeerGrantVerifier } from "../../input-service";
 import { turnAfterMarker } from "../answer-reader";
-import type { FlowHost, FlowProject, FlowSendResult, FlowSession, TurnRead } from "../host";
+import type { DraftSource, FlowHost, FlowProject, FlowSendResult, FlowSession, TurnRead } from "../host";
 
 export interface FakeSend { sid: string; text: string; caller: "peer" | "peer-answer" | "own"; result: FlowSendResult }
 
@@ -25,6 +25,10 @@ export class FakeFlowHost implements FlowHost {
   /** The `codex` binary for a new Codex task: a stand-in written by the test (never a real Codex); null = none. */
   codexPath: string | null = null;
   projectList: FlowProject[] = [];
+  /** Etap 2: Claude Code for the agent that answers (a stand-in written by the test); unset = none on this host. */
+  draft?: () => DraftSource | null;
+  /** Etap 2 ("Start an agent"): what a new session start gives (a test sets it; unset = the host cannot start one). */
+  spawn?: (cwd: string) => Promise<string | null>;
   private listeners = new Set<(sid: string, failed: boolean) => void>();
   private seq = 0;
 

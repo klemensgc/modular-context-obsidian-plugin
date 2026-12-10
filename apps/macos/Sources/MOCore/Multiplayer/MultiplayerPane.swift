@@ -126,6 +126,16 @@ public enum MPAction: Equatable, Sendable {
   /// (`⇥ answer to`; kasuje podgląd).
   case askAgent(String)
   case cycleReturn
+  /// Etap 1: Reconnect pary w miejscu jednym kliknięciem (`peers/reconnect`, bez kodów i okna) i prośba o aktualizację
+  /// do drugiej osoby (zwykłe pytanie ze stałym zdaniem i `note: "update"`).
+  case reconnect(String)
+  case askUpdate(String)
+  /// Etap 2: agent, który odpowiada innym — zgoda na tę prośbę (`⌘↵` albo klik), zgoda z „Always allow” dla osoby
+  /// (`⌘G` albo klik), „Start an agent” (propozycja agenta albo zajęta sesja), krok odpowiedzi na pytanie agenta
+  /// i jej wysyłka.
+  case allowSuperagent, alwaysAllowSuperagent, startAgent, armOwnerReply, sendOwnerReply
+  /// Etap 2: wysyłka odpowiedzi agenta trzymanej do przejrzenia („Hold answers for review”).
+  case sendHeldAnswer
 }
 
 /// Tekst po prawej stronie linii klawiszy bez klawisza (`expires 8:42`).
@@ -271,8 +281,9 @@ public enum MPLine: Equatable, Sendable {
   case answerer(MPAnswererRow)
   /// Wiersz wyboru (wartość pod wierszem Codexa albo wiersz kroku `project?` / `access?`).
   case choice(MPChoiceRow)
-  /// Wiersz z wartością pod polem (`answer goes to` … `api-refactor`): tekst `tx2`, wartość `tx` dosunięta do prawej.
-  case valueRow(String, value: String)
+  /// Wiersz z wartością pod polem (`answer goes to` … `api-refactor`): tekst `tx2`, wartość `tx` dosunięta do prawej;
+  /// `detail` (projekt sesji) stoi przy wartości jako osobna przygaszona etykieta (nil = bez niej).
+  case valueRow(String, value: String, detail: String? = nil)
   /// Adres, który człowiek przenosi na drugiego Maca: klucz w kolumnie 72 pt, wartość cała (zawijana w kolumnie, bez
   /// wielokropka) i klikalne `copy` po prawej (`MPAction.copyAddress`).
   case address(key: String, value: String)
@@ -510,6 +521,8 @@ public enum MultiplayerPane {
     case "preview-expired": return ("the preview expired · preview again", .amber)
     case "reconfirm-required": return ("confirm the hidden parts again", .amber)
     case "not-confirmed": return ("compare \(name)’s code first", .amber)
+    // Etap 5: Tailscale nie potwierdził tej pary (inne konto albo inny klucz pod adresem): nic się nie zmieniło.
+    case "identity-unconfirmed": return ("Tailscale didn’t confirm \(name) · compare the code", .amber)
     case "app-only", "agent-caller", "unidentified-caller": return nil
     case "bad-request": return ("not a Tailscale address · name.tailnet.ts.net:8443", .red)
     case "not found", "unknown-peer": return ("\(name) is no longer in your Macs", .dim)

@@ -62,6 +62,9 @@ export interface FlowHost {
   /** What a draft of an answer may read about the agents of this Mac and how it is written (see `draft.ts`). Absent or
    *  null = no executor on this host: a draft fails `runner-missing`, nothing else is read. */
   draft?(): DraftSource | null;
+  /** Etap 2 ("Start an agent"): a new Claude Code session in the project at this real path, without a first prompt;
+   *  its session id, or null when the board could not start one (no such project, no terminal). Absent = never. */
+  spawn?(cwd: string): Promise<string | null>;
 }
 
 /** One agent of this Mac as the board knows it: no text of the agent, only what the board shows on its row. */

@@ -186,7 +186,7 @@ final class GlaukaDeskController: ObservableObject {
     p.allowsMultipleSelection = false
     p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
     p.prompt = "Add"
-    guard p.runModal() == .OK, let url = p.url else { return }
+    guard Modals.run(p) == .OK, let url = p.url else { return }
     if gallery.edit == nil { gallery.startEdit() }
     gallery.change { e in if !e.paths.contains(url.path) { e.paths.append(url.path) } }
   }
@@ -371,7 +371,7 @@ final class GlaukaDeskController: ObservableObject {
         a.messageText = "Delete your collected prompts?"
         a.informativeText = "Removes the collection from Glauka's folder and switches Recent off. Your sessions are not touched."
         a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn else { return }
+        guard Modals.run(a, .glaukaDeletePrompts) == .alertFirstButtonReturn else { return }
         self?.promptsClient.call(GalleryPromptsClient.promptsPath, ["op": "delete", "confirm": true]) { self?.after($0) }
       },
       setRecent: { [weak self] n in

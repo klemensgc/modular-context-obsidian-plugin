@@ -9,7 +9,8 @@
  *  5) rate valves 600/min overall and 120/min per login (429);
  *  6) signature (RFC 9421) with the key pinned for that login (401, no body; a signature that is right except for its
  *     time gets 401 `{error:"clock-skew"}` so the sender can tell a wrong clock); unknown or unsealed pair → 403 with an
- *     empty body;
+ *     empty body, or a signed 403 `not-paired` for a sender that said protocol 2 or higher (an older sender reads only
+ *     the empty one as "not paired");
  *  7) pair state (key-changed / paused / not-confirmed) and the manual switch `acceptRequests` (not-accepting; it never
  *     blocks the answer to an invite sent from this Mac, reads or cancels);
  *  8) A2A-Version 1.0 and both required extensions (A2A errors); in the beta a person may only ask a question answered
@@ -23,7 +24,17 @@
  *  with an SSE stream whose every event is signed (`live-hub.ts`); without a hub they answer UnsupportedOperation
  *  as in stage 1. Every answer after a verified signature is signed with our key and bound to the request nonce.
  *  A request, an invite, an answer to our invite and a cancel are confirmed (200/202) only once their record is on disk;
- *  a failed write answers an unsigned 503 `not-saved`, and the sender retries with the same message id or invite. */
+ *  a failed write answers an unsigned 503 `not-saved`, and the sender retries with the same message id or invite.
+ *  Every answer, refusals included, carries this build's protocol number (`modularos-protocol`, `-min`; unsigned).
+ *  Etap 1, pair lifecycle: `POST pair/bye` (body `{ v: 1 }`) takes step 6 like any request, in every state of the pair,
+ *  and marks the pair `gone`; a `pair` request with the unsigned header `modularos-pair-intent: repair` from a key a
+ *  person here removed gets a signed 403 `removed` (without the header it is an ordinary invite); a `pair/accept` that
+ *  echoes the invite of a repair exchange completes it with the pinned key only.
+ *  Etap 5: `GET key` (no body) answers after steps 1–5 and a signature that is well formed and in time (its key is not
+ *  known here: only its nonce is used) with this Mac's public key and address, signed and bound to that nonce: the proof
+ *  that whoever answers at this Tailscale name holds this key (30 per minute per login). A `pair` request that spends a
+ *  link made for exactly its login is accepted here at once (`acceptByLink`); a new key offered by a `pair` request
+ *  keeps that request's invite id, so confirming the key answers it. */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentCard } from "@a2a-js/sdk";
 import { ListTasksResponse, Task, TaskState } from "@a2a-js/sdk";
@@ -35,12 +46,14 @@ import { ServerCallContext, validateVersion } from "@a2a-js/sdk/server";
 import { KeyedWindows, SlidingWindow } from "../remote/limits";
 import {
   A2A_BASE_PATH, ATTACHMENT_MEDIA_TYPES, BETA_PERSON_KINDS, BETA_PERSON_KINDS_NO_AGENT, BODY_READ_TIMEOUT_MS, CARD_PATH, EXT_MP, EXT_OWN, EXT_SIG, GATE_REQUESTS_PER_MIN, INVITES_PER_HOUR_PER_LOGIN, LINK_BAD_REQUEST, LIST_PAGE_MAX,
+  KEY_PATH, KEYS_PER_MIN_PER_LOGIN,
   OPEN_PER_PAIR_MAX,
-  OWN_AGENTS_PATH, OWN_PER_MIN, OWN_REVOKE_PATH, OWN_SENT_SKEW_MS, OWN_TTL_MS, PAIR_ACCEPT_PATH, PAIR_PATH, PEER_BODY_MAX, PEER_REQUESTS_PER_MIN,
+  MP_PROTOCOL, MP_PROTOCOL_MIN, OWN_AGENTS_PATH, OWN_PER_MIN, OWN_REVOKE_PATH, OWN_SENT_SKEW_MS, OWN_TTL_MS, PAIR_ACCEPT_PATH, PAIR_BYE_PATH, PAIR_INTENT_HEADER,
+  PAIR_INTENT_REPAIR, PAIR_PATH, PEER_BODY_MAX, PEER_REQUESTS_PER_MIN, PROTOCOL_HEADER, PROTOCOL_MIN_HEADER,
 } from "./constants";
 import type { NonceCache } from "./nonce-cache";
 import { CTX_INPUT, CTX_PEER, type MultiplayerRequestHandler } from "./request-handler";
-import { parsePairBody, parseSendMessage, sanitizeLogin, SchemaError, type PairBody } from "./schema";
+import { isObj, parsePairBody, parseSendMessage, protocolFromHeader, protocolMinFromHeader, sameLogin as sameAccount, sanitizeLogin, SchemaError, type PairBody } from "./schema";
 import { parseSignatureHeaders, precheckRequest, signResponse, verifyRequest, type RequestParts } from "./signature";
 import type { Signer } from "./signer";
 import { TrustError, type TrustStore } from "./trust-store";
@@ -69,7 +82,7 @@ export interface PeerGateDeps {
   now: () => number;
   log?: LogFn;
   /** A pairing event the person must see (new invite, key change, accepted). */
-  onPeerEvent?: (ev: "invited-in" | "key-changed" | "key-candidate-dropped" | "accepted" | "own-revoked", peer: PeerRecord) => void;
+  onPeerEvent?: (ev: "invited-in" | "key-changed" | "key-candidate-dropped" | "accepted" | "own-revoked" | "bye-received" | "repaired" | "rejoined", peer: PeerRecord) => void;
   /** Stage 1c: the Tailscale login of this Mac (null = no role `own` is possible). */
   selfLogin?: () => string | null;
   /** The role `own` may exist at all (`core.ownReady`); absent = never. */
@@ -89,6 +102,21 @@ export interface PeerGateDeps {
   /** Durable pairing records (the core): on disk before the answer; absent = the in-memory trust store calls. */
   recordInvite?: (input: { login: string; displayName: string; address: string; key: JwkP256; inviteId: string; version: string | null; viaLink?: boolean }) => Promise<PeerRecord>;
   completeInvite?: (peerId: string, login: string, key: JwkP256, inviteId: string, version: string | null) => Promise<PeerRecord>;
+  /** Etap 1, pair lifecycle (the core). `onBye`: the other Mac removed the pair (`gone`, its open requests closed; on
+   *  disk before the answer, PersistError otherwise); absent = the route answers 404 as in an older build.
+   *  `removedFor`: a person here removed the pair of this login and key (an automatic repair gets `removed`).
+   *  `repairOf` / `finishRepair`: an answer to a repair exchange of a pair that keeps its key. */
+  onBye?: (peer: PeerRecord) => Promise<PeerRecord | null>;
+  removedFor?: (login: string, keyId: string) => boolean;
+  repairOf?: (invite: string, keyId: string, login: string, address: string) => { peer: PeerRecord; match: "same" | "new-key" } | null;
+  finishRepair?: (peer: PeerRecord) => Promise<PeerRecord | null>;
+  /** `rejoin`: an invite without the repair header from the pinned key of a pair marked `gone` here (its person
+   *  invited this Mac again): the pair takes the invite and owes its answer; on disk before the 202 (PersistError
+   *  otherwise). null = the pair cannot take it (the request goes on as before). */
+  rejoin?: (peer: PeerRecord, inviteId: string) => Promise<PeerRecord | null>;
+  /** Etap 5: the invite in just recorded spent a link made for exactly this login: accept it without a second click
+   *  (the core: on disk, then `pair/accept` in the background). Absent = the person here clicks Connect as before. */
+  acceptByLink?: (peer: PeerRecord, forLogin: string) => Promise<void>;
 }
 
 const NOT_SAVED = "{\"error\":\"not-saved\"}";
@@ -96,6 +124,10 @@ const NOT_SAVED = "{\"error\":\"not-saved\"}";
 type Route =
   | { r: "card" } | { r: "send" } | { r: "get"; id: string } | { r: "list" } | { r: "cancel"; id: string }
   | { r: "pair" } | { r: "pair-accept" }
+  /** Etap 1: the other Mac removed the pair (signed with the pinned key, any pair state). */
+  | { r: "pair-bye" }
+  /** Etap 5: this Mac's key at its address (signed, bound to the request nonce). */
+  | { r: "key" }
   /** Stage 1c: role `own`. */
   | { r: "own-agents" } | { r: "own-revoke" }
   /** Live view (answered as `unsupported` when the gate has no hub). */
@@ -109,10 +141,12 @@ const SUBSCRIBE_QUERY = /^\?after=(\d{1,9})(?:&epoch=([A-Za-z0-9_-]{8,32}))?$/;
 
 export function matchRoute(method: string | undefined, path: string): Route | null {
   if (method === "GET" && path === CARD_PATH) return { r: "card" };
+  if (method === "GET" && path === KEY_PATH) return { r: "key" };
   if (method === "POST" && path === `${A2A_BASE_PATH}/message:send`) return { r: "send" };
   if (method === "GET" && path === `${A2A_BASE_PATH}/tasks`) return { r: "list" };
   if (method === "POST" && path === PAIR_PATH) return { r: "pair" };
   if (method === "POST" && path === PAIR_ACCEPT_PATH) return { r: "pair-accept" };
+  if (method === "POST" && path === PAIR_BYE_PATH) return { r: "pair-bye" };
   if (method === "GET" && path === OWN_AGENTS_PATH) return { r: "own-agents" };
   if (method === "POST" && path === OWN_REVOKE_PATH) return { r: "own-revoke" };
   if (method === "POST" && path === `${A2A_BASE_PATH}/message:stream`) return { r: "send-stream" };
@@ -158,6 +192,8 @@ export class PeerGate {
   private readonly invites = new KeyedWindows(INVITES_PER_HOUR_PER_LOGIN, 3_600_000);
   /** Stage 1c: own-prompts per pair. */
   private readonly ownPrompts = new KeyedWindows(OWN_PER_MIN, 60_000);
+  /** Etap 5: answers of the key route per login. */
+  private readonly keyProofs = new KeyedWindows(KEYS_PER_MIN_PER_LOGIN, 60_000);
   private readonly log: LogFn;
 
   constructor(private readonly d: PeerGateDeps) { this.log = d.log ?? (() => undefined); }
@@ -207,6 +243,9 @@ export class PeerGate {
   }
 
   async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Every answer says this build's protocol (unsigned; an older sender ignores both headers).
+    res.setHeader(PROTOCOL_HEADER, String(MP_PROTOCOL));
+    res.setHeader(PROTOCOL_MIN_HEADER, String(MP_PROTOCOL_MIN));
     try {
       await this.handleInner(req, res);
     } catch (e) {
@@ -253,19 +292,48 @@ export class PeerGate {
       extensions: headerStr(req, "a2a-extensions") };
     const parsed = parseSignatureHeaders(req.headers["signature-input"], req.headers["signature"]);
     if (route.r === "pair" || route.r === "pair-accept") return this.pairRoute(route.r, req, res, login, parts, parsed, body);
+    if (route.r === "key") {
+      // Etap 5: the key of this Mac, to anyone on the network who reaches the entrance (its id is in every signed answer
+      // anyway). The request's key is unknown here, so its signature is only checked for form and time; its nonce binds
+      // the answer, which makes the answer fresh for the asker. Nothing is remembered.
+      const pre = precheckRequest(parsed, now);
+      if (!pre.ok || !parsed || typeof parsed.params.nonce !== "string" || !parsed.params.nonce) throw new Refuse(401, "");
+      if (!this.keyProofs.get(login).take(now)) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
+      const pub = this.d.signer.publicJwk();
+      return this.sendSigned(res, 200, { v: 1, keyId: this.d.signer.keyId(), key: { kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y }, address: this.selfAddress },
+        parsed.params.nonce);
+    }
     // 6) signature with the pinned key
     const pre = precheckRequest(parsed, now);
     if (!pre.ok && pre.why !== "clock") throw new Refuse(401, "");
+    // The protocol the sender says (unsigned): it may change the form of a refusal, never trust.
+    const protocol = protocolFromHeader(req.headers[PROTOCOL_HEADER]);
     let peer = this.d.trust.byKeyId(parsed!.params.keyid);
     if (!peer || peer.login !== login || peer.untrusted) {
       if (!peer && this.d.trust.allByLogin(login).some((p) => p.key && !p.untrusted)) throw new Refuse(403, "{\"error\":\"key-changed\"}");
-      throw new Refuse(403, "");
+      return this.notPaired(res, protocol, parsed!.params.nonce);
     }
     if (!pre.ok) throw new Refuse(401, this.onlyClock(parsed!, parts, req, peer.key!) ? "{\"error\":\"clock-skew\"}" : "");
     const v = verifyRequest(parsed, parts, { contentDigest: req.headers["content-digest"] }, peer.key!, now);
     if (!v.ok) throw new Refuse(401, "");
     if (!(await this.d.nonces.accept(peer.keyId!, v.nonce, v.expires))) throw new Refuse(401, "");
+    // A verified request: what it said about its protocol is remembered for the pair (memory, written in the background).
+    this.d.trust.noteProtocol(peer.peerId, protocol, protocolMinFromHeader(req.headers[PROTOCOL_MIN_HEADER]));
     const reply = (status: number, json: unknown) => this.sendSigned(res, status, json, v.nonce);
+    // Etap 1: the other Mac removed the pair. A lowering, taken in every state of the pair (a key change waiting here
+    // included); in effect at once and confirmed only once it is on disk (an unsigned 503 otherwise; the sender tries
+    // again). Body `{ v: 1 }` and nothing else.
+    if (route.r === "pair-bye") {
+      if (!this.d.onBye) throw new Refuse(404, "{}");
+      let json: unknown;
+      try { json = JSON.parse(body.toString("utf8")); } catch { json = null; }
+      if (!isObj(json) || Object.keys(json).length !== 1 || json.v !== 1) return reply(400, { error: "bad-request" });
+      let p: PeerRecord | null;
+      try { p = await this.d.onBye(peer); } catch (e) { if (e instanceof PersistError) throw new Refuse(503, NOT_SAVED); throw e; }
+      this.log("mp.peer.bye-received");
+      if (p) this.d.onPeerEvent?.("bye-received", p);
+      return reply(200, { state: "gone" });
+    }
     // Stage 1c: dropping the role `own` only lowers trust; taken from the pair in any state. It holds at once and is
     // confirmed only once it is on disk (an unsigned 503 otherwise; a retry only saves again).
     if (route.r === "own-revoke") {
@@ -289,7 +357,7 @@ export class PeerGate {
     if (peer.state === "key-changed") return reply(403, { error: "key-changed" });
     if (peer.state === "paused") return reply(403, { error: "paused" });
     if (peer.state === "unconfirmed") return reply(403, { error: "not-confirmed" });
-    if (peer.state !== "active") throw new Refuse(403, "");
+    if (peer.state !== "active") return this.notPaired(res, protocol, v.nonce);
     // Stage 1c: an own-prompt (third extension) and the agent list answer to the role `own`, not to `acceptRequests`.
     const ownExt = splitExt(parts.extensions).includes(EXT_OWN);
     const ownCall = route.r === "own-agents" || ((route.r === "send" || route.r === "send-stream") && ownExt);
@@ -371,7 +439,7 @@ export class PeerGate {
             // The same answer the request would get a moment later; a removed pair is an unknown key (empty 403).
             const error = ({ "key-changed": "key-changed", paused: "paused", unconfirmed: "not-confirmed", "not-accepting": "not-accepting",
               "own-off": "own-off" } as Record<string, string>)[e.detail ?? ""];
-            if (!error) throw new Refuse(403, "");
+            if (!error) return this.notPaired(res, protocol, v.nonce);
             return reply(403, { error });
           }
           throw e;
@@ -409,6 +477,15 @@ export class PeerGate {
       if (e instanceof RequestMalformedError && errBody.error) delete errBody.error.details;
       return this.sendSigned(res, status, errBody, v.nonce, "application/a2a+json");
     }
+  }
+
+  /** This Mac does not know the sender's pair (unknown key, another login, a record without its seal, a pair not made
+   *  yet). A sender that said protocol 2 or higher gets a signed 403 `not-paired` bound to its nonce (it reads "repair
+   *  needed" instead of guessing); every other sender gets exactly the empty 403 of protocol 1, which an older build
+   *  reads as "not paired" (it would retry an unknown refusal forever). */
+  private notPaired(res: ServerResponse, protocol: number, nonce: string | undefined): Promise<void> {
+    if (protocol >= 2 && typeof nonce === "string" && nonce.length > 0) return this.sendSigned(res, 403, { error: "not-paired" }, nonce);
+    throw new Refuse(403, "");
   }
 
   /** Stage 1c: every condition of a prompt from another Mac of ours, checked on each request (never cached). */
@@ -454,6 +531,11 @@ export class PeerGate {
     if (r === "pair-accept" && !this.acceptKnown(pair, keyId, login)) throw new Refuse(403, "");
     if (!(await this.d.nonces.accept(keyId, v.nonce, v.expires))) throw new Refuse(401, "");
     const reply = (status: number, json: unknown) => this.sendSigned(res, status, json, v.nonce);
+    // A pair request signed by the key it carries: what it says about its protocol is noted for the pair it makes or
+    // finds (a hint only, never trust; outside the seal).
+    const protocol = protocolFromHeader(req.headers[PROTOCOL_HEADER]);
+    const protocolMin = protocolMinFromHeader(req.headers[PROTOCOL_MIN_HEADER]);
+    const heard = (peerId: string) => this.d.trust.noteProtocol(peerId, protocol, protocolMin);
     if (r === "pair") {
       // The identity of a pair is its key (several Macs of one person share a login). A known login with a new key is
       // a key change only from the address of that pair; from another address it is a new Mac (a new invite).
@@ -463,12 +545,20 @@ export class PeerGate {
       // as inviting), and never twice.
       let paid = false;
       const budget = (): boolean => { if (paid) return true; paid = true; return this.invites.get(login).take(now); };
+      /** Etap 5: the account the spent link was made for (null = for anyone). */
+      let linkFor: string | null = null;
       if (pair.link !== undefined) {
         // An invite link made here: spent by this request at once, on disk before any answer, whatever happens next.
         // The secret is never logged or kept; refusals name only their class.
         if (!budget()) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
         let use;
-        try { use = await this.d.trust.useLink(pair.link, keyId); } catch (e) {
+        try {
+          if (this.d.trust.useLinkFor) {
+            const u = await this.d.trust.useLinkFor(pair.link, keyId);
+            use = u.use;
+            linkFor = u.forLogin;
+          } else use = await this.d.trust.useLink(pair.link, keyId);
+        } catch (e) {
           if (e instanceof PersistError) throw new Refuse(503, NOT_SAVED);
           throw e;
         }
@@ -479,12 +569,36 @@ export class PeerGate {
           return reply(403, { error: `link-${use}` });
         }
       }
-      if (sameKey) return reply(sameKey.state === "invited-in" ? 202 : 200, { state: sameKey.state === "invited-in" ? "invited" : sameKey.state });
+      // The other Mac said goodbye (`gone`) and now its person invites this Mac again with the same pinned key (no
+      // repair header): the pair here takes their invite and answers it by itself (`pair/accept` owed), so their
+      // invite does not wait for nothing and our requests go again once their person compares the code.
+      if (sameKey?.gone && this.d.rejoin && headerStr(req, PAIR_INTENT_HEADER) !== PAIR_INTENT_REPAIR) {
+        if (!budget()) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
+        let p: PeerRecord | null;
+        try { p = await this.d.rejoin(sameKey, pair.invite); } catch (e) {
+          if (e instanceof PersistError) throw new Refuse(503, NOT_SAVED);
+          if (e instanceof TrustError) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
+          throw e;
+        }
+        if (p) {
+          heard(p.peerId);
+          this.log("mp.peer.rejoined");
+          this.d.onPeerEvent?.("rejoined", p);
+          return reply(202, { state: "invited" });
+        }
+      }
+      if (sameKey) { heard(sameKey.peerId); return reply(sameKey.state === "invited-in" ? 202 : 200, { state: sameKey.state === "invited-in" ? "invited" : sameKey.state }); }
+      // Etap 1: an automatic repair (unsigned header) of a pair a person here removed on purpose is refused; without the
+      // header (a person's Reconnect or invite) the request goes on as an ordinary invite, so the person sees a card.
+      if (headerStr(req, PAIR_INTENT_HEADER) === PAIR_INTENT_REPAIR && this.d.removedFor?.(login, keyId)) {
+        this.log("mp.peer.repair-refused");
+        return reply(403, { error: "removed" });
+      }
       const known = sameLogin.find((p) => p.address === pair.address && p.key);
       if (known) {
         // Same budget as first contact: a flood of key offers cannot keep the pair in key-changed.
         if (!budget()) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
-        const p = this.d.trust.markKeyChanged(known.peerId, pair.key);
+        const p = this.d.trust.markKeyChanged(known.peerId, pair.key, pair.invite);
         if (p) { this.log("mp.peer.key-changed"); this.d.onPeerEvent?.("key-changed", p); }
         return reply(403, { error: "key-changed" });
       }
@@ -493,8 +607,15 @@ export class PeerGate {
         const input = { login, displayName: pair.displayName, address: pair.address, key: pair.key, inviteId: pair.invite, version: pair.version,
           ...(pair.link !== undefined ? { viaLink: true } : {}) };
         const p = this.d.recordInvite ? await this.d.recordInvite(input) : this.d.trust.recordIncomingInvite(input);
+        heard(p.peerId);
         this.log("mp.peer.invited-in");
-        this.d.onPeerEvent?.("invited-in", p);
+        // Etap 5: a link made for exactly this login: the person here already chose this account, no second click.
+        // Its outcome never changes this answer (a failure leaves the ordinary card).
+        if (pair.link !== undefined && linkFor && this.d.acceptByLink && sameAccount(linkFor, login)) {
+          await this.d.acceptByLink(p, linkFor).catch(() => undefined);
+          this.log("mp.peer.accepted-by-link");
+        }
+        this.d.onPeerEvent?.("invited-in", this.d.trust.byId(p.peerId) ?? p);
       } catch (e) {
         if (e instanceof PersistError) throw new Refuse(503, NOT_SAVED);
         if (e instanceof TrustError) throw new Refuse(429, "{\"error\":\"rate-limited\"}");
@@ -503,15 +624,37 @@ export class PeerGate {
       return reply(202, { state: "invited" });
     }
     const rec = this.waitingInvite(pair);
+    // Etap 1: the answer to a repair exchange of a pair that keeps its key. The pinned key completes it (nothing about
+    // the key or trust changes); the other key a pasted link named starts today's key change (the person compares the
+    // code). Any other key never reaches this point (`acceptKnown`).
+    const rep = rec ? null : this.d.repairOf?.(pair.invite, keyId, login, pair.address) ?? null;
+    if (rep?.match === "same" && this.d.finishRepair) {
+      let done: PeerRecord | null;
+      try { done = await this.d.finishRepair(rep.peer); } catch (e) {
+        if (e instanceof PersistError) throw new Refuse(503, NOT_SAVED);
+        throw e;
+      }
+      if (!done) throw new Refuse(403, "");
+      heard(done.peerId);
+      this.log("mp.peer.repaired");
+      this.d.onPeerEvent?.("repaired", done);
+      return reply(200, { state: done.state === "paused" ? "paused" : "active" });
+    }
+    if (rep?.match === "new-key") {
+      const p = this.d.trust.markKeyChanged(rep.peer.peerId, pair.key);
+      if (p) { this.log("mp.peer.key-changed"); this.d.onPeerEvent?.("key-changed", p); }
+      return reply(403, { error: "key-changed" });
+    }
     if (!rec) {
       // A retry of an answer already recorded (our 200 was lost): the same key at the same address.
       const done = this.recordedAnswer(pair, keyId, login);
-      if (done) return reply(200, { state: done.state === "unconfirmed" ? "active" : done.state });
+      if (done) { heard(done.peerId); return reply(200, { state: done.state === "unconfirmed" ? "active" : done.state }); }
       throw new Refuse(403, "");
     }
     try {
       const p = this.d.completeInvite ? await this.d.completeInvite(rec.peerId, login, pair.key, pair.invite, pair.version)
         : this.d.trust.completeOutgoing(rec.peerId, login, pair.key, pair.invite, { version: pair.version });
+      heard(p.peerId);
       this.log("mp.peer.accepted");
       this.d.onPeerEvent?.("accepted", p);
     } catch (e) {
@@ -531,7 +674,7 @@ export class PeerGate {
     return done && done.address === pair.address && done.login === login && !done.untrusted ? done : null;
   }
   private acceptKnown(pair: PairBody, keyId: string, login: string): boolean {
-    return !!this.waitingInvite(pair) || !!this.recordedAnswer(pair, keyId, login);
+    return !!this.waitingInvite(pair) || !!this.recordedAnswer(pair, keyId, login) || !!this.d.repairOf?.(pair.invite, keyId, login, pair.address);
   }
 
   private async readBody(req: IncomingMessage): Promise<Buffer> {

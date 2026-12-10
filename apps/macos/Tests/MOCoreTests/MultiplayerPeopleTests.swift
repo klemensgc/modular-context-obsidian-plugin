@@ -345,10 +345,10 @@ private extension PanelHarness {
     #expect(!p.keyWords.contains { $0.contains("allow") || $0.contains("give up") })
   }
 
+  /// Etap 1: wersja drugiej strony to zawsze zwykły wiersz, nigdy bursztyn ani „ask … to update · things may fail”;
+  /// zgodność mówi usługa (`needsUpdate`), a wiersz osoby pokazuje wtedy „needs an update” z prośbą o aktualizację.
   @Test func wersjaDrugiejStrony() {
     let v = MultiplayerPane.versionLine
-    #expect(MultiplayerPane.wireFormatSince == "1.1.0-beta.2")
-    // Obie strony od ostatniej zmiany formatu w sieci: wiersz zwykły, bez względu na to, która strona jest nowsza.
     #expect(v("2.6.1+21", "2.6.1+21") == ("2.6.1 · same as yours", .tx2))
     #expect(v("2.6.1+20", "2.6.1+21") == ("2.6.1 · other build", .tx2))
     #expect(v("2.6.0+20", "2.6.1+21") == ("2.6.0 · yours 2.6.1", .tx2))
@@ -356,37 +356,62 @@ private extension PanelHarness {
     #expect(v("1.1.0-beta.2+5", "2.6.1+21") == ("1.1.0-beta.2 · yours 2.6.1", .tx2))
     #expect(v("2.7.0-beta.1+3", "2.7.0-beta.3+4") == ("2.7.0-beta.1 · yours beta.3", .tx2))
     #expect(v("2.6.1+21", nil) == ("2.6.1", .tx2))
-    // Własna wersja nieczytelna (budowa deweloperska) nie przesądza: decyduje druga strona.
-    #expect(v("2.6.0+20", "dev").1 == .tx2)
-    // Druga strona sprzed 1.1.0-beta.2, nieczytelna albo nieznana: bursztyn jak dotąd.
-    #expect(v("1.1.0-beta.1+4", "2.6.1+21") == ("1.1.0-beta.1 · yours 2.6.1", .amber))
-    #expect(v("1.0.0-beta.4+120", "1.0.0-beta.5+123") == ("1.0.0-beta.4 · yours beta.5", .amber))
-    #expect(v("1.0.0-beta.5+120", "1.0.0-beta.5+123") == ("1.0.0-beta.5 · other build", .amber))
-    #expect(v("1.0.0-beta.5", nil) == ("1.0.0-beta.5", .amber))
-    #expect(v("nightly", "2.6.1+21") == ("nightly · yours 2.6.1", .amber))
-    #expect(v(nil, "2.6.1+21") == ("unknown · older than yours", .amber))
-    #expect(v(nil, "1.0.0-beta.5+123") == ("unknown · older than yours", .amber))
-    // Ta sama budowa to zawsze ten sam format.
-    #expect(v("1.0.0-beta.5+123", "1.0.0-beta.5+123") == ("1.0.0-beta.5 · same as yours", .tx2))
-    // Wartość w kolumnie po etykiecie mieści 28 znaków.
-    for t in ["1.0.0-beta.5 · same as yours", "1.0.0-beta.4 · yours beta.5", "unknown · older than yours",
-              "1.1.0-beta.2 · yours 2.6.1"] { #expect(t.count <= 28) }
+    #expect(v("1.1.0-beta.1+4", "2.6.1+21") == ("1.1.0-beta.1 · yours 2.6.1", .tx2))
+    #expect(v("1.0.0-beta.4+120", "1.0.0-beta.5+123") == ("1.0.0-beta.4 · yours beta.5", .tx2))
+    #expect(v("nightly", "2.6.1+21") == ("nightly · yours 2.6.1", .tx2))
+    #expect(v(nil, "2.6.1+21") == ("unknown", .tx2))
+    // Nigdy bursztyn, dla żadnej pary wersji.
+    for a in ["1.0.0-beta.1+1", "1.1.0-beta.1+4", "2.6.1+21", "nightly", ""] {
+      for b in ["2.6.1+21", "dev", "1.0.0-beta.5+123"] {
+        #expect(v(a, b).1 != .amber, "\(a) / \(b)")
+        #expect(v(nil, b).1 != .amber)
+      }
+    }
+    for t in ["1.0.0-beta.5 · same as yours", "1.0.0-beta.4 · yours beta.5", "unknown", "1.1.0-beta.2 · yours 2.6.1"] { #expect(t.count <= 28) }
 
     let p = harness([peer(nora, "Nora", "active", version: "1.0.0-beta.4+120")])
     p.panel.focus(.person(nora))
-    #expect(p.m.lines.contains(.labeled("version", "1.0.0-beta.4 · yours beta.5", right: nil, tone: .amber, strong: false)))
-    #expect(p.texts.contains("ask Nora to update · things may fail"))
+    #expect(p.m.lines.contains(.labeled("version", "1.0.0-beta.4 · yours beta.5", right: nil, tone: .tx2, strong: false)))
+    #expect(!p.texts.contains { $0.contains("things may fail") || $0.contains("to update") })
+    #expect(p.row(nora)?.state == "paired")
     let q = harness([peer(nora, "Nora", "active", version: nil)])
     q.panel.focus(.person(nora))
-    #expect(q.m.lines.contains(.labeled("version", "unknown · older than yours", right: nil, tone: .amber, strong: false)))
-    #expect(q.texts.contains("ask Nora to update · things may fail"))
-    // Druga strona NOWSZA, obie od 1.1.0-beta.2: wiersz zwykły i bez prośby o aktualizację.
-    let r = PanelHarness(peers: [peer(nora, "Nora", "active", version: "2.7.0+30")], status: status())
-    r.selfVersion = "2.6.1+21"
-    r.on()
-    r.panel.focus(.person(nora))
-    #expect(r.m.lines.contains(.labeled("version", "2.7.0 · yours 2.6.1", right: nil, tone: .tx2, strong: false)))
-    #expect(!r.texts.contains { $0.contains("to update") })
+    #expect(q.m.lines.contains(.labeled("version", "unknown", right: nil, tone: .tx2, strong: false)))
+    #expect(!q.texts.contains { $0.contains("things may fail") })
+  }
+
+  /// Etap 1: stan pary z usługi w wierszu osoby: rozłączona (`gone`) i para do naprawy z jednym kluczem
+  /// `⌘↵ reconnect` (tylko przy `canReconnect`), naprawa w toku bez klucza, potrzebna aktualizacja z `⌘↵ ask to update`
+  /// po stronie nowszej i samą linią po stronie starszej. Starsza usługa (bez pól) = zwykły wiersz.
+  @Test func stanParyZUslugiWWierszuOsoby() {
+    func with(_ kv: [String: Any]) -> PanelHarness {
+      var x = peer(nora, "Nora", "active")
+      for (k, v) in kv { x[k] = v }
+      let p = harness([x])
+      p.panel.focus(.person(nora))
+      return p
+    }
+    let gone = with(["gone": true, "canReconnect": true, "protocol": 2, "needsUpdate": NSNull(), "repair": NSNull()])
+    #expect(gone.row(nora)?.state == "disconnected")
+    #expect(gone.texts.contains("Nora disconnected"))
+    #expect(gone.m.keys.first?.action == .reconnect(nora) && gone.keyWords.first == "⌘↵ reconnect")
+    #expect(!gone.m.keys.contains { $0.action == .askAgent(nora) })
+    let goneOld = with(["gone": true])
+    #expect(!goneOld.m.keys.contains { $0.action == .reconnect(nora) }, "bez canReconnect przycisku nie ma")
+    let auto = with(["repair": "auto", "canReconnect": true])
+    #expect(auto.row(nora)?.state == "reconnecting…")
+    #expect(!auto.m.keys.contains { if case .reconnect = $0.action { return true } else { return false } })
+    let they = with(["needsUpdate": "they", "protocol": 1])
+    #expect(they.row(nora)?.state == "needs an update")
+    #expect(they.texts.contains("Nora needs to update modularOS"))
+    #expect(they.keyWords.first == "⌘↵ ask to update")
+    let you = with(["needsUpdate": "you", "protocol": 3])
+    #expect(you.row(nora)?.state == "needs an update")
+    #expect(you.texts.contains("update modularOS to keep talking to Nora"))
+    #expect(!you.m.keys.contains { if case .askUpdate = $0.action { return true } else { return false } })
+    let plain = with([:])
+    #expect(plain.row(nora)?.state == "paired")
+    #expect(plain.keyWords == ["↵ ask", "⇥ ask agent", "space pause", "⌘⌫ remove"])
   }
 
   @Test func pauzaSpacjaOdRazuWznowienieTylkoCmdEnterObiePoZapisie() {

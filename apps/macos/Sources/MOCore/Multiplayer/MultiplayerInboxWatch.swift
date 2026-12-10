@@ -25,6 +25,9 @@
 //     nieobejrzane pytanie pary, koniec prośby, wyłączenie Multiplayera albo przyjmowania);
 //   · powiadomienie znika z Centrum powiadomień, gdy jego pytanie przestało czekać (odpowiedź, odmowa, wygaśnięcie,
 //     zamknięcie przez usługę), przy wyłączonym przyjmowaniu i przy wyłączonym Multiplayerze;
+//   · prośby agentów tego Maca czekające na „Send” (etap 4, `asksWaiting` z `GET board`) dolicza licznik w pasku menu;
+//     nie dają znaku przy wcięciu ani powiadomienia (prośba stoi w rozmowie z osobą, a przy osobie w kolumnie People
+//     kropka z `asksWaitingPeers`); bez odczytu zostaje poprzednia liczba, przy wyłączonym Multiplayerze zero;
 //   · w czasie odczytu pęku kluczy (`holding`, np. okno pęku czeka na człowieka po geście w panelu) strażnik
 //     przeczekuje: nic nie czyta, niczego nie dostarcza, nie zdejmuje znaku ani powiadomień.
 import Foundation
@@ -103,6 +106,10 @@ public final class MultiplayerInboxWatch {
   public private(set) var band: MultiplayerBandAsk?
   /// Czekające pytania (do licznika i do wiersza w Ustawieniach).
   public private(set) var waiting: [MultiplayerInboxRow] = []
+  /// Etap 4: prośby agentów tego Maca czekające na „Send” (`GET board`); do licznika w pasku menu.
+  public private(set) var asksWaiting = 0
+  /// Etap 4: pary, do których te prośby idą (kropka przy osobie w kolumnie People).
+  public private(set) var asksWaitingPeers: Set<String> = []
   public var onChange: (() -> Void)?
 
   /// - Parameters:
@@ -152,9 +159,17 @@ public final class MultiplayerInboxWatch {
         let peers = try? pr.get()
         self.client.inbox { [weak self] ir in
           guard let self else { return }
-          self.busy = false
-          guard !self.holding(), self.isOn(), case let .success(rows) = ir else { return }
-          self.apply(rows: rows, peers: peers, accepting: accepting)
+          if !self.holding(), self.isOn(), case let .success(rows) = ir { self.apply(rows: rows, peers: peers, accepting: accepting) }
+          // Etap 4: prośby agentów tego Maca (niezależne od przyjmowania pytań od osób).
+          self.client.asksWaiting { [weak self] br in
+            guard let self else { return }
+            self.busy = false
+            guard !self.holding(), self.isOn(), case let .success(a) = br,
+                  a.count != self.asksWaiting || a.peers != self.asksWaitingPeers else { return }
+            self.asksWaiting = a.count
+            self.asksWaitingPeers = a.peers
+            self.onChange?()
+          }
         }
       }
     }
@@ -163,9 +178,11 @@ public final class MultiplayerInboxWatch {
   /// Bez znaku i bez listy; `withdraw` zdejmuje też wszystkie dostarczone powiadomienia (Multiplayer wyłączony).
   private func clear(withdraw: Bool) {
     if withdraw { retract(shown); errors = [:] }
-    guard band != nil || !waiting.isEmpty else { return }
+    guard band != nil || !waiting.isEmpty || asksWaiting != 0 || !asksWaitingPeers.isEmpty else { return }
     band = nil
     waiting = []
+    asksWaiting = 0
+    asksWaitingPeers = []
     onChange?()
   }
 

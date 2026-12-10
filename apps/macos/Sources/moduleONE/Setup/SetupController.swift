@@ -684,7 +684,7 @@ final class SetupController: ObservableObject, @unchecked Sendable {
         if self.folders.isEmpty { self.selection.remove(.files) }
       }
     }
-    if let w = NSApp.keyWindow { p.beginSheetModal(for: w, completionHandler: done) } else { done(p.runModal()) }
+    if let w = NSApp.keyWindow { Modals.sheet(p, on: w, done: done) } else { done(Modals.run(p)) }
   }
 
   static func pathSentence(_ e: Error) -> String {
@@ -797,7 +797,7 @@ final class SetupController: ObservableObject, @unchecked Sendable {
       self.updateSheet()
       self.rebuild()
     }
-    if let w = NSApp.keyWindow { p.beginSheetModal(for: w, completionHandler: done) } else { done(p.runModal()) }
+    if let w = NSApp.keyWindow { Modals.sheet(p, on: w, done: done) } else { done(Modals.run(p)) }
   }
 
   private func saveSheet() {

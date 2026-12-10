@@ -619,17 +619,23 @@ export async function runDaemon(paths: DockPaths, opts: RunDaemonOptions = {}): 
     servingSince: () => core?.servingSince ?? null,
     // A new Codex task for another person's request: the binary from settings or the service's PATH (never the request).
     codexBin: () => resolveCodexBin(store.bins, paths.home),
-  }), { log }) : null;
+    // Etap 2: past sessions the agent that answers others may learn from (only in the projects the person ticked).
+  }), { log, sessionsRoot }) : null;
   if (mpFlow && mpRoutes) {
     mpFlow.install(mpRoutes);
     mpRoutes.originOf = (sid) => mpFlow.originOf(sid);
     mpRoutes.controlOf = (sid) => mpFlow.controlOf(sid);
+    mpRoutes.runs = () => mpFlow.mpRuns();
   }
   deps.serverOptions = { ...deps.serverOptions, remote: remote.serverHooks, ...(mpRoutes ? { multiplayer: mpRoutes } : {}),
-    ...(mpFlow ? { agentServiceRoots: () => mpFlow.codexTaskPids() } : {}),
+    ...(mpFlow ? { agentServiceRoots: () => [...mpFlow.codexTaskPids(), ...mpFlow.superagentPids()] } : {}),
     telemetry: telemetryServerHooks(tel),
     // `modularos report` and `modularos mark`: reports and setup-flow events go through the telemetry service.
-    agent: { ...(deps.serverOptions?.agent ?? {}), reports: {
+    agent: { ...(deps.serverOptions?.agent ?? {}),
+      // Etap 4, `/ask` from the terminal: the Multiplayer side and the outside sends under way (InputService).
+      ...(mpFlow ? { askBridge: () => (multiplayer?.enabled ? mpFlow.askBridge() : null) } : {}),
+      inputBusy: (sid: string) => core?.input.sendingTo(sid) === true,
+      reports: {
       refresh: () => tel.refreshSnapshot(),
       prepare: (i) => tel.agentReportPrepare(i),
       commit: (t) => tel.agentReportCommit(t),

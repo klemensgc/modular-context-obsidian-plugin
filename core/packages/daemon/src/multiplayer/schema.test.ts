@@ -3,8 +3,9 @@ import test from "node:test";
 import { readRemoteTask } from "./a2a-map";
 import { Consent } from "./consent";
 import assert from "node:assert/strict";
-import { ANSWER_MAX, ATTACHMENT_MAX, EXT_MP, EXT_SIG, QUOTE_MAX } from "./constants";
-import { encodeInviteLink, parseInviteLink, parsePairBody, parseSendMessage, safeText, sanitizeAddress, sanitizeLogin, SchemaError, scrubRemote } from "./schema";
+import { ANSWER_MAX, ATTACHMENT_MAX, EXT_MP, EXT_OWN, EXT_SIG, MP_PROTOCOL, QUOTE_MAX } from "./constants";
+import { compareVersions, encodeInviteLink, needsUpdate, parseInviteLink, parsePairBody, parseSendMessage, protocolFromHeader, safeText, sanitizeAddress, sanitizeLogin,
+  sanitizePeerRecord, SchemaError, scrubRemote } from "./schema";
 import { KeySigner } from "./signer";
 
 const meta = (over: Record<string, unknown> = {}) => ({ kind: "ask-person", senderTaskId: "mpo_1", ttlSeconds: 86400, returnContext: { hasReturnTo: false }, sentAt: 1, ...over });
@@ -27,6 +28,72 @@ test("a probe (ask only for the task this messageId made) is true or absent", ()
   assert.equal(parseSendMessage(body({ metadata: { [EXT_MP]: meta({ probe: true }) } })).meta.probe, true);
   bad(body({ metadata: { [EXT_MP]: meta({ probe: false }) } }), /probe/);
   bad(body({ metadata: { [EXT_MP]: meta({ probe: "yes" }) } }), /probe/);
+});
+
+test("note (protocol 2): only `update`, only on a request between people; any other value or any other new key is refused", () => {
+  assert.equal(parseSendMessage(body()).meta.note, null);
+  assert.equal(parseSendMessage(body({ metadata: { [EXT_MP]: meta({ note: "update" }) } })).meta.note, "update");
+  assert.equal(parseSendMessage(body({ metadata: { [EXT_MP]: meta({ kind: "ask-agent", note: "update" }) } })).meta.note, null, "read but dropped off a question to the person");
+  for (const v of ["Update", "upgrade", "", null, true, 1, { v: "update" }, ["update"]]) bad(body({ metadata: { [EXT_MP]: meta({ note: v }) } }), /metadata\.note/);
+  bad(body({ metadata: { [EXT_MP]: meta({ notes: "update" }) } }), /^metadata$/);
+  bad(body({ metadata: { [EXT_MP]: meta({ protocol: 2 }) } }), /^metadata$/);
+  bad(body({ metadata: { [EXT_MP]: meta({ note: "update", hint: "x" }) } }), /^metadata$/);
+  // An own-prompt never carries it.
+  bad(body({ extensions: [EXT_MP, EXT_SIG, EXT_OWN], metadata: { [EXT_MP]: meta({ kind: "own-prompt", own: { sid: "sess_abcdefgh" }, note: "update" }) } }), /metadata\.note/);
+});
+
+test("protocol header: digits 1..999 only, anything else (absent included) reads as 1", () => {
+  assert.equal(protocolFromHeader(undefined), 1);
+  assert.equal(protocolFromHeader("2"), 2);
+  assert.equal(protocolFromHeader("999"), 999);
+  for (const v of ["", "0", "1000", "-2", "2.0", "x", " 2", ["2", "3"], 2]) assert.equal(protocolFromHeader(v), 1, JSON.stringify(v));
+});
+
+test("needsUpdate: a protocol said wins; without one, a version older than 1.1.0-beta.2 or unreadable needs an update there", () => {
+  const k = KeySigner.generate().publicJwk();
+  const pair = (over: Record<string, unknown>) => ({ key: k, state: "active" as const, ...over });
+  assert.equal(needsUpdate(pair({ peerVersion: "1.1.0-beta.1" })), "they");
+  assert.equal(needsUpdate(pair({ peerVersion: "1.0.0-beta.5+123" })), "they");
+  assert.equal(needsUpdate(pair({ peerVersion: null })), null, "no version at all: no guess");
+  assert.equal(needsUpdate(pair({ peerVersion: "dev-build" })), "they", "unreadable version");
+  assert.equal(needsUpdate(pair({ peerVersion: "1.1.0-beta.2" })), null);
+  assert.equal(needsUpdate(pair({ peerVersion: "1.1.0-beta.7" })), null);
+  assert.equal(needsUpdate(pair({ peerVersion: "2.6.1" })), null);
+  assert.equal(needsUpdate(pair({ peerVersion: "2.6.1+4021" })), null);
+  // Once the Mac said its protocol (1 = no header, every build up to 2.6.1), the version kept since pairing no longer counts.
+  assert.equal(needsUpdate(pair({ peerVersion: "1.1.0-beta.1", peerProtocol: 1 })), null);
+  assert.equal(needsUpdate(pair({ peerVersion: "2.6.1", peerProtocol: 2 })), null);
+  assert.equal(needsUpdate(pair({ peerVersion: "9.0.0", peerProtocol: 3, peerProtocolMin: MP_PROTOCOL + 1 })), "you");
+  assert.equal(needsUpdate(pair({ peerVersion: "9.0.0", peerProtocol: 3, peerProtocolMin: 3 })), "you");
+  assert.equal(needsUpdate(pair({ peerVersion: "9.0.0", peerProtocol: 3, peerProtocolMin: MP_PROTOCOL })), null);
+  // Not a pair yet: nothing to say.
+  assert.equal(needsUpdate({ key: null, state: "invited-out" }), null);
+  assert.equal(needsUpdate(pair({ state: "invited-in", peerVersion: "1.1.0-beta.1" })), null);
+  // The order the app uses (semantic versioning, build metadata ignored).
+  assert.equal(compareVersions("1.1.0-beta.10", "1.1.0-beta.2"), 1);
+  assert.equal(compareVersions("1.1.0", "1.1.0-beta.9"), 1);
+  assert.equal(compareVersions("1.1.0-beta.2+7", "1.1.0-beta.2"), 0);
+  assert.equal(compareVersions("1.1", "1.1.0"), null);
+});
+
+test("pair record: protocol numbers and the sealed expectation are optional; out of shape they are dropped", () => {
+  const k = KeySigner.generate();
+  const base = { peerId: "peer_0000000000000001", login: "a@example.test", displayName: "A", address: "https://a.example.ts.net:8443", key: k.publicJwk(),
+    keyId: k.keyId(), state: "active", alwaysOpenQuestions: false, inviteId: null, createdAt: 1, updatedAt: 1, createdVia: "human" };
+  const r = sanitizePeerRecord({ ...base, peerProtocol: 2, peerProtocolMin: 1 })!;
+  assert.equal(r.peerProtocol, 2);
+  assert.equal(r.peerProtocolMin, 1);
+  for (const v of [0, 1000, 2.5, "2", null, -1]) {
+    const x = sanitizePeerRecord({ ...base, peerProtocol: v, peerProtocolMin: v })!;
+    assert.equal("peerProtocol" in x, false, String(v));
+    assert.equal("peerProtocolMin" in x, false, String(v));
+  }
+  const seal = { v: 1, sealedAt: 5, sig: "A".repeat(86) };
+  const out = { ...base, login: null, key: null, keyId: null, state: "invited-out", inviteId: "I".repeat(22), viaLink: true };
+  assert.equal(sanitizePeerRecord({ ...out, expectKeyId: k.keyId(), expectSeal: seal })!.expectKeyId, k.keyId());
+  assert.equal(sanitizePeerRecord({ ...out, expectKeyId: k.keyId() })!.expectKeyId, undefined, "no seal, no expectation");
+  assert.equal(sanitizePeerRecord({ ...out, expectKeyId: "short", expectSeal: seal })!.expectKeyId, undefined);
+  assert.equal(sanitizePeerRecord({ ...base, expectKeyId: k.keyId(), expectSeal: seal })!.expectKeyId, undefined, "only on an invite out");
 });
 
 test("unknown fields, server-owned ids and roles are refused", () => {

@@ -194,6 +194,52 @@ private let exposesOps = AgentOpKey.allCases.map(AgentOperations.spec).filter { 
     #expect(cause == .notAvailable)
   }
 
+  /// Etap 4: `do ask.install` (exposes, po kliknięciu karty) i `do ask.uninstall` (local) idą tą samą drogą co
+  /// „Install /ask” w People i w Settings › Multiplayer; instalacja wymaga dodatku Multiplayer (bez niego przyczyna
+  /// `plugin-off` i nic się nie dzieje), zdjęcie nie. `get ask.command` to sam stan instalacji.
+  @MainActor @Test func askInstallUninstallICommandIdaDrogaAplikacji() async {
+    #expect(AgentOperations.spec(.askInstall).opClass == .exposes && AgentOperations.spec(.askInstall).kind == .do)
+    #expect(AgentOperations.spec(.askUninstall).opClass == .local && AgentOperations.spec(.askUninstall).kind == .do)
+    #expect(AgentOperations.spec(.askCommand).opClass == .local && AgentOperations.spec(.askCommand).kind == .status)
+    #expect(AppOpsSettingsBackend.plugin(of: .askInstall) == .multiplayer && AppOpsSettingsBackend.plugin(of: .askUninstall) == nil)
+    let b = AppOpsSettingsBackend()
+    var calls: [String] = []
+    b.askInstall = { calls.append("install"); $0(true) }
+    b.askUninstall = { calls.append("uninstall"); $0(true) }
+    b.askCommand = { calls.append("status"); $0("partial") }
+    let multiplayer = b.apply.plugins.isOn(.multiplayer)
+    let installed: AppOpsCause?? = await withCheckedContinuation { k in
+      b.change(AppOpsChange(key: .askInstall, value: "", session: nil)) { k.resume(returning: .some($0)) }
+    }
+    if multiplayer {
+      #expect(installed == .some(nil) && calls == ["install"])
+    } else {
+      #expect(installed == .some(.pluginOff) && calls.isEmpty, "bez dodatku Multiplayer nic nie instaluje")
+      #expect(!b.ready(AppOpsChange(key: .askInstall, value: "", session: nil)))
+    }
+    calls = []
+    let removed: AppOpsCause?? = await withCheckedContinuation { k in
+      b.change(AppOpsChange(key: .askUninstall, value: "", session: nil)) { k.resume(returning: .some($0)) }
+    }
+    #expect(removed == .some(nil) && calls == ["uninstall"])
+    b.askUninstall = { $0(false) }
+    let failed: AppOpsCause?? = await withCheckedContinuation { k in
+      b.change(AppOpsChange(key: .askUninstall, value: "", session: nil)) { k.resume(returning: .some($0)) }
+    }
+    #expect(failed == .some(.applyError))
+    calls = []
+    let values: [AgentOpKey: String] = await withCheckedContinuation { k in b.read([.askCommand]) { k.resume(returning: $0) } }
+    #expect(values == [.askCommand: "partial"] && calls == ["status"])
+    // Domyślne wiązanie w przebiegu testów: nigdy prawdziwe CLI (odczyt bez wartości, zmiana nieudana).
+    let d = AppOpsSettingsBackend()
+    let none: [AgentOpKey: String] = await withCheckedContinuation { k in d.read([.askCommand]) { k.resume(returning: $0) } }
+    #expect(none.isEmpty)
+    let off: AppOpsCause?? = await withCheckedContinuation { k in
+      d.change(AppOpsChange(key: .askUninstall, value: "", session: nil)) { k.resume(returning: .some($0)) }
+    }
+    #expect(off == .some(.applyError))
+  }
+
   // MARK: pytanie aplikacji
 
   @MainActor @Test func exposesPytaMimoAskFalseIBezKliknieciaNicNieZmienia() {
@@ -845,8 +891,10 @@ private let exposesOps = AgentOpKey.allCases.map(AgentOperations.spec).filter { 
     s.remote = RemoteSnapshot()
     s.multiplayerOn = false
     s.multiplayer = MultiplayerStatus(enabled: true, listening: true, gate: "listening")
+    s.multiplayer?.agent = .init(alwaysAllow: 1, projects: 2, answersDay: 3)
     s.reach = false; s.inviteMade = false; s.confirmWaiting = false; s.pairWaiting = false
     s.pairs = MultiplayerRead.Pairs(macs: [.paired: 1], people: [.waitingForYou: 2])
+    s.newKeyWaiting = false; s.nearby = 2
     s.deviceConnected = false; s.driverInstalled = false; s.inputMonitoring = true
     s.updateBackground = true; s.previousAvailable = false; s.reports = false; s.installId = true
     s.sources = [.files: true, .gmail: false, .calendar: true, .whatsapp: false]
@@ -858,6 +906,7 @@ private let exposesOps = AgentOpKey.allCases.map(AgentOperations.spec).filter { 
     s.addContext = true
     s.addFolder = .cancelled
     s.superagentFile = AppOpsSuperagentFile(SuperagentFile.Status(state: .notes, bytes: 10, modified: Date()), now: Date())
+    s.askCommand = AskLinkState(result: "partial", skill: "edited", hook: "installed").commandWord
     for k in AgentOpKey.allCases {
       let spec = AgentOperations.spec(k)
       let v = AppOpsValues.value(k, s)

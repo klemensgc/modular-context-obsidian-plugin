@@ -160,6 +160,30 @@ test("invite, accept, confirm, confirm-key, resume and acceptRequests:true give 
   } finally { await apiN.close(); await apiS.close(); await r.close(); }
 });
 
+test("peers/reconnect (etap 1): another human gets 403 app-only and an agent 403, nothing leaves; the app reconnects the same pair in place", async () => {
+  const r = await startPeopleRig(["n", "s"]);
+  const { n, s } = r.n;
+  const apiN = await localApi(r, n), apiS = await localApi(r, s);
+  try {
+    assert.equal((await apiN.call("POST", "peers/invite", { address: s.address, displayName: "Sam" })).status, 200);
+    const inc = peerAt(s, n);
+    assert.equal((await apiS.call("POST", "peers/accept", { peerId: inc.peerId, keyId: inc.keyId })).status, 200);
+    const out = peerAt(n, s);
+    assert.equal((await apiN.call("POST", "peers/confirm", { peerId: out.peerId, keyId: out.keyId })).status, 200);
+    const before = JSON.stringify(peerAt(n, s));
+    const sent = wire(r);
+    for (const [who, error] of [[NOT_APP, "app-only"], [AGENT, "agent-caller"], [UNKNOWN, "peer-unknown"]] as const) {
+      const res = await apiN.call("POST", "peers/reconnect", { peerId: out.peerId }, who);
+      assert.deepEqual([res.status, res.json?.error], [403, error]);
+    }
+    assert.equal(wire(r), sent, "nothing left this Mac");
+    assert.equal(JSON.stringify(peerAt(n, s)), before, "nothing changed");
+    const ok = await apiN.call("POST", "peers/reconnect", { peerId: out.peerId });
+    assert.deepEqual([ok.status, ok.json.state, ok.json.peer.peerId, ok.json.peer.gone, ok.json.peer.canReconnect], [200, "active", out.peerId, false, true]);
+    assert.equal((await apiN.call("POST", "peers/reconnect", { peerId: "peer_0000000000000000" })).status, 404);
+  } finally { await apiN.close(); await apiS.close(); await r.close(); }
+});
+
 test("what the other person sees leaves only from the app: preview, send, answer, seen and a decline with a reason give 403 app-only to another human", async () => {
   const r = await startPeopleRig(["n", "s"]);
   const { n, s } = r.n;
@@ -228,14 +252,14 @@ test("pause, remove, declining an invite, turning acceptRequests off, a decline 
     assert.equal((await apiS.call("POST", `outbox/${id}/cancel`, {})).status, 200);
     assert.equal(s.core.store.getOutbound(id)!.state, "canceled");
     await n.core.acceptFrame({ t: "multiplayer.state", v: 1, n: 10, enabled: true, selfAddress: n.address, displayName: "N", selfLogin: n.login });
-    // Removing the pair: Sam's next question ends not-paired.
+    // Removing the pair: Sam's next question waits for a repair (Nora's Mac no longer knows his), it never ends.
     assert.equal((await apiN.call("POST", "peers/remove", { peerId: peerAt(n, s).peerId })).status, 200);
     const last = await sAsk("five");
-    assert.deepEqual([last.state, last.failReason], ["failed", "not-paired"]);
+    assert.deepEqual([last.state, last.heldReason, last.lastTry?.why, last.failReason], ["held", "not-paired", "repair", null]);
   } finally { await apiN.close(); await apiS.close(); await apiT.close(); await r.close(); }
 });
 
-test("removing a pair closes its open requests in the same write: no answer to them, nothing open after a restart, the next question ends not-paired", async () => {
+test("removing a pair closes its open requests in the same write: no answer to them, nothing open after a restart, the next question waits not-paired", async () => {
   const r = await startPeopleRig(["n", "s"]);
   const { n, s } = r.n;
   const apiN = await localApi(r, n), apiS = await localApi(r, s);
@@ -256,7 +280,7 @@ test("removing a pair closes its open requests in the same write: no answer to t
     const id2 = (await apiS.call("POST", "outbox/send", { previewToken: pv2.json.preview.previewToken })).json.task.id as string;
     await delivered(s, id2);
     const t2 = s.core.store.getOutbound(id2)!;
-    assert.deepEqual([t2.state, t2.failReason], ["failed", "not-paired"]);
+    assert.deepEqual([t2.state, t2.heldReason, t2.lastTry?.why], ["held", "not-paired", "repair"]);
   } finally { await apiN.close(); await apiS.close(); await r.close(); }
 });
 
@@ -376,7 +400,12 @@ test("a masked question or answer leaves only after the second consent checked b
     assert.equal(s.core.store.listOutbound().length, 0);
     const sent = await apiS.call("POST", "outbox/send", { previewToken: token, confirm: pv.json.preview.confirm });
     assert.equal(sent.status, 200, "the token was still valid");
+    // Etap 3: the thread says how many fragments were hidden; the count never leaves this Mac.
+    assert.equal(s.core.store.getOutbound(sent.json.task.id)!.hidden, pv.json.preview.masked.hits);
+    const th = await apiS.call("GET", `thread/${toN}`);
+    assert.equal(th.json.items.find((x: { id: string }) => x.id === sent.json.task.id).hidden, pv.json.preview.masked.hits);
     await delivered(s, sent.json.task.id);
+    assert.equal((n.core.store.listInbound()[0] as unknown as { hidden?: number }).hidden, undefined, "not on the wire");
     const inbound = n.core.store.listInbound()[0];
     const hash = (await apiN.call("GET", `inbox/${inbound.id}`)).json.card.contentHash;
     const weak = await apiN.call("POST", `inbox/${inbound.id}/answer`, { contentHash: hash, text: `Yes, ${HEX} is in.` });

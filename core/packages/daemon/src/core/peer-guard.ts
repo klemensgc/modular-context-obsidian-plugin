@@ -207,9 +207,11 @@ function sidFromArgs(args: string): string | null {
 /** Znaczniki środowiska sesji Claude Code (ustawiane w powłokach narzędzia Bash i ich dzieciach) i zadania Codexa
  *  uruchomionego na prośbę drugiej osoby (`MC_MP_CODEX_TASK=1`). Ten drugi ma sam proces `codex`; polecenia modelu
  *  dostają środowisko przez `shell_environment_policy.inherit="core"`, które go pomija, więc osierocone polecenie
- *  modelu nie jest nim rozpoznawane (agentem jest tylko przez łańcuch procesów, póki żyją rodzice). */
+ *  modelu nie jest nim rozpoznawane (agentem jest tylko przez łańcuch procesów, póki żyją rodzice).
+ *  Etap 2: agent odpowiadający innym (`MC_MP_AGENT_TASK=1`, Superagent) nie ma narzędzi uruchamiających polecenia;
+ *  znacznik jest po to, żeby jego proces nigdy nie uchodził za człowieka. */
 export function envHasAgent(env: string): boolean {
-  return /(?:^|\s)CLAUDECODE=1(?:\s|$)/.test(env) || /(?:^|\s)CLAUDE_CODE_ENTRYPOINT=/.test(env) || /(?:^|\s)MC_MP_CODEX_TASK=1(?:\s|$)/.test(env);
+  return /(?:^|\s)CLAUDECODE=1(?:\s|$)/.test(env) || /(?:^|\s)CLAUDE_CODE_ENTRYPOINT=/.test(env) || /(?:^|\s)MC_MP_(?:CODEX|AGENT)_TASK=1(?:\s|$)/.test(env);
 }
 
 /** Wyścig obietnicy z limitem czasu; po limicie wynik `onTimeout()`. */

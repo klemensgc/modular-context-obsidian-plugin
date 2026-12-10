@@ -289,10 +289,10 @@ async function main() {
     check(t?.declineText === 'Not today', 'reason text', t?.declineText);
   }
 
-  scen(4, 'Expiry after 10 minutes');
+  scen(4, 'Expiry after 24 hours');
   {
     const r = await ask('a', 'b', { quote: 'Decide later' });
-    await advance(10 * 60 * 1000 + 1000);
+    await advance(24 * 60 * 60 * 1000 + 1000);
     await L('b', 'tick');
     check((await inTaskBy('b', r.id)).state === 'expired', 'B REJECTED expired');
     const t = await until(async () => { const t = await outTask('a', r.id); return t.state === 'expired' ? t : null; }, 'A Expired', { ticks: ['a'], step: 20000 });
@@ -1280,7 +1280,7 @@ async function peopleScenarios() {
     check((await outTask('s', inbound.senderTaskId))?.answer?.text === 'Friday at 10.', 'after a restart the answer is still there');
   }
 
-  scen(43, 'Decline with a reason; expiry after 10 minutes on both sides');
+  scen(43, 'Decline with a reason; expiry after 24 hours on both sides');
   {
     const id = await askFrom('n', 's', 'Can you review my plan?');
     const inS = await until(() => inTaskBy('s', id), 'Sam receives', { ticks: ['n'] });
@@ -1290,7 +1290,7 @@ async function peopleScenarios() {
     check(t?.declineText === 'Not today', 'Nora sees the reason', t?.declineText);
     const id2 = await askFrom('n', 's', 'Decide later');
     await until(() => inTaskBy('s', id2), 'Sam receives', { ticks: ['n'] });
-    await advance(10 * 60 * 1000 + 1000);
+    await advance(24 * 60 * 60 * 1000 + 1000);
     await L('s', 'tick');
     check((await inTaskBy('s', id2)).state === 'expired', 'expired at Sam');
     check(!!(await until(async () => (await outTask('n', id2)).state === 'expired', 'Nora: Expired', { ticks: ['n'], step: 20000 })), 'Nora: Expired');
@@ -1347,7 +1347,7 @@ async function peopleScenarios() {
     check((await peerOf('n', 't'))?.state === 'unconfirmed', 'the pair with T is still unconfirmed');
   }
 
-  scen(46, 'Removed pair: Nora removes Sam; his open question cannot be answered, his next one ends not-paired, Nora has no open request after a restart');
+  scen(46, 'Removed pair: Nora removes Sam; his open question cannot be answered, his next one waits not-paired (repair), Nora has no open request after a restart');
   {
     const open = (await state('n')).inbox.find((x) => x.state === 'received');
     const rm = await api('n', 'POST', 'peers/remove', { peerId: (await peerOf('n', 's')).peerId });
@@ -1355,8 +1355,8 @@ async function peopleScenarios() {
     const late = await answerAs('n', open.id, 'late');
     check(late.status === 409, 'answering a request of a removed pair → 409', late.json);
     const id = await askFrom('s', 'n', 'Still there?');
-    const t = await until(async () => { const x = await outTask('s', id); return x?.state === 'failed' ? x : null; }, 'Sam: failed', { ticks: ['s'] });
-    check(t?.failReason === 'not-paired', 'not-paired', t?.failReason);
+    const t = await until(async () => { const x = await outTask('s', id); return x?.state === 'held' ? x : null; }, 'Sam: held', { ticks: ['s'] });
+    check(t?.heldReason === 'not-paired' && t?.lastTry?.why === 'repair', 'waits not-paired (repair)', [t?.heldReason, t?.lastTry]);
     await restartNode('n');
     const after = (await state('n')).inbox.filter((x) => x.state === 'received' || x.state === 'answering');
     check(after.length === 0, 'no open request at Nora after a restart', after.map((x) => x.state));
@@ -1584,7 +1584,7 @@ async function conversationScenarios({ APP, OTHER, askFrom, answerAs }) {
   {
     check((await peerOf('t', 's'))?.state === 'active' && (await peerOf('s', 't'))?.state === 'active', 'T and Sam are paired');
     // Questions T left open in earlier scenarios expire first (a pair has a limit of open requests).
-    await advance(11 * 60 * 1000);
+    await advance(24 * 60 * 60 * 1000 + 60 * 1000);
     for (const n of ['s', 't']) await L(n, 'tick');
     const on = await L('s', 'draft-real', { port: DOCKD.board, bin });
     check(on.status === 200, 'Sam\'s service composition is up', on.json);
@@ -1672,7 +1672,7 @@ async function conversationScenarios({ APP, OTHER, askFrom, answerAs }) {
 
   scen(69, 'Thread: T messages Sam from the thread field (an ordinary ask-person); Sam\'s agent drafts, Sam edits the draft and sends it; while Sam drafts, T\'s thread shows only network states; T\'s thread shows the edited answer written with Sam\'s agent');
   {
-    await advance(11 * 60 * 1000);
+    await advance(24 * 60 * 60 * 1000 + 60 * 1000);
     for (const n of ['s', 't']) await L(n, 'tick');
     check((await L('s', 'draft-real', { port: DOCKD.board, bin })).status === 200, 'Sam\'s service composition is up');
     const out = await message('Are the release notes ready?');

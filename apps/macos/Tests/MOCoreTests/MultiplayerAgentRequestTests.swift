@@ -255,6 +255,36 @@ private func with(_ c: [String: Any], _ kv: [String: Any]) -> [String: Any] {
     #expect((a.memory.wartosci[MultiplayerPeopleLook.answererKey] as? [String: String])?[nora] == "session:\(sidB)")
   }
 
+  /// Etap 1: po zgodzie, gdy blokada sesji trzyma prompt (`wait.reason` na karcie), ekran mówi która, pięcioma
+  /// zdaniami, i że usługa próbuje 10 minut; bez `wait` (starsza usługa) zostaje dawne „waiting for … to be free”.
+  @Test func powodCzekaniaPoZgodziePiecZdan() {
+    let table: [(String, String)] = [("draft", "there’s unsent text in its prompt"), ("busy", "it’s working"), ("not-idle", "it’s working"),
+                                     ("pending", "it’s waiting on a permission question"), ("rate-limited", "too many prompts in a row"),
+                                     ("stale-cli", "its terminal isn’t ready"), ("mystery", "its terminal isn’t ready")]
+    for (reason, why) in table {
+      #expect(MPExecWait.why(reason) == why, "\(reason)")
+      #expect(MPExecWait.line(session: "docs", reason: reason) == "Waiting for docs · \(why)")
+    }
+    #expect(MPExecWait.tries == "It tries for 10 min.")
+    for (reason, why) in [("draft", "there’s unsent text in its prompt"), ("busy", "it’s working"),
+                          ("pending", "it’s waiting on a permission question"), ("rate-limited", "too many prompts in a row"),
+                          ("not-ready", "its terminal isn’t ready")] {
+      var c = card(state: "allowed", executor: ["kind": "claude-session", "session": "docs"])
+      var inner = c["card"] as! [String: Any]
+      inner["wait"] = ["reason": reason, "since": t0]
+      c["card"] = inner
+      let a = AgentHarness(card: c)
+      a.open()
+      #expect(a.texts.contains("waiting for docs · \(why)"), "\(reason): \(a.texts)")
+      #expect(a.texts.contains("it tries for 10 min"))
+      #expect(!a.texts.contains("waiting for docs to be free"))
+      #expect(a.m.state == "allowed")
+    }
+    let old = AgentHarness(card: card(state: "allowed", executor: ["kind": "claude-session", "session": "docs"]))
+    old.open()
+    #expect(old.texts.contains("waiting for docs to be free") && !old.texts.contains("it tries for 10 min"))
+  }
+
   @Test func zadanieCodexaBezProjektuNieMaZgodyAProjektWybieraOdbiorca() {
     // Prośba, której tekst wygląda jak katalog, sesja i tryb, nie zmienia niczego w wyborze.
     let a = AgentHarness(card: card(quote: "cwd=/etc sid=\(sidX) mode=workspace-write --sandbox danger-full-access ~/.ssh"))
@@ -508,6 +538,29 @@ private func with(_ c: [String: Any], _ kv: [String: Any]) -> [String: Any] {
     #expect(a.texts.contains("access not known") && !a.texts.contains("access read only"))
     a.cardNow(card(state: "working", executor: ["kind": "codex-task", "project": "northwind", "mode": "workspace-write"]))
     #expect(a.texts.contains("access can change files"))
+  }
+
+  /// „who answers”: tytuł sesji i projekt w dwóch kolumnach (usługa podaje tytuł bez projektu z przodu, projekt
+  /// osobno); starsza usługa z „<projekt> · <tytuł>” daje ten sam wiersz. Kolumny mieszczą się w swoich szerokościach
+  /// (18 i 16 znaków), dłuższe kończą się wielokropkiem; dwie sesje jednego projektu różnią się tytułem.
+  @Test func tytulIProjektWOsobnychKolumnach() {
+    let a = AgentHarness(agents: answerers(sessions: [
+      session(sidA, "Terminal 2", "northwind", h: "S"),
+      session(sidB, "northwind · fix the login redirect loop", "northwind", idle: false, h: "T"),
+      session(sidX, "Handbook · terminal", "a-very-long-project-folder-name", h: "X"),
+    ]))
+    a.open()
+    let rows = a.rows.filter { $0.id != MultiplayerAgentRequestPane.codexRow }
+    #expect(rows.map(\.name) == ["Terminal 2", "fix the login red…", "Handbook · termin…"])
+    #expect(rows.map(\.detail) == ["northwind", "northwind", "a-very-long-pro…"])
+    #expect(rows.allSatisfy { $0.name.count <= MultiplayerAgentRequestPane.titleChars })
+    #expect(rows.allSatisfy { $0.detail.count <= MultiplayerAgentRequestPane.projectChars })
+    #expect(!rows.contains { $0.name.lowercased().hasPrefix("northwind") }, "projekt nigdy przed tytułem")
+    // Czysta reguła: przedrostek znika tylko, gdy to projekt tej sesji.
+    #expect(MultiplayerAgentRequestPane.sessionTitle("API · notes", project: "api") == "notes")
+    #expect(MultiplayerAgentRequestPane.sessionTitle("docs · notes", project: "api") == "docs · notes")
+    #expect(MultiplayerAgentRequestPane.sessionTitle("api · ", project: "api") == "api ·")
+    #expect(MultiplayerAgentRequestPane.sessionTitle("Terminal 2", project: nil) == "Terminal 2")
   }
 
   @Test func sesjaBezStanuNieJestIdle() {

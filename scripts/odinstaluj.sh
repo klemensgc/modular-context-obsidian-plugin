@@ -296,6 +296,57 @@ zdejmij_polecenie_usluga() {
   esac
 }
 
+# Polecenie /ask dla Claude Code (etap 4): skill skills/ask/SKILL.md i hook PreSkillShellCommand w settings.json.
+# Z usługą: `ask-link uninstall --json` (settings.json wraca bajt w bajt, póki nikt go nie zmienił). Bez usługi: tylko
+# skill ze znacznikiem i treścią równą SKILL_TEXT z ask-link/texts.ts; wpis hooka (adres /ask/typed) zostaje ze
+# zdaniem dla osoby (bez usługi hook i tak niczego nie blokuje).
+SKILL_ASK="$CLAUDE_DIR/skills/ask/SKILL.md"
+TEKSTY_ASK="$ROOT/core/packages/daemon/src/ask-link/texts.ts"
+szablon_ask() {
+  [ -f "$TEKSTY_ASK" ] || return 1
+  local znacznik
+  znacznik=$(sed -n 's/^export const SKILL_MARKER = "\(.*\)";$/\1/p' "$TEKSTY_ASK")
+  awk -v znacznik="$znacznik" '$0 == "export const SKILL_TEXT = [" { on = 1; next }
+    on && /^\]\.join\(/ { exit }
+    on { s = $0; sub(/^ +/, "", s); sub(/,$/, "", s)
+         if (s == "SKILL_MARKER") s = znacznik
+         else { sub(/^"/, "", s); sub(/"$/, "", s); gsub(/\\"/, "\"", s) }
+         printf "%s%s", (n++ ? "\n" : ""), s }' "$TEKSTY_ASK"
+}
+zdejmij_ask_po_znaczniku() {
+  if [ -f "$SKILL_ASK" ] && [ ! -L "$SKILL_ASK" ] && [ ! -L "$(dirname "$SKILL_ASK")" ] && grep -q 'modularOS /ask: installed by modularOS' "$SKILL_ASK"; then
+    if [ -n "$(szablon_ask)" ] && cmp -s <(szablon_ask) "$SKILL_ASK"; then
+      rm -f -- "$SKILL_ASK" && ok "the /ask command for Claude is gone"
+      rmdir -- "$(dirname "$SKILL_ASK")" 2>/dev/null || true
+    else
+      zmieniony_zostaje "$SKILL_ASK"
+    fi
+  fi
+  if [ -f "$CLAUDE_DIR/settings.json" ] && grep -q '127.0.0.1:[0-9]*/ask/typed' "$CLAUDE_DIR/settings.json"; then
+    uwaga "Remove the /ask entry (\"/ask/typed\", under PreSkillShellCommand) from the hooks section of $CLAUDE_DIR/settings.json by hand."
+  fi
+  return 0
+}
+zdejmij_ask_usluga() {
+  local wynik
+  MC_DOCK_LANG=en "$NODE" "$DOCKD" ask-link uninstall --json > "$TMPH/ask.json" 2> "$TMPH/ask.err" || true
+  wynik=$("$NODE" -e '
+    const fs = require("fs");
+    let d; try { d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); } catch { process.stdout.write("error"); process.exit(0); }
+    const edited = (Array.isArray(d.warnings) ? d.warnings : []).filter((w) => w && w.code === "edited" && typeof w.path === "string" && !w.path.includes("\n"));
+    process.stdout.write([d.error ? "error" : String(d.result), ...edited.map((w) => `edited\t${w.path}`)].join("\n"));
+  ' "$TMPH/ask.json" 2>/dev/null) || wynik="error"
+  local linia
+  while IFS= read -r linia; do
+    case "$linia" in edited*) zmieniony_zostaje "${linia#*	}" ;; esac
+  done <<< "$(sed 1d <<< "$wynik")"
+  case "$(head -n 1 <<< "$wynik")" in
+    uninstalled) ok "the /ask command for Claude is gone" ;;
+    nothing-to-remove) ;;
+    *) zdejmij_ask_po_znaczniku ;;
+  esac
+}
+
 # Oddanie hooków instalacji ze źródeł z kopii przepięcia: każdy plik musi mieć dziś sumę „po” z manifestu.
 oddaj_hooki() {
   local m="$PRZEP/manifest.tsv" rodzaj sc bylo tryb przed po kopia teraz zmienione="" tmp
@@ -377,14 +428,17 @@ if [ $HOOKI = 1 ]; then
     # Polecenie `modularos` w ~/.local/bin i notka dla Claude (Connect): przed przeniesieniem aplikacji i katalogu
     # usługi, bo usługa zdejmuje tylko pliki ze swojego stanu w tym katalogu (bez stanu: pliki ze znacznikiem).
     zdejmij_polecenie_usluga
+    zdejmij_ask_usluga
   else
     uwaga "the app has no daemon, so the hooks cannot be removed automatically."
     uwaga "Remove the entries with \"dock-hook\" from ~/.claude/settings.json (hooks section) and ~/.codex/hooks.json by hand."
     zdejmij_polecenie_po_znaczniku
+    zdejmij_ask_po_znaczniku
   fi
 fi
 # --bez-hookow: hooki zostają, ale polecenie i notka idą razem z aplikacją (skrypt sam, bez usługi).
 [ $BEZ_HOOKOW = 1 ] && zdejmij_polecenie_po_znaczniku
+[ $BEZ_HOOKOW = 1 ] && zdejmij_ask_po_znaczniku
 
 # Podpis odczytany przed przeniesieniem aplikacji: lista na końcu podaje prawdziwą nazwę tożsamości.
 PODPIS=$(autorytet_podpisu "$APP")

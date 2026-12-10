@@ -3,6 +3,8 @@
 // na `NSMenuItem`. Kolejność (§3.3):
 //
 //   nagłówek (szary, jedno zdanie §3.2; klik = widget, gdy widać go przy wcięciu — `StatusMenu`)
+//   [N requests are waiting for you ●]   Multiplayer: prośby czekające na Ciebie (`waitingCount`, z ukrytą sową People
+//                                         i bez); klik otwiera prośbę (People pod wcięciem albo Settings › Multiplayer)
 //   [podpowiedź „Follow agents in the widget to keep them on your list”]   są tylko agenci spoza listy (FOLLOW §2.5)
 //   [Restart Agents Service ●]            usługa nie działa
 //   [Update / Connect / Fix Claude Code Hooks… ● + zdanie]   hooki ≠ current, usługa działa (D6: tylko gdy trzeba)
@@ -30,6 +32,9 @@
 // „Talk to the modularOS guide…” stoi tylko przy włączonym przełączniku sterowania (`AgentSwitch.enabled`) i obecnym
 // Claude Code; otwiera pole przewodnika przy wcięciu z przygotowanym tekstem, a agent rusza dopiero po „Start”.
 // Separator nigdy pierwszy, ostatni ani dwa razy z rzędu. Teksty po angielsku (K0-87), tu, bo są testowane.
+//
+// Liczba obok ikony (`badge`): czekające prośby Multiplayera (`waitingCount`), bo „Hide” sowy People chowa ją zawsze
+// (MULTIPLAYER-OD-NOWA §3); zaległe rutyny są ukryte (`showsRoutineCount = false`) i niczego nie dokładają.
 import Foundation
 
 /// Stan usługi agentów (demona) w menu (`stopped` nadzorcy = `failed`, bo i tak trzeba ją ponowić).
@@ -164,6 +169,8 @@ public enum StatusMenuEntry: Equatable, Sendable {
   case askClaude
   /// „Visible in the notch ▸”: sowa People i Twoje Maki z ✓ (znacznik = widać przy wcięciu), klik przełącza.
   case notch(NotchMenu)
+  /// „1 request is waiting for you” / „N requests are waiting for you” (Multiplayer, z kropką): klik otwiera prośbę.
+  case peopleWaiting(Int)
 
   /// Pozycja z akcją (klikalna). Wiersze stanu i separatory — nie.
   public var isAction: Bool {
@@ -172,7 +179,7 @@ public enum StatusMenuEntry: Equatable, Sendable {
     case let .module(m): return m == .noDriver
     case .restartService, .hooks, .installUpdate, .updateApp, .restartToUpdate, .prepareFailed, .waiting, .sounds, .focus,
          .following, .restartForMode, .showGuide, .setupMac, .healthCheck, .settings, .checkUpdates, .quit, .glauka,
-         .glaukaDesk, .help, .perspective, .secrets, .setUp, .notesReady, .askClaude, .notch:
+         .glaukaDesk, .help, .perspective, .secrets, .setUp, .notesReady, .askClaude, .notch, .peopleWaiting:
       return true
     }
   }
@@ -183,7 +190,7 @@ public enum StatusMenuEntry: Equatable, Sendable {
   public var symbol: String? {
     switch self {
     case .header, .hint, .moreWaiting, .separator, .restartService, .installUpdate, .waiting, .restartForMode,
-         .pendingRequests, .preparingUpdate, .learning: return nil
+         .pendingRequests, .preparingUpdate, .learning, .peopleWaiting: return nil
     case .updateApp: return "arrow.down.circle"
     case .restartToUpdate: return "arrow.clockwise.circle"
     case .prepareFailed: return "exclamationmark.circle"
@@ -212,7 +219,7 @@ public enum StatusMenuEntry: Equatable, Sendable {
   /// Bursztynowa kropka 8 pt („czeka na ciebie”) przy pozycji.
   public var dot: Bool {
     switch self {
-    case .restartService, .installUpdate, .waiting, .restartForMode, .pendingRequests: return true
+    case .restartService, .installUpdate, .waiting, .restartForMode, .pendingRequests, .peopleWaiting: return true
     case let .hooks(h): return h.dot
     default: return false
     }
@@ -262,6 +269,11 @@ public struct StatusMenuInput: Equatable, Sendable {
   public var claudeCode: Bool = false
   /// Podmenu „Visible in the notch” (nil = żadnej pary, pozycji nie ma).
   public var notch: NotchMenu? = nil
+  /// Prośby Multiplayera czekające na Ciebie (`NotchVisibility.waitingCount`; 0 bez Multiplayera): wiersz u góry menu
+  /// i liczba obok ikony, także przy ukrytej sowie People.
+  public var waitingCount: Int = 0
+  /// Zaległe przypomnienia rutyn (`/api/health` → `routines.due`); przy ikonie tylko przy `showsRoutineCount`.
+  public var routinesDue: Int = 0
 
   public init(daemon: StatusMenuDaemon = .running, agents: MenuAgents = .empty, hooks: HooksState? = .current,
               update: StatusMenuUpdate? = nil, runsDevice: Bool = false, module: DisplayIndicator = .absent,
@@ -284,6 +296,7 @@ public struct StatusMenuInput: Equatable, Sendable {
 public enum StatusMenuLayout {
   public static func entries(_ i: StatusMenuInput) -> [StatusMenuEntry] {
     var out: [StatusMenuEntry] = [.header(header(i))]
+    if i.waitingCount > 0 { out.append(.peopleWaiting(i.waitingCount)) }
     let running = i.daemon == .running
     if running, let h = hint(i) { out.append(.hint(h)) }
     if i.daemon == .failed { out.append(.restartService) }
@@ -367,6 +380,27 @@ public enum StatusMenuLayout {
   }
 
   // MARK: teksty
+
+  /// Liczba zaległych rutyn przy ikonie: rutyny są ukryte w interfejsie (kod i licznik z `/api/health` zostają).
+  public static let showsRoutineCount = false
+
+  /// Tekst obok ikony w pasku menu: „ N” przy czekających prośbach Multiplayera, inaczej pusto (rutyny tylko przy
+  /// `showsRoutineCount`, dziś wyłączonym).
+  public static func badge(_ i: StatusMenuInput) -> String {
+    if i.waitingCount > 0 { return " \(i.waitingCount)" }
+    return showsRoutineCount && i.routinesDue > 0 ? " \(i.routinesDue)" : ""
+  }
+
+  /// Wiersz u góry menu i dopisek w podpowiedzi ikony: „1 request is waiting for you” / „N requests are waiting for you”.
+  public static func peopleWaiting(_ n: Int) -> String {
+    n == 1 ? "1 request is waiting for you" : "\(n) requests are waiting for you"
+  }
+
+  /// Podpowiedź i etykieta dostępności ikony: „modularOS — <nagłówek>”, przy czekających prośbach z ich liczbą.
+  public static func iconLine(_ i: StatusMenuInput) -> String {
+    let line = "modularOS — " + header(i)
+    return i.waitingCount > 0 ? line + " · " + peopleWaiting(i.waitingCount) : line
+  }
 
   /// WP-REMOTE §11 (ten sam tekst co `RemotePane.menuLine`).
   public static let remoteSignIn = "A device wants to sign in"

@@ -13,8 +13,13 @@
 // odczyt pęku kluczy kontrolera biegnie na własnej kolejce szeregowej (`MultiplayerVaultQueue.background`), więc
 // systemowe okno pęku nie zatrzymuje wcięcia, menu paska ani zamykania aplikacji (`close()`).
 // Panel Settings › Multiplayer jest w aplikacji (`panelShipped: true`): tylko jego gest zapisuje `switch-v1`.
+// Strażnik wejścia (`MultiplayerServeGuard`, MULTIPLAYER-OD-NOWA §2.2 i §9) stoi obok kontrolera: dostaje każdą zmianę
+// kontrolera (`onChange`), wybudzenie, zmianę sieci (`NWPathMonitor`) i takt co 30 s; przy włączonym Multiplayerze sam
+// odczytuje `tailscale serve` i odtwarza brakujące wejście. W przebiegu testów stoi na atrapie, która niczego nie
+// uruchamia (jak dawne `MultiplayerInviteBox.liveServe()`), więc testy aplikacji nigdy nie wołają Tailscale.
 import AppKit
 import MOCore
+import Network
 
 /// Czy na tym Macu był już świadomy gest Multiplayera. Liczy się wyłącznie to, co leży poza pękiem kluczy (pęku przy
 /// starcie nie czytamy): własny znacznik pierwszego gestu, flaga dodatku włączona ręcznie, pamięć osób i zaproszeń
@@ -65,6 +70,12 @@ final class MultiplayerWiring {
   static let shared = MultiplayerWiring(.app)
 
   let controller: MultiplayerController
+  /// Strażnik wejścia z Tailscale (port 8443) przy włączonym Multiplayerze.
+  let entrance: MultiplayerServeGuard
+  /// Takt strażnika (co `entranceTick` s) i obserwator sieci: stoją od aktywacji do wyłączenia dodatku.
+  private var entranceTimer: Timer?
+  private var pathMonitor: NWPathMonitor?
+  static let entranceTick: TimeInterval = 30
   private let deps: MultiplayerWiringDeps
   private let sink = SupervisorFrameSink()
   private var probing = false
@@ -97,10 +108,22 @@ final class MultiplayerWiring {
         }
       },
       log: { log($0) }, panelShipped: true, pendingStore: deps.memory, vaultQueue: .background())
+    let c = controller
+    // Multiplayer włączony na tym Macu tak, jak go widać (ponowny odczyt pęku przy włączonym nie gasi strażnika).
+    let enabled = { [weak c] in c?.shownOnThisMac ?? false }
+    entrance = TestRun.isActive
+      ? MultiplayerServeGuard(runner: RefusingRunner(), isExecutable: { _ in false }, isEnabled: enabled)
+      : MultiplayerServeGuard(store: deps.memory, log: { log($0) }, isEnabled: enabled)
     controller.onVaultRead = { [weak self] st in
       guard let self, self.rememberSwitch, st.switchedOn else { return }
       self.deps.memory.set(true, forKey: MultiplayerArming.gestureKey)
     }
+    controller.onChange = { [weak self] in self?.entrance.update() }
+  }
+
+  /// Atrapa procesu dla przebiegu testów: Tailscale nigdy się nie uruchamia.
+  private struct RefusingRunner: TailscaleRunner {
+    func run(path: String, args: [String], env: [String: String], timeout: TimeInterval) -> (status: Int32, out: Data)? { nil }
   }
 
   /// Ekran Multiplayer w Ustawieniach był otwarty: włączony przełącznik z odczytu pęku zostaje zapamiętany jako gest.
@@ -115,6 +138,18 @@ final class MultiplayerWiring {
   /// Logika panelu Settings › Multiplayer: klient tras w procesie aplikacji (`LocalHTTP`), kopiowanie komendy
   /// do schowka (aplikacja jej nie wykonuje), potwierdzenia usunięcia oknem systemowym z „Cancel” jako przyciskiem
   /// domyślnym (Enter nie usuwa).
+  /// Okno, przy którym potwierdzenie staje jako arkusz: klasyczne okno aplikacji (Settings) na ekranie, najpierw to
+  /// z klawiaturą. nil (kliknięcie z sowy, okna schowane) = osobne okno na bieżącym pulpicie.
+  static func sheetHost() -> NSWindow? {
+    let ok = { (w: NSWindow?) -> Bool in
+      guard let w = w as? SettingsPanelWindow else { return false }
+      return w.isClassic && w.isVisible && w.isOnActiveSpace && !w.isMiniaturized && w.attachedSheet == nil
+    }
+    if ok(NSApp.keyWindow) { return NSApp.keyWindow }
+    if ok(NSApp.mainWindow) { return NSApp.mainWindow }
+    return NSApp.orderedWindows.first { ok($0) && $0.title == "Settings" }
+  }
+
   func makePanel(port: @escaping () -> Int, serviceTooOld: Bool) -> MultiplayerPanel {
     let name = TailscaleProbe.commandName(TailscaleProbe.install(pathEnv: loginPath))
     return MultiplayerPanel(
@@ -133,7 +168,9 @@ final class MultiplayerWiring {
         let b = a.addButton(withTitle: button)
         b.hasDestructiveAction = true
         b.keyEquivalent = ""
-        done(a.runModal() == .alertSecondButtonReturn)
+        // Arkusz przy oknie Settings (rodzic najpierw na wierzch, także spod cudzej aplikacji po kliku z sowy); bez
+        // okna alert modalny na bieżącym pulpicie (`Modals`, #343: samodzielne `runModal` stawało poza pulpitem).
+        Modals.present(a, on: MultiplayerWiring.sheetHost(), .multiplayerRemove) { r in done(r == .alertSecondButtonReturn) }
       },
       log: { log($0) }, memory: deps.memory,
       selfVersion: DaemonSupervisor.appVersion(info: Bundle.main.infoDictionary),
@@ -171,7 +208,12 @@ final class MultiplayerWiring {
       },
       metals: { UserDefaults.standard.object(forKey: MultiplayerPeopleLook.metalKey) as? [String: String] ?? [:] },
       log: { log($0) })
-    w.onChange = { WidgetController.shared.multiplayerChanged() }
+    w.onChange = { [weak w] in
+      // Etap 4: kropka przy osobie w kolumnie People, do której prośba agenta tego Maca czeka na „Send”.
+      RightSurfaceStore.shared.people.setAskPeers(w?.asksWaitingPeers ?? [])
+      WidgetController.shared.multiplayerChanged()
+      StatusMenu.shared.waitingChanged()
+    }
     watch = w
     let t = Timer(timeInterval: MultiplayerInboxWatch.interval, repeats: true) { [weak w] _ in w?.tick() }
     RunLoop.main.add(t, forMode: .common)
@@ -183,7 +225,18 @@ final class MultiplayerWiring {
   /// wcięciem na osobnym `MultiplayerPanel` (te same trasy i ta sama zgoda co ekran w Ustawieniach; rodzaj rozstrzyga
   /// karta usługi). Gdy prawa powierzchnia nie może stać (widget poza ekranem), ekran pytania w oknie Ustawień.
   /// Bramka: flaga `experimental.multiplayer`, czyli dodatek Multiplayer (`Plugins` czyta tę samą flagę).
+  /// Etap 3: prośba od osoby otwiera rozmowę z tą osobą pod wcięciem (w niej wpis prośby z Allow · Always allow ·
+  /// Decline). Bez znanej osoby albo gdy prawa powierzchnia nie może stać: pełna karta jak dotąd.
   func openQuestion(_ id: String) {
+    guard Flags.standard.multiplayer else { return }
+    let peer = bandAsk.flatMap { $0.questionId == id ? $0.peerId : nil }
+      ?? RightSurfaceStore.shared.peopleModel.inbox.first { $0.id == id }?.peerId
+    if let peer, RightSurfaceController.shared.showThread(peer) { return }
+    openQuestionCard(id)
+  }
+
+  /// Pełna karta prośby pod wcięciem („More…”, „Reply myself”, wybór zadania), inaczej Ustawienia.
+  func openQuestionCard(_ id: String) {
     guard Flags.standard.multiplayer else { return }
     if RightSurfaceController.shared.showQuestion(id, make: { makePanel(port: { AppConfig.paths.port }, serviceTooOld: false) }) {
       return
@@ -204,6 +257,32 @@ final class MultiplayerWiring {
   func openInSettings(_ id: String) {
     guard Flags.standard.multiplayer else { return }
     SettingsWindow.openMultiplayer(question: id)
+  }
+
+  /// Czekające prośby do licznika na ikonie modularOS w pasku menu: to samo, co liczy sowa People (pytania od osób
+  /// i prośby do agentów z odczytu skrzynki plus karta osoby w „Waiting for you”), z ukrytą sową i bez, oraz prośby
+  /// agentów tego Maca czekające na „Send” (etap 4, `asksWaiting` z `GET board`). Zero bez Multiplayera. Zmiany
+  /// zgłaszają odczyt skrzynki (`watch.onChange`) i model People (`WidgetController.setPeopleOwl`).
+  var waitingCount: Int {
+    let on = OwnDraftStore.multiplayerShown()
+    let m = RightSurfaceStore.shared.peopleModel
+    let asks = (bandAsk?.count ?? 0) + (watch?.asksWaiting ?? 0)
+    return NotchVisibility.waitingCount(asks: on ? asks : 0, pairing: on && (m.pairRequest || m.consentWaiting),
+                                        multiplayerOn: on)
+  }
+
+  /// Klik w wiersz „N requests are waiting for you” w menu ikony: pytanie albo prośba do agenta otwiera swoją kartę pod
+  /// wcięciem (albo ekran w Settings, gdy prawa powierzchnia nie może stać), karta osoby i prośba agenta tego Maca
+  /// czekająca na „Send” otwierają People (albo stronę Multiplayera z „Waiting for you”). Prawa powierzchnia stoi przy wcięciu niezależnie od sowy, więc ukryta
+  /// sowa zostaje ukryta. Nic nie wysyła.
+  func openWaiting() {
+    guard Flags.standard.multiplayer else { return }
+    if let a = bandAsk {
+      openQuestion(a.questionId)
+      return
+    }
+    if RightSurfaceController.shared.showPairCard() { return }
+    SettingsWindow.show(section: .multiplayer)
   }
 
   /// Odczyt skrzynki od razu (po decyzji na karcie pod wcięciem licznik sowy nie czeka na swój takt). Tylko czyta.
@@ -234,6 +313,7 @@ final class MultiplayerWiring {
     } else {
       running = false
       stopWatch()
+      stopEntrance()
       if let o = wakeObserver {
         deps.wake.removeObserver(o)
         wakeObserver = nil
@@ -242,6 +322,7 @@ final class MultiplayerWiring {
       deps.withdrawAll()
     }
     controller.refresh()
+    entrance.update()
   }
 
   /// Pierwszy świadomy gest w panelu (Turn on, Invite, przyjęcie albo potwierdzenie pary): znacznik zostaje na
@@ -265,7 +346,10 @@ final class MultiplayerWiring {
     runProbe()
     guard !running else { return }
     running = true
-    if deps.watches { startWatch() }
+    if deps.watches {
+      startWatch()
+      startEntrance()
+    }
     deps.delivered { [weak self] ids in self?.watch?.adopt(ids) }
     if wakeObserver == nil {
       wakeObserver = deps.wake.addObserver(
@@ -273,10 +357,35 @@ final class MultiplayerWiring {
     }
   }
 
-  /// Wybudzenie: sonda i od razu jeden odczyt skrzynki (pytania sprzed uśpienia nie czekają na takt). Tylko czyta.
+  /// Wybudzenie: sonda, od razu jeden odczyt skrzynki (pytania sprzed uśpienia nie czekają na takt) i odczyt wejścia
+  /// z wyzerowaną przerwą (strażnik odtwarza wejście, gdy go brak).
   private func woke() {
     runProbe()
     if let f = deps.wokeInbox { f() } else { readInboxNow() }
+    entrance.woke()
+  }
+
+  /// Takt strażnika wejścia i obserwator zmian sieci (sam strażnik nic nie robi przy wyłączonym Multiplayerze).
+  private func startEntrance() {
+    if entranceTimer == nil {
+      let t = Timer(timeInterval: Self.entranceTick, repeats: true) { [weak self] _ in self?.entrance.tick() }
+      RunLoop.main.add(t, forMode: .common)
+      entranceTimer = t
+    }
+    if pathMonitor == nil {
+      let m = NWPathMonitor()
+      m.pathUpdateHandler = { [weak self] _ in DispatchQueue.main.async { self?.entrance.networkChanged() } }
+      m.start(queue: DispatchQueue(label: "com.receptionos.moduleone.multiplayer.path", qos: .utility))
+      pathMonitor = m
+    }
+    entrance.update()
+  }
+
+  private func stopEntrance() {
+    entranceTimer?.invalidate()
+    entranceTimer = nil
+    pathMonitor?.cancel()
+    pathMonitor = nil
   }
 
   private func stopWatch() {

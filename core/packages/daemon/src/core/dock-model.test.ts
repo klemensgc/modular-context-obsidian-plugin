@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boardSafeName, buildDockAgent, fallbackDockName, hookBucket, isCliPlaceholder, isFallbackDockName, isPathName, isTempDir, stripLeadingPaths, type DockFacts, type DockSessionFacts, type DockTerminalFacts } from "./dock-model";
+import { boardSafeName, buildDockAgent, fallbackDockName, hookBucket, isCliPlaceholder, isFallbackDockName, isPathName, isTempDir, sessionTitle, stripLeadingPaths, type DockFacts, type DockSessionFacts, type DockTerminalFacts } from "./dock-model";
 import type { JudgeVerdict } from "./judge";
 import type { ClaudeAgentInfo, TranscriptInfo } from "./claude-agents";
 
@@ -183,4 +183,32 @@ test("brak session (albo session null) → wynik bajt w bajt jak przed hookami",
     // Rekord niepewny (z CLI) też niczego nie zmienia.
     assert.deepStrictEqual(buildDockAgent(NOW, facts({ ...c, session: rec({ phaseSrc: "cli", certainty: "probable" }) })), base);
   }
+});
+
+// Multiplayer lists (who answers, where the answer goes back, the request card) name a session by its short task title,
+// the project stands beside it as its own label. The board's names stay as they are.
+test("sessionTitle: '<folder> · ' dropped only for the session's own folder; fallback tails become titles; project apart", () => {
+  const repo = "/Users/x/work/repo";
+  assert.deepEqual(sessionTitle("repo · terminal 2", repo), { title: "Terminal 2", project: "repo" });
+  assert.deepEqual(sessionTitle("repo · terminal", repo), { title: "New session", project: "repo" });
+  assert.deepEqual(sessionTitle("repo · background", repo), { title: "Background session", project: "repo" });
+  assert.deepEqual(sessionTitle("Repo · fix login", repo), { title: "fix login", project: "repo" }, "any case");
+  assert.deepEqual(sessionTitle("repo-a1f", repo), { title: "New session", project: "repo" }, "Claude's <folder>-<hex> names nothing");
+  assert.deepEqual(sessionTitle("REPO-0b", repo), { title: "New session", project: "repo" });
+  // A real title stays: another word in front, the folder without the separator, a dash title that is not hex.
+  assert.deepEqual(sessionTitle("api · notes on the release", repo), { title: "api · notes on the release", project: "repo" });
+  assert.deepEqual(sessionTitle("repository cleanup", repo), { title: "repository cleanup", project: "repo" });
+  assert.deepEqual(sessionTitle("repo-docs", repo), { title: "repo-docs", project: "repo" });
+  assert.deepEqual(sessionTitle("Fix the dock", repo), { title: "Fix the dock", project: "repo" });
+  // A temporary folder is no project; its own prefix still goes.
+  const tmp = "/private/var/folders/ab/xyz/T/mc-dock-mars-ab12cd-89";
+  assert.deepEqual(sessionTitle("mc-dock-mars-ab12cd-89 · terminal 1", tmp), { title: "Terminal 1", project: null });
+  assert.deepEqual(sessionTitle("Analytics", "/tmp/x"), { title: "Analytics", project: null });
+  // No folder: the name as it is (the board already says "Terminal N" / "New session" without one).
+  assert.deepEqual(sessionTitle("Terminal 3", ""), { title: "Terminal 3", project: null });
+  assert.deepEqual(sessionTitle("repo · terminal 2", null), { title: "repo · terminal 2", project: null });
+  assert.deepEqual(sessionTitle("", repo), { title: "New session", project: "repo" });
+  // The board's own names are untouched.
+  assert.equal(fallbackDockName("repo", 2), "repo · terminal 2");
+  assert.equal(isFallbackDockName("repo · terminal 2"), true);
 });

@@ -51,7 +51,7 @@ enum ReportExporter {
         done?(ok ? url : nil)
       }
     }
-    if let window { panel.beginSheetModal(for: window, completionHandler: finish) } else { finish(panel.runModal()) }
+    if let window { Modals.sheet(panel, on: window, .savePanel, done: finish) } else { finish(Modals.run(panel, .savePanel)) }
   }
 
   /// „Napisz do wsparcia”: raport do pliku tymczasowego, szkic maila z załącznikiem (wysyła użytkownik).

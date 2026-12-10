@@ -320,7 +320,9 @@ test("a pair counts only with the installation key's seal: one added to peers.js
     try {
       const client = new PeerClient({ signer: x, now: r.clock.now, connect: () => ({ protocol: "http:", host: "127.0.0.1", port: serve.port }) });
       const res = await client.send(n.address, back.signer.publicJwk(), { message: {} });
-      assert.deepEqual(res, { kind: "refused", status: 403, error: null }, "403 with an empty body");
+      // A sender of protocol 2 gets the readable refusal, signed by this Mac's key; trust is not touched.
+      assert.deepEqual([res.kind, res.status, (res as { json?: unknown }).json], ["error", 403, { error: "not-paired" }], "a signed not-paired");
+      assert.equal(back.trust.byId("peer_00000000000000aa")!.untrusted, true, "still untrusted");
     } finally { await serve.close(); }
     await back.close();
     back = null;
@@ -334,7 +336,7 @@ test("a pair counts only with the installation key's seal: one added to peers.js
     try {
       const client = new PeerClient({ signer: s.core.signer, now: r.clock.now, connect: () => ({ protocol: "http:", host: "127.0.0.1", port: fromS.port }) });
       const res = await client.send(n.address, back.signer.publicJwk(), { message: {} });
-      assert.deepEqual(res, { kind: "refused", status: 403, error: null }, "Sam's genuine key gets an empty 403 too");
+      assert.deepEqual([res.kind, res.status, (res as { json?: unknown }).json], ["error", 403, { error: "not-paired" }], "Sam's genuine key gets the same refusal");
       assert.equal(back.store.listInbound().length, 0, "nothing was created");
     } finally { await fromS.close(); }
   } finally { await back?.close(); await r.close(); }

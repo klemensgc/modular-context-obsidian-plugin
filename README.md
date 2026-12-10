@@ -78,7 +78,7 @@ they act. modularOS is the first. Modular context, the method this repository st
 | **Answer in place** | A question or a permission request opens as a card: click an answer, or **Allow** or **Deny** under the full command. | on |
 | **+** | Start an agent from the notch: type the task, pick a folder, click **Start**. | on |
 | **Ask Claude to change it** | Say "turn off the sound" in Claude Code; it runs `modularos set notch.sound=off` and asks you first. Every ordinary change prints an `undo:` line. | on after **Connect** |
-| **[Multiplayer](#multiplayer)** | A teammate asks you, or one of your agents, from their own Mac. | on, silent until you start it |
+| **[Multiplayer](#multiplayer)** | A teammate asks you, or your agent, from their own Mac or with `/ask` in Claude Code. | on, silent until you start it |
 | **Phone** | Answer and prompt your agents from your phone, on a page your Mac serves over Tailscale. | off: **Settings › Plugins › Phone**, then **Remote access** |
 | **Glauka** | An owl that turns what you say or type into a prompt and proposes the agent for it. Nothing is sent until you click. | off: **Settings › Plugins › Glauka** |
 | **Advisors** | Four roles that give a second opinion when you ask: The Builder, The Physicist, The Closer, The Strategist. | off: **Settings › Plugins › Agent Gallery** |
@@ -88,13 +88,17 @@ they act. modularOS is the first. Modular context, the method this repository st
 
 ## Multiplayer
 
-Ask a person you trust, or one of their agents, without leaving your session. A request to your agent opens as a
-card by the notch, and nothing runs on your Mac until you click **Allow**.
+Ask a person you trust, or their agent, without leaving your session: `/ask <name> <question>` in Claude Code. A
+request to your agent opens in your conversation with that person under the notch, and nothing runs on your Mac until
+you click **Allow**, or **Always allow** for that person.
 
+- **Your agent only reads.** A fresh Claude Code process answers with `Read`, `Glob` and `Grep`, in the projects you
+  ticked for others, and nothing else: no shell, no writes, no network. **Hold answers for review** lets you read an
+  answer before it leaves.
 - **Nothing listens until you say so.** The plugin is on in **Settings › Plugins**, but nothing listens and nothing is
-  sent until you turn Multiplayer on in its settings, click **Create invite link**, or **Connect** with a pasted link.
+  sent until you turn Multiplayer on in its settings, invite someone, or click **Connect** on an invite link.
 - **Tailscale on both Macs.** Requests travel over your Tailscale network, signed by each Mac, with no server of ours
-  in between. **Let people reach this Mac** runs the one `tailscale serve` line for you.
+  in between. Turning Multiplayer on opens the entrance in Tailscale, and the app keeps it open.
 - **Your own Macs too.** Pair them the same way; with **Other Macs** on, they show next to the dots.
 - **Text only.** Between two people it carries questions and requests to an agent: no files, no chains of requests.
 
@@ -152,7 +156,7 @@ The agents service listens on `127.0.0.1` only. This is what goes out, and how t
 | Anthropic or OpenAI | Everything that uses a model runs `claude -p` or `codex exec` on your own account. That includes the supervisor, when it is on: when a session finishes, waits for you or looks stuck, it sends the new part of that conversation and the bottom of its terminal screen, masked, and gets back a short status. | the supervisor is off by default without the Obsidian plugin; with the plugin's agent board on, **Agent board: supervisor** in its settings turns it off. Capped at 60 model calls an hour and 800 a day |
 | `api.anthropic.com` | A connectivity check: one `HEAD` request every 30 seconds. | no switch; it carries no data |
 | GitHub | Release downloads, the daily update check, the plugin's skills list. | **Install updates automatically** in **Settings › About** stops the install, not the check; in the Obsidian plugin's settings, **Install the modularOS app automatically** stops the plugin's own check and download of the app |
-| Another Mac, your phone | Multiplayer requests, with secrets of known shapes masked, and the Phone page, both over your Tailscale network. Phone notifications, when you turn them on, go through your phone's push service (Apple's, on an iPhone), end-to-end encrypted: an agent's name and "needs you" or "finished", never the question. | both stay silent until you start them |
+| Another Mac, your phone | Multiplayer requests and answers, including what your agent writes from the projects you ticked for others, with secrets of known shapes masked, and the Phone page, both over your Tailscale network. Phone notifications, when you turn them on, go through your phone's push service (Apple's, on an iPhone), end-to-end encrypted: an agent's name and "needs you" or "finished", never the question. | both stay silent until you start them |
 | ElevenLabs | Only if you paste your own ElevenLabs key: the text Glauka says aloud, on your key. | **Glauka's voice**: **this Mac**, or remove the key |
 | Us, when you press send | A report you write in **Report a problem…**, also when reports are off. | do not press send |
 

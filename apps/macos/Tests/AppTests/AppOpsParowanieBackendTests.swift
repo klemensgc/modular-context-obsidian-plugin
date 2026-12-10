@@ -109,7 +109,7 @@ private final class Rig {
     escape: { [unowned self] in MultiplayerSettingsActions.escape(panel, $0) })
   lazy var box = MultiplayerInviteBox(
     invite: MultiplayerInviteModel(client: MultiplayerClient(transport: service), copy: { [unowned self] in copied.append($0) }),
-    serve: MultiplayerServeModel(runner: NoTailscale(), isExecutable: { _ in false }))
+    entrance: MultiplayerServeGuard(runner: NoTailscale(), isExecutable: { _ in false }, isEnabled: { false }))
   /// Strona Multiplayera „otwarta” przez backend (atrapa okna: licznik zamiast okna).
   var pageOpened = 0
   lazy var ex: AppOpsExecutor = {

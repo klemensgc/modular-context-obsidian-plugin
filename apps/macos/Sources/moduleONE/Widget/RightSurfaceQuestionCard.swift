@@ -679,7 +679,10 @@ struct RightSurfaceRequestCard: View {
           pending
         case .reason:
           reason
-        case .answering, .answered, .ended:
+        case .ownerReply:
+          after
+          ownerReplyField
+        case .answering, .answered, .ended, .proposal, .ownerAsk, .held:
           after
         }
         if let s = card.sentence {
@@ -724,9 +727,15 @@ struct RightSurfaceRequestCard: View {
     }
   }
 
-  /// Propozycja, zakres i (po „Choose another”) lista sesji.
+  /// Propozycja, zakres i (po „Choose another”) lista sesji. Etap 2: gdy Twój agent może odpowiedzieć, karta mówi
+  /// to jednym zdaniem, a sesje stoją dopiero pod „More”.
   @ViewBuilder private var pending: some View {
-    if let from = card.answerFrom {
+    if card.canAllowAgent && !choosing {
+      agentOffer
+    } else if let line = card.agentLine, !choosing {
+      Text(verbatim: line).font(WidgetUI.sans(12)).foregroundStyle(WidgetUI.tx2).fixedSize(horizontal: false, vertical: true)
+      if card.answerFrom != nil { proposalOrNothing }
+    } else if let from = card.answerFrom {
       proposal(from)
     } else if card.noSession {
       Text(verbatim: "No Claude Code session on this Mac can answer.").font(WidgetUI.sans(12)).foregroundStyle(WidgetUI.tx2)
@@ -752,6 +761,43 @@ struct RightSurfaceRequestCard: View {
         button(i).fixedSize()
       }
     }
+  }
+
+  @ViewBuilder private var proposalOrNothing: some View {
+    if let from = card.answerFrom { proposal(from) }
+  }
+
+  /// Etap 2: „Your agent answers” i projekty, które przeczyta (bez ramki w ramce: jeden gęsty wiersz).
+  private var agentOffer: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: "Your agent answers").font(WidgetUI.sans(13, .semibold)).foregroundStyle(WidgetUI.tx)
+      if !card.agentProjects.isEmpty {
+        Text(verbatim: "Reads \(card.agentProjects.joined(separator: ", ")) · only reads").font(WidgetUI.sans(12))
+          .foregroundStyle(WidgetUI.tx2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 9)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WidgetUI.option))
+    .accessibilityElement(children: .combine)
+  }
+
+  /// Etap 2: pole odpowiedzi na pytanie agenta (pisanie idzie przez panel, jak powód odmowy).
+  private var ownerReplyField: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      if card.reply.isEmpty {
+        Rectangle().fill(WidgetUI.tx).frame(width: 1.5, height: 15)
+        Text(verbatim: "Your reply").font(WidgetUI.sans(13)).foregroundStyle(WidgetUI.dim).padding(.leading, 2)
+      } else {
+        (Text(verbatim: card.reply).foregroundColor(WidgetUI.tx) + Text(verbatim: "▏").foregroundColor(WidgetUI.tx))
+          .font(WidgetUI.sans(13)).fixedSize(horizontal: false, vertical: true)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(WidgetUI.option))
   }
 
   private func proposal(_ from: String) -> some View {
@@ -838,6 +884,12 @@ struct RightSurfaceRequestCard: View {
         Text(verbatim: s).font(WidgetUI.sans(13, .medium)).foregroundStyle(tone(card.statusTone))
           .fixedSize(horizontal: false, vertical: true)
       }
+      if let n = card.statusNote {
+        // Etap 2: propozycja agenta, jego pytanie i trzymana odpowiedź to treść do przeczytania, nie przypis.
+        let content = [.proposal, .ownerAsk, .ownerReply, .held].contains(card.phase)
+        Text(verbatim: n).font(WidgetUI.sans(content ? 13 : 12)).foregroundStyle(content ? WidgetUI.tx : WidgetUI.dim)
+          .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+      }
     }
   }
 
@@ -870,6 +922,14 @@ struct RightSurfaceRequestCard: View {
     switch card.phase {
     case .loading:
       out = [Item(title: "Later", look: .secondary, act: .close)]
+    case .pending where card.canAllowAgent && !choosing:
+      // Etap 2: Allow (Twój agent odpowiada), Always allow (także następne prośby tej osoby), More (sesje), Decline.
+      out.append(Item(title: "Allow", look: .primary, enabled: card.agentReady, act: .run(.allowSuperagent),
+                      help: card.agentReady ? "Your agent reads and answers this one" : "Ready in a moment"))
+      out.append(Item(title: "Always allow", look: .secondary, enabled: card.agentReady, act: .run(.alwaysAllowSuperagent),
+                      help: "Your agent answers \(card.name) from now on, without asking you"))
+      if !card.choices.isEmpty { out.append(Item(title: "More", look: .quiet, act: .toggleChoices, help: "Pick a session instead")) }
+      out.append(Item(title: "Decline", look: .quiet, enabled: card.canDecline, act: .run(.armDecline)))
     case .pending:
       out.append(Item(title: "Allow", look: .primary, enabled: card.canAllow, act: .run(.allowAgent),
                       help: card.allowSoon ? "Ready in a moment" : (card.canAllow ? "Let this session answer" : "Choose a session first")))
@@ -879,12 +939,29 @@ struct RightSurfaceRequestCard: View {
       } else if card.noSession {
         out.append(Item(title: "Open in Settings", look: .secondary, act: .settings))
       }
+      // Etap 2: agent nie ma projektów do czytania — droga do listy w Ustawieniach.
+      if card.agentLine != nil && !choosing && !card.noSession {
+        out.append(Item(title: "Choose projects…", look: .secondary, act: .settings))
+      }
       out.append(Item(title: "Decline", look: .quiet, enabled: card.canDecline, act: .run(.armDecline)))
     case .reason:
       out = [Item(title: "Decline", look: .primary, act: .run(.sendDecline)), Item(title: "Back", look: .secondary, act: .run(.back))]
     case .answering:
+      if card.canStart { out.append(Item(title: card.startTitle, look: .primary, act: .run(.startAgent))) }
       if card.canStop { out.append(Item(title: "Stop", look: .secondary, act: .run(.stopWork))) }
       out.append(Item(title: "Done", look: .quiet, act: .close))
+    case .proposal:
+      out.append(Item(title: "Start an agent", look: .primary, enabled: card.canStart, act: .run(.startAgent),
+                      help: "A new Claude Code session in the project gets this request"))
+      out.append(Item(title: "Decline", look: .quiet, act: .run(.stopWork)))
+    case .ownerAsk:
+      out.append(Item(title: "Reply", look: .primary, act: .run(.armOwnerReply)))
+      out.append(Item(title: "Stop", look: .quiet, act: .run(.stopWork)))
+    case .ownerReply:
+      out = [Item(title: "Send", look: .primary, enabled: !card.reply.trimmingCharacters(in: .whitespaces).isEmpty, act: .run(.sendOwnerReply)),
+             Item(title: "Back", look: .secondary, act: .run(.back))]
+    case .held:
+      out = [Item(title: "Send", look: .primary, act: .run(.sendHeldAnswer)), Item(title: "Later", look: .quiet, act: .close)]
     case .answered, .ended:
       out = [Item(title: "Done", look: .primary, act: .close)]
     }

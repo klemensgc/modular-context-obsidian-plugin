@@ -107,6 +107,14 @@ public final class MultiplayerController {
   /// skrzynka i powiadomienia przeczekują zamiast gasnąć. Nic nie jest w tym czasie wysyłane. Wyłączenie i reset
   /// klucza gestem zdejmują ten stan od razu.
   public var inboxHolds: Bool { reading && wantEnabled && !disablePending }
+  /// Multiplayer widać na tym Macu: włączony albo w ponownym odczycie pęku przy włączonym (`inboxHolds`, np. Enter
+  /// w polu wątku czyta pęk przed wysyłką). Bramka widoczności powierzchni (People, sowa, pole wiadomości, okno po
+  /// prawej), nie akcji: do wyniku odczytu nic nie wychodzi (panel odkłada gest), a wyłączenie i reset klucza gestem
+  /// gaszą ją od razu. Bez niej każdy gest na ekranie osoby zamykał pole, okno i sowę, a odłożony gest przepadał.
+  public var shownOnThisMac: Bool {
+    let s = status
+    return s.sectionVisible && (s.enabledOnThisMac || inboxHolds) && !s.disablePending
+  }
 
   /// Obserwator początku i końca każdego odczytu pęku (panele Ustawień i karty pytania; słabe odniesienie do
   /// właściciela, więc zamknięty panel znika z listy sam).

@@ -1,52 +1,104 @@
 // Settings › Plugins › Multiplayer w oknie klasycznym: części strony z `MultiplayerSettingsClassic` (MOCore) w palecie
 // okna i komponentach innych stron (wiersz z nazwą, opisem i kontrolką po prawej, przełącznik `SettingsSwitchStyle`,
-// przyciski w wierszu, kreski między wierszami). Kolejność: Status (zdanie i przełącznik Multiplayera), Waiting for
-// you (karty decyzji z kodem i przyciskami, widoczne bez fokusu), Connected (My Macs, People: klik w wiersz rozwija
-// szczegóły i przyciski), Invite (link, Mac po adresie, parowanie kodem zwinięte, „Let people reach this Mac”), This
-// week, Connection details (zwinięte). Ekrany pod stroną (osoba, pytanie od osoby, prośba do agenta) w tym samym stylu:
+// przyciski w wierszu, kreski między wierszami). Kolejność (etap 5, jedna strona jak czat): Status (zdanie, jeden
+// przełącznik Multiplayera i jedna linia zdrowia wejścia ze strażnika `MultiplayerServeGuard`), Waiting for you (karty
+// decyzji widoczne bez fokusu; nowy klucz to jedna linia i „Trust new key” albo „Compare code”, Remove w menu „…”),
+// People (najpierw osoby, potem mały podpis „Your Macs” i własne Maki, każdy z przełącznikiem „Let this Mac send prompts
+// here”; klik w wiersz rozwija przyciski, Remove bez okna potwierdzenia), Invite („+ Invite”: Maki tej samej sieci
+// Tailscale z `tailscale status` bez pary tutaj, sprawdzone przez usługę, i jedna linia „Copy invite link”), miejsce na
+// etap 2 (`agentRead`: projekty agenta, „Always allow”, „Hold answers for review”), Details (zwinięte: kod tego Maca, parowanie kodem, Mac po adresie, wklejenie linku). Strona
+// jest tylko ciemna jak całe okno ustawień (`SettingsPanelWindow` stawia `darkAqua`, paleta `WindowTokens.Classic`). Ekrany pod stroną (osoba, pytanie od osoby, prośba do agenta) w tym samym stylu:
 // pełne zdania, stan słowami, każda pozycja modelu jako przycisk-kapsułka. Czcionka systemowa; krój maszynowy tylko dla kodu, adresu, linku i polecenia.
 // Bez słów o klawiszach; klawiatura działa dalej po cichu (okno przekazuje klawisze panelowi). Żaden przycisk zgody
 // ani przełącznik nie bierze fokusu klawiatury (`mpControl`, decyzja: `MultiplayerSettingsClassic.takesKeyboardFocus`),
 // więc Enter i spacja ich nie uruchomią; żaden przycisk nie jest domyślny.
-// Widok niczego nie robi sam: kliknięcia idą do `MultiplayerSettingsActions` (`MultiplayerPanel`), liczby „This week”
-// z `MultiplayerWeekBox` (odczyty lokalnej usługi, bez wysyłki). Przy wyłączonym Multiplayerze strona pokazuje
-// i „Create invite link”, i pole wklejenia: oba kliknięcia są gestem włączenia, a link albo dołączenie rusza dopiero
-// przy nasłuchu. „Let people reach this Mac” (`MultiplayerServeModel`) uruchamia polecenie Tailscale wyłącznie po
-// kliknięciu człowieka: przełącznik w wierszu, „Create invite link” albo „Connect” na karcie wklejonego linku (te dwa
-// przyciski włączają wejście w tym samym kliknięciu, gdy jest wyłączone; mówi to jedno zdanie przy przycisku). Przy
-// błędzie polecenie stoi do skopiowania przy klikniętym przycisku, a przełącznik zostaje wyłączony.
+// Widok niczego nie robi sam: kliknięcia idą do `MultiplayerSettingsActions` (`MultiplayerPanel`), lista Maców sieci
+// z `MultiplayerNearbyBox` (odczyt `tailscale status --json` i `peers/nearby`, bez wysyłki do drugiego Maca poza dwoma
+// odczytami usługi). Przy wyłączonym Multiplayerze strona pokazuje „Copy invite link”, a link otwarty z
+// `modularos://` jako kartę „Connect with”: oba kliknięcia są gestem włączenia, a link albo dołączenie rusza dopiero
+// przy nasłuchu. Jeden przełącznik (MULTIPLAYER-OD-NOWA §2.2): gest włączenia szturcha strażnika wejścia (on sam
+// odczytuje `tailscale serve` i je odtwarza) i, gdy usługa ma zapisane `acceptRequests:false`, po nasłuchu raz woła
+// `.acceptRequests(true)`; gest wyłączenia zdejmuje wejście otwarte stąd. Zapisane `acceptRequests:false` bez gestu
+// to jedna cicha linia „Questions from people are paused · Resume”. Przy nieudanej naprawie polecenie stoi do
+// skopiowania pod „Show details”.
 import AppKit
 import Combine
 import MOCore
 import SwiftUI
 
-/// Liczby „This week” dla strony: odczyt `GET outbox` i `GET inbox` przy otwartej stronie z nasłuchującym
-/// Multiplayerem, najczęściej co 15 s. W przebiegu testów bez czytnika (nic nie idzie na port usługi).
-final class MultiplayerWeekBox: ObservableObject {
-  static let shared = MultiplayerWeekBox()
-  /// nil = bez odczytów (testy, uprząż kadrów); uprząż wpisuje `week` sama.
-  static var reader: MultiplayerWeekReader? = TestRun.isActive ? nil : MultiplayerWeekReader(
-    client: MultiplayerClient(transport: LocalMultiplayerTransport(port: { AppConfig.paths.port })))
-  static let interval: TimeInterval = 15
+/// Etap 5: Maki tej samej sieci Tailscale dla „+ Invite”. Odczyt `tailscale status --json` poza wątkiem głównym (ten
+/// sam jedyny odczyt co Get started), potem `peers/nearby` w usłudze (które z nich odpowiadają jako modularOS). Tylko
+/// po kliknięciu „+ Invite”. W przebiegu testów nic się nie uruchamia (uprząż wpisuje `rows` sama).
+final class MultiplayerNearbyBox: ObservableObject {
+  static var shared = MultiplayerNearbyBox()
+  /// nil = bez odczytów (testy).
+  static var probe: TailscaleProbe? = TestRun.isActive ? nil : TailscaleProbe(runner: ProcessTailscaleRunner(),
+    pathEnv: ProcessInfo.processInfo.environment["PATH"])
+  static var client: MultiplayerClient? = TestRun.isActive ? nil
+    : MultiplayerClient(transport: LocalMultiplayerTransport(port: { AppConfig.paths.port }))
 
-  @Published var week: MultiplayerWeek?
-  private var reading = false
-  private var lastRead: Date?
+  @Published var open = false
+  @Published var looking = false
+  @Published var rows: [MultiplayerNearby.Row] = []
+  @Published var macs: [MPNearbyMac] = []
+  /// Lista była czytana choć raz (`multiplayer.nearby` ma wartość dopiero wtedy).
+  var looked = false
 
-  func refresh(force: Bool = false) {
-    guard let r = Self.reader, !reading else { return }
-    if !force, let t = lastRead, Date().timeIntervalSince(t) < Self.interval { return }
-    reading = true
-    lastRead = Date()
-    r.read { [weak self] w in
-      guard let self else { return }
-      self.reading = false
-      if let w, w != self.week { self.week = w }
+  /// Klik „+ Invite”: otwiera albo zamyka listę; przy otwarciu czyta ją od nowa.
+  func openOrClose(paired: Set<String>) {
+    open.toggle()
+    if open { look(paired: paired) }
+  }
+
+  func look(paired: Set<String>) {
+    guard let probe = Self.probe, let client = Self.client, !looking else { return }
+    looking = true
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let macs = probe.statusJSON().map(MultiplayerNearby.candidates(fromStatusJSON:)) ?? []
+      DispatchQueue.main.async {
+        guard let self else { return }
+        self.macs = macs
+        guard !macs.isEmpty else { self.rows = []; self.looking = false; return }
+        client.nearby(addresses: macs.map(\.address)) { [weak self] r in
+          guard let self else { return }
+          self.looking = false
+          self.looked = true
+          self.rows = MultiplayerNearby.rows(macs, answers: (try? r.get()) ?? [], paired: paired)
+        }
+      }
     }
+  }
+
+  /// Loginy z `tailscale whois` dla adresów par czekających na „Trust new key” albo „Pair” (tylko przy fladze
+  /// tożsamości). Czytane w tle przy otwartej stronie; panel bierze z pamięci, nigdy nie czeka na Tailscale.
+  @Published var whoisLogins: [String: String] = [:]
+  private var resolving: Set<String> = []
+
+  func resolve(_ addresses: [String]) {
+    guard let probe = Self.probe else { return }
+    let todo = addresses.filter { whoisLogins[$0] == nil && !resolving.contains($0) }
+    guard !todo.isEmpty else { return }
+    resolving.formUnion(todo)
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let macs = probe.statusJSON().map(MultiplayerNearby.candidates(fromStatusJSON:)) ?? []
+      var got: [String: String] = [:]
+      for a in todo { if let ip = macs.first(where: { $0.address == a })?.ip, let l = probe.whoisLogin(ip: ip) { got[a] = l } }
+      DispatchQueue.main.async {
+        guard let self else { return }
+        self.resolving.subtract(todo)
+        self.whoisLogins.merge(got) { _, n in n }
+      }
+    }
+  }
+
+  /// Login z `whois` dla adresu pary, gdy zgadza się z loginem pary (inaczej nil: usługa i tak by odmówiła).
+  func login(for peer: MultiplayerPeer) -> String? {
+    guard let l = whoisLogins[peer.address], TailscaleWhois.same(l, peer.login) else { return nil }
+    return l
   }
 }
 
-/// Link z zaproszeniem i wiersz Tailscale strony: stan tylko w pamięci procesu aplikacji. Link znika przy zamknięciu
+/// Link z zaproszeniem i linia zdrowia wejścia: stan linku tylko w pamięci procesu aplikacji. Link znika przy zamknięciu
 /// okna ustawień i przy zejściu ze strony (`forget`). W przebiegu testów nic nie idzie na port usługi i nic nie
 /// uruchamia Tailscale (atrapy).
 final class MultiplayerInviteBox: ObservableObject {
@@ -55,17 +107,18 @@ final class MultiplayerInviteBox: ObservableObject {
 
   @Published private(set) var rev = 0
   let invite: MultiplayerInviteModel
-  let serve: MultiplayerServeModel
-  /// Który przycisk ostatnio włączał wejście (przy nim stoi wynik, gdy się nie udało); nil = przełącznik w wierszu.
-  enum ReachFrom: Equatable { case create, connect }
-  var reachFrom: ReachFrom?
+  /// Strażnik wejścia (w aplikacji ten sam co w `MultiplayerWiring`).
+  let entrance: MultiplayerServeGuard
+  /// Gest włączenia w tym przebiegu czeka na nasłuch, żeby raz wznowić pytania (`acceptRequests:false` w usłudze).
+  var resuming = false
   private var closing: NSObjectProtocol?
 
-  init(invite: MultiplayerInviteModel = MultiplayerInviteBox.liveInvite(), serve: MultiplayerServeModel = MultiplayerInviteBox.liveServe()) {
+  init(invite: MultiplayerInviteModel = MultiplayerInviteBox.liveInvite(),
+       entrance: MultiplayerServeGuard = MultiplayerInviteBox.liveEntrance()) {
     self.invite = invite
-    self.serve = serve
+    self.entrance = entrance
     invite.onChange = { [weak self] in self?.rev += 1 }
-    serve.onChange = { [weak self] in self?.rev += 1 }
+    entrance.onChange = { [weak self] in self?.rev += 1 }
     closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) {
       [weak self] n in
       if n.object is SettingsPanelWindow { self?.invite.forget() }
@@ -80,10 +133,14 @@ final class MultiplayerInviteBox: ObservableObject {
     }, log: { log($0) })
   }
 
-  static func liveServe() -> MultiplayerServeModel {
-    TestRun.isActive
-      ? MultiplayerServeModel(runner: Refusing(), isExecutable: { _ in false }, log: { _ in })
-      : MultiplayerServeModel(log: { log($0) }, store: UserDefaults.standard)
+  /// Strażnik aplikacji; w przebiegu testów osobny, na atrapie (Tailscale się nie uruchamia, Multiplayer wyłączony).
+  static func liveEntrance() -> MultiplayerServeGuard {
+    TestRun.isActive ? refusingEntrance() : MultiplayerWiring.shared.entrance
+  }
+
+  /// Strażnik na atrapie: brak binarki, żadnego procesu, żadnego zapisu ustawień.
+  static func refusingEntrance(isEnabled: @escaping () -> Bool = { false }) -> MultiplayerServeGuard {
+    MultiplayerServeGuard(runner: Refusing(), isExecutable: { _ in false }, isEnabled: isEnabled)
   }
 
   /// Atrapa dla przebiegu testów: usługa nie odpowiada, Tailscale się nie uruchamia.
@@ -96,8 +153,8 @@ final class MultiplayerInviteBox: ObservableObject {
 struct MultiplayerClassicView: View {
   let model: MultiplayerPaneModel
   var actions = MultiplayerSettingsActions()
-  @ObservedObject var week = MultiplayerWeekBox.shared
   @ObservedObject var box = MultiplayerInviteBox.shared
+  @ObservedObject var nearby = MultiplayerNearbyBox.shared
   typealias UI = SettingsClassicUI
 
   /// „Invite” z Get started: strona otwiera się na części „Invite someone” z fokusem w polu adresu.
@@ -125,30 +182,49 @@ struct MultiplayerClassicView: View {
 
   /// Stan strony dla „Create invite link”: przełącznik zapisany i usługa słucha.
   static func readiness(_ m: MultiplayerPaneModel) -> (on: Bool, listening: Bool) {
-    let listening = MultiplayerSettingsClassic.page(m).group(.week) != nil
+    let listening = MultiplayerSettingsClassic.page(m).lists != nil
     return (listening || m.state.hasPrefix("on"), listening)
   }
 
-  /// Klik „Create invite link”: przy wyłączonym Multiplayerze ten sam gest co „Turn on” (zapis `switch-v1`); przy
-  /// wyłączonym „Let people reach this Mac” ten sam klik je włącza (prośba drugiej osoby musi tu dojść).
+  /// Klik „Copy invite link” (i „Send link” przy starszym Macu): link powstaje i od razu idzie do schowka (ta sama droga
+  /// co „Allow” karty `do multiplayer.invite`: `createAndCopy`, gest człowieka); gotowy link kopiuje się bez nowego. Przy
+  /// wyłączonym Multiplayerze ten sam gest co „Turn on” (zapis `switch-v1`), a link powstaje przy nasłuchu; zawsze
+  /// szturcha strażnika wejścia (prośba drugiej osoby musi tu dojść).
   static func createLink(_ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel, _ actions: MultiplayerSettingsActions) {
-    reach(box, from: .create)
+    box.entrance.kick()
     let r = readiness(model)
-    box.invite.create(on: r.on, listening: r.listening) { actions.perform(.turnOn) }
+    box.invite.createAndCopy(on: r.on, listening: r.listening) { turnOn(box, actions) }
   }
 
-  /// Wejście tego Maca włączone kliknięciem przycisku linku, gdy jest wyłączone (ta sama droga co przełącznik).
-  /// Wołane wyłącznie z akcji przycisków „Create invite link” i „Connect”.
-  static func reach(_ box: MultiplayerInviteBox, from: MultiplayerInviteBox.ReachFrom) {
-    guard box.serve.state != .on, box.serve.state != .working else { return }
-    box.reachFrom = from
-    box.serve.turnOn()
+  /// Gest włączenia Multiplayera (przełącznik, „Create invite link”, „Connect”): zapis `switch-v1`, szturchnięcie
+  /// strażnika i jedno wznowienie pytań po nasłuchu, gdy usługa ma je zapisane jako wyłączone.
+  static func turnOn(_ box: MultiplayerInviteBox, _ actions: MultiplayerSettingsActions) {
+    actions.perform(.turnOn)
+    box.resuming = true
+    box.entrance.switched(true)
   }
 
-  /// Zdanie przy przycisku linku, gdy wejście jest wyłączone (nil = włączone, nic nie trzeba mówić).
-  static func reachLine(_ box: MultiplayerInviteBox, name: String?) -> String? {
-    guard box.serve.state != .on else { return nil }
-    return name.map { IC.alsoReach($0) } ?? IC.alsoReachInvite
+  /// Klik w przełącznik Multiplayera: pozycja modelu (`turn on` / `turn off`) i ten sam gest dla wejścia i pytań.
+  /// Wyłączenie zdejmuje wejście otwarte stąd (tylko port 8443).
+  static func switchClicked(_ k: MPKey, _ box: MultiplayerInviteBox, _ actions: MultiplayerSettingsActions) {
+    switch k.action {
+    case .turnOn: turnOn(box, actions)
+    case .turnOff:
+      click(k, actions)
+      box.resuming = false
+      box.entrance.switched(false)
+    default: click(k, actions)
+    }
+  }
+
+  /// Wznowienie pytań po geście włączenia: raz, przy pierwszym nasłuchu, i tylko gdy usługa ma `acceptRequests:false`
+  /// (ta sama akcja co „Resume”). Włączenie, które utknęło, zdejmuje oczekiwanie bez wywołania.
+  static func resumeIfAsked(_ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel, _ actions: MultiplayerSettingsActions) {
+    guard box.resuming else { return }
+    if stuck(model.state) != nil { box.resuming = false; return }
+    guard let l = MultiplayerSettingsClassic.page(model).lists else { return }
+    box.resuming = false
+    if !l.acceptRequests { actions.perform(.acceptRequests(true)) }
   }
 
   /// Klik „Paste”: schowek czytany dopiero teraz.
@@ -157,14 +233,29 @@ struct MultiplayerClassicView: View {
   }
 
   /// Klik „Connect” na karcie linku. Przy wyłączonym Multiplayerze ten sam gest co „Turn on” (zapis `switch-v1`),
-  /// a `peers/join` idzie dopiero przy nasłuchu (`pageChanged`); po wysłaniu lista osób czyta się od razu.
+  /// a `peers/join` idzie dopiero przy nasłuchu (`pageChanged`); po wysłaniu lista osób czyta się od razu. Zawsze
+  /// szturcha strażnika wejścia (odpowiedź drugiej osoby musi tu dojść).
   static func connect(_ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel, _ actions: MultiplayerSettingsActions) {
     let invite = box.invite
     guard invite.card != nil else { return }
-    reach(box, from: .connect)
+    box.entrance.kick()
     invite.onJoined = { actions.perform(.checkAgain) }
     let r = readiness(model)
-    invite.connect(on: r.on, listening: r.listening) { actions.perform(.turnOn) }
+    invite.connect(on: r.on, listening: r.listening) { turnOn(box, actions) }
+  }
+
+  /// Klik „Invite” przy Macu z listy sieci: przy fladze tożsamości z kontem z `tailscale status`, inaczej zwykłe
+  /// zaproszenie (porównanie kodu). Zawsze szturcha strażnika wejścia (odpowiedź musi tu dojść).
+  static func inviteNearby(_ m: MPNearbyMac, _ model: MultiplayerPaneModel, _ actions: MultiplayerSettingsActions,
+                           identity: Bool = MultiplayerFlags.identityOn(UserDefaults.standard)) {
+    MultiplayerInviteBox.shared.entrance.kick()
+    actions.inviteNearby(m, identity ? m.login : nil)
+  }
+
+  /// „Send link” przy Macu ze starszą wersją: link dla konta tego Maca (jego prośba wejdzie bez drugiego kliknięcia).
+  static func linkFor(_ m: MPNearbyMac, _ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel, _ actions: MultiplayerSettingsActions) {
+    box.invite.forLogin = m.login
+    createLink(box, model, actions)
   }
 
   /// Zdanie karty „Connect with”: zapowiada włączenie Multiplayera zawsze, gdy „Connect” je wywoła (ta sama gotowość co
@@ -173,18 +264,13 @@ struct MultiplayerClassicView: View {
     readiness(model).on ? MultiplayerInviteModel.Copy.cardSafe : MultiplayerInviteModel.Copy.turnsOn(name)
   }
 
-  /// Klik „Turn on” w wierszu „Let people reach this Mac” (obok przycisków linku jedyne miejsce widoku, z którego rusza
-  /// polecenie Tailscale).
-  static func turnOnServe(_ box: MultiplayerInviteBox) {
-    box.reachFrom = nil
-    box.serve.turnOn()
-  }
-
-  /// Otwarcie strony i każda zmiana jej stanu: liczby tygodnia (tylko odczyt) i nasłuch dla linku czekającego na
-  /// włączenie. Niczego nie włącza i niczego nie uruchamia.
-  static func pageChanged(_ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel) {
+  /// Otwarcie strony i każda zmiana jej stanu: nasłuch dla linku czekającego na włączenie i wznowienie pytań
+  /// zamówione wcześniejszym gestem włączenia (`resumeIfAsked`). Samo z siebie niczego nie włącza.
+  static func pageChanged(_ box: MultiplayerInviteBox, _ model: MultiplayerPaneModel,
+                          _ actions: MultiplayerSettingsActions? = nil) {
     let r = readiness(model)
     box.invite.listening(r.listening, stuck: stuck(model.state))
+    if let actions { resumeIfAsked(box, model, actions) }
   }
 
   /// Zdanie dla stanu, w którym usługa po włączeniu sama nie zacznie słuchać; nil = czekamy dalej.
@@ -199,23 +285,30 @@ struct MultiplayerClassicView: View {
   /// Stany, w których strona bez nasłuchu proponuje link (wyłączony albo dopiero startuje).
   static func offersLink(_ state: String) -> Bool { state == "experimental · off" || state == "on · starting" }
 
-  /// Polecenie wiersza „Let people reach this Mac”, gdy strona go pokazuje (nil = wiersza na stronie nie ma).
+  /// Polecenie wejścia z modelu panelu (nil = model go nie niesie; wtedy forma z `tailscale`).
   static func serveCommand(_ m: MultiplayerPaneModel) -> String? {
     for l in m.lines { if case let .command(c) = l { return c } }
     return nil
   }
 
-  /// „Go to Let people reach this Mac”: strona przewija się do wiersza Tailscale (nic nie uruchamia).
-  static let toServe = PassthroughSubject<Void, Never>()
-  static let serveAnchor = "serve-row"
+  /// Linia „Questions from people are paused · Resume” na tej stronie.
+  static func showsPaused(_ p: MPClassicPage, _ box: MultiplayerInviteBox) -> Bool {
+    MultiplayerSettingsClassic.pausedLine(p, resuming: box.resuming)
+  }
 
   private var page: MPClassicPage { MultiplayerSettingsClassic.page(model) }
-  private var listening: Bool { page.group(.week) != nil }
-  /// „Connection details” rozwinięte kliknięciem (domyślnie zwinięte).
+  private var listening: Bool { page.lists != nil }
+  /// „Details” rozwinięte kliknięciem (domyślnie zwinięte; samo, gdy coś w nim czeka: pole adresu, parowanie kodem).
   @State private var detailsOpen = false
+  /// „Show details” przy nieudanej naprawie wejścia.
+  @State private var healthOpen = false
+  /// Karty nowego klucza rozwinięte przez „Compare code” (kod i jedno zdanie, potem „Trust new key”); tylko widok.
+  @State var comparing: Set<String> = []
+  /// „?” przy linku: zdanie o udostępnieniu Maca w Tailscale osobie z innej sieci.
+  @State private var sharingOpen = false
 
-  // Modyfikatory ciała wołają tylko odczyty (`pageChanged`, liczby tygodnia), przewijanie i `forget`: nic nie włącza
-  // Multiplayera i nie uruchamia Tailscale. Te gesty siedzą wyłącznie w akcjach przycisków i przełączników.
+  // Modyfikatory ciała wołają odczyty (`pageChanged`, liczby tygodnia), przewijanie i `forget`: nic nie włącza
+  // Multiplayera. Jedyny zapis stąd to wznowienie pytań zamówione wcześniej gestem włączenia (`resumeIfAsked`).
   var body: some View {
     let p = page
     return ScrollViewReader { proxy in
@@ -226,24 +319,27 @@ struct MultiplayerClassicView: View {
         }
       }
       .onAppear {
-        if listening { week.refresh(force: true) }
-        Self.pageChanged(box, model)
+        Self.pageChanged(box, model, actions)
+        resolveIdentity(p)
         if Self.applyInvite(model, actions) { proxy.scrollTo(MPClassicPart.invite.rawValue, anchor: .top) }
       }
       .onDisappear { box.invite.forget() }
       .onChange(of: model.focusOrder) {
         if Self.applyInvite(model, actions) { proxy.scrollTo(MPClassicPart.invite.rawValue, anchor: .top) }
-        if listening { week.refresh() }
-        Self.pageChanged(box, model)
+        Self.pageChanged(box, model, actions)
+        resolveIdentity(page)
       }
-      .onChange(of: model.state) { Self.pageChanged(box, model) }
+      .onChange(of: model.state) { Self.pageChanged(box, model, actions) }
       .onReceive(Self.invite) { _ in
         if Self.applyInvite(model, actions) { proxy.scrollTo(MPClassicPart.invite.rawValue, anchor: .top) }
       }
-      .onReceive(Self.toServe) { _ in
-        withAnimation { proxy.scrollTo(Self.serveAnchor, anchor: .center) }
-      }
     }
+  }
+
+  /// Przy fladze tożsamości: konta Tailscale par, które czekają na „Trust new key” albo „Pair” (odczyt w tle).
+  private func resolveIdentity(_ p: MPClassicPage) {
+    guard MultiplayerSettingsClassic.tailscaleIdentity, let l = p.lists else { return }
+    nearby.resolve(l.waiting.map(\.address).filter { !$0.isEmpty })
   }
 
   // MARK: części
@@ -284,10 +380,11 @@ struct MultiplayerClassicView: View {
         connectedPart(g, p)
       case .invite:
         heading(g.title, first: first)
-        invitePart(g)
-      case .week:
+        invitePart(g, p)
+      case .agentRead:
+        // Etap 2: „What my agent may read for others” (lista projektów agenta, „Always allow”, „Hold answers for review”).
         heading(g.title, first: first)
-        weekRows
+        MultiplayerAgentAnswerSection()
       case .connection: connectionPart(g, p)
       case .screen: screenPart(g)
       }
@@ -341,22 +438,64 @@ struct MultiplayerClassicView: View {
       buttonViews(others, focus: .title)
       if let on = p.switchOn {
         toggle("Multiplayer", .multiplayerSwitch, on: on) { v in
-          if let k = g.keys.first(where: { $0.action == (v ? .turnOn : .turnOff) }) { Self.click(k, actions) }
+          if let k = g.keys.first(where: { $0.action == (v ? .turnOn : .turnOff) }) { Self.switchClicked(k, box, actions) }
         }
       }
     }
     .padding(.top, 2)
     if let s = g.sentence { sentenceView(s) }
-    if p.lists == nil {
-      let command = g.lines.compactMap { l -> String? in if case let .command(c) = l { return c } else { return nil } }.first
-      if Self.offersLink(model.state) || invite.pending {
-        // Bez nasłuchu obie strony linku: zapraszający tworzy link, zaproszony wkleja otrzymany.
-        heading(MultiplayerSettingsClassic.Copy.invite, first: false)
-        linkMaker
-        linkTaker.padding(.top, 18)
-      }
-      if let command { serveRow(command) }
+    if p.switchOn == true { healthLine }
+    if Self.showsPaused(p, box) { pausedLine }
+    if p.lists == nil, Self.offersLink(model.state) || invite.pending {
+      // Bez nasłuchu: zapraszający tworzy link; link otwarty z `modularos://` stoi jako karta „Connect with”.
+      heading(MultiplayerSettingsClassic.Copy.invite, first: false)
+      linkMaker
+      linkCard.padding(.top, 10)
     }
+  }
+
+  /// Jedna linia zdrowia wejścia ze strażnika (zawsze z odczytu, nigdy z pamięci). Przy nieudanej naprawie „Show
+  /// details” rozwija przyczynę i polecenie do skopiowania; przy zamknięciu poleceniem `modularos` „Open” je zdejmuje.
+  @ViewBuilder private var healthLine: some View {
+    let _ = box.rev
+    let h = box.entrance.health
+    if let t = h.text {
+      HStack(spacing: 8) {
+        Text(verbatim: t).font(help).foregroundStyle(color(h.tone)).lineLimit(1)
+        if case .failed = h {
+          Button { healthOpen.toggle() } label: {
+            Text(verbatim: MPEntranceHealth.Copy.details).font(help).foregroundStyle(MPSurface.tx2).underline()
+          }
+          .buttonStyle(.plain)
+          .mpControl(.disclosure)
+        }
+        if h == .closed {
+          Button { box.entrance.hold(closed: false) } label: { Text(verbatim: MPEntranceHealth.Copy.open) }
+            .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
+            .mpControl(.openEntrance)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.top, 2).padding(.bottom, 2)
+      if case let .failed(why) = h, healthOpen {
+        Text(verbatim: why).font(help).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 4)
+        commandBox(Self.serveCommand(model) ?? MultiplayerPane.command("tailscale"))
+      }
+    }
+  }
+
+  /// Zapisane `acceptRequests:false` przy włączonym Multiplayerze: jedno ciche zdanie i „Resume” (ta sama akcja co
+  /// dotąd przełącznik pytań). Nic nie zmienia się samo.
+  private var pausedLine: some View {
+    HStack(spacing: 8) {
+      Text(verbatim: MultiplayerSettingsClassic.Copy.paused).font(help).foregroundStyle(UI.muted).lineLimit(1)
+      Button { actions.perform(.acceptRequests(true)) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.resume) }
+        .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
+        .mpControl(.key(.acceptRequests(true)))
+      Spacer(minLength: 0)
+    }
+    .padding(.top, 2).padding(.bottom, 2)
   }
 
   private func sentenceView(_ s: MPSide) -> some View {
@@ -374,88 +513,110 @@ struct MultiplayerClassicView: View {
     }
   }
 
-  /// Karta decyzji: kto, zdania, kod do porównania i przyciski. Widoczna cała bez fokusu.
+  /// Karta decyzji: kto, zdania, kod do porównania i przyciski. Widoczna cała bez fokusu. Karta nowego klucza ma jedną
+  /// linię: „Trust new key” od razu, gdy Tailscale potwierdza tę samą osobę (`trustInOneClick`), inaczej „Compare code”
+  /// rozwija kod i jedno zdanie, a dopiero pod nimi stoi „Trust new key”. Remove takiej karty stoi w menu „…”.
   private func card(_ e: MPClassicEntry, _ g: MPClassicGroup) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    let direct = e.compare.isEmpty || MultiplayerSettingsClassic.trustInOneClick(e, whois: nearby.whoisLogins[e.address])
+    let open = direct || comparing.contains(e.peerId)
+    // Karta nowego klucza przed porównaniem to dosłownie jedna linia: tytuł, przycisk i „…”.
+    let inline = !e.compare.isEmpty && (direct || !open)
+    let keys = e.keys + (e.focused ? g.keys.filter { !e.keys.contains($0) && !e.more.contains($0) } : [])
+    return VStack(alignment: .leading, spacing: 5) {
       HStack(spacing: 8) {
         mark(e)
         Text(verbatim: e.title).font(UI.body(.semibold)).foregroundStyle(UI.text).fixedSize(horizontal: false, vertical: true)
           .layoutPriority(1)
         Spacer(minLength: 8)
-        Text(verbatim: e.state).font(UI.help()).foregroundStyle(color(e.tone)).lineLimit(1)
+        if !e.state.isEmpty { Text(verbatim: e.state).font(UI.help()).foregroundStyle(color(e.tone)).lineLimit(1) }
+        if inline {
+          if open { buttonViews(keys, focus: e.focus) } else { compareButton(e) }
+        }
+        if !e.more.isEmpty { moreButton(e) }
       }
-      VStack(alignment: .leading, spacing: 4) {
-        ForEach(Array(e.notes.enumerated()), id: \.offset) { _, n in note(n) }
-        if e.focused, let s = g.sentence { sentenceView(s) }
-        buttonsRow(e.keys + (e.focused ? g.keys.filter { !e.keys.contains($0) } : []), focus: e)
-          .padding(.top, 4)
+      if !inline || !e.notes.isEmpty || (e.focused && g.sentence != nil) {
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(Array(e.notes.enumerated()), id: \.offset) { _, n in note(n) }
+          if !direct && open { ForEach(Array(e.compare.enumerated()), id: \.offset) { _, n in note(n) } }
+          if e.focused, let s = g.sentence { sentenceView(s) }
+          if !inline { buttonsRow(keys, focus: e).padding(.top, 4) }
+        }
+        .padding(.leading, 30)
       }
-      .padding(.leading, 30)
     }
     .padding(.vertical, 10)
   }
 
+  /// „Compare code” na karcie nowego klucza: tylko rozwija kod i jedno zdanie (niczego nie zmienia).
+  private func compareButton(_ e: MPClassicEntry) -> some View {
+    Button { comparing.insert(e.peerId) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.compareCode) }
+      .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
+      .mpControl(.disclosure)
+  }
+
+  /// „…” karty: pozycje (Remove) w zwykłym menu macOS pod kursorem; wybór idzie tą samą drogą co przycisk.
+  private func moreButton(_ e: MPClassicEntry) -> some View {
+    Button {
+      if model.focus != e.focus { actions.focus(e.focus) }
+      MPMoreMenu.show(e.more.map { k in (MultiplayerSettingsClassic.word(k), { Self.click(k, actions) }) })
+    } label: { Text(verbatim: "…") }
+      .moButton(.quiet, size: .small, arrow: false).fixedSize()
+      .mpControl(.more)
+      .help("More")
+      .accessibilityLabel("More")
+  }
+
   // MARK: Connected
 
+  /// Kontakty: najpierw osoby (z parami z linku czekającymi na drugą stronę), potem mały podpis „Your Macs” i własne
+  /// Maki. Przy każdym własnym Macu jeden przełącznik „Let this Mac send prompts here” (jeden gest; prompty z własnych
+  /// Maków włączają się w tym samym geście, gdy trzeba: `MultiplayerPanel.macPrompts`).
   @ViewBuilder private func connectedPart(_ g: MPClassicGroup, _ p: MPClassicPage) -> some View {
     if let l = p.lists {
       ForEach(Array(l.pending.enumerated()), id: \.element.peerId) { _, e in entryRow(e, g); rule }
-      subheading(MultiplayerSettingsClassic.Copy.myMacs)
-      ForEach(Array(l.macsNotes.enumerated()), id: \.offset) { _, n in note(n) }
-      row(MultiplayerSettingsClassic.Copy.ownPrompts,
-          help: [l.ownControl ? "Your Macs that have a role can type prompts into your agents here."
-                              : "Off: your other Macs can’t type prompts here."]) {
-        toggle(MultiplayerSettingsClassic.Copy.ownPrompts, .ownPromptsSwitch, on: l.ownControl) { v in
-          if model.focus != .ownControl { actions.focus(.ownControl) }
-          actions.perform(v ? .armOwnControl : .ownControl(false))
-        }
-      }
-      if model.focus == .ownControl {
-        VStack(alignment: .leading, spacing: 4) {
-          if l.ownArmed {
-            Text(verbatim: MultiplayerSettingsClassic.Copy.ownArmed).font(UI.help()).foregroundStyle(UI.text)
-              .fixedSize(horizontal: false, vertical: true)
-          }
-          if let s = g.sentence { sentenceView(s) }
-          if l.ownArmed || g.sentence != nil { buttonsRow(g.keys, focus: nil).padding(.vertical, 4) }
-        }
-      }
-      ForEach(Array(l.macs.enumerated()), id: \.element.peerId) { _, e in rule; entryRow(e, g) }
-
-      subheading(MultiplayerSettingsClassic.Copy.people)
-      row(MultiplayerSettingsClassic.Copy.questions,
-          help: [l.acceptRequests ? "People you pair with can ask you questions here." : "Off: no one can ask you."]) {
-        toggle(MultiplayerSettingsClassic.Copy.questions, .questionsSwitch, on: l.acceptRequests) { v in
-          if model.focus != .peopleSwitch { actions.focus(.peopleSwitch) }
-          actions.perform(.acceptRequests(v))
-        }
-      }
       ForEach(Array(l.peopleNotes.enumerated()), id: \.offset) { _, n in note(n) }
       if model.focus == .peopleSwitch, let s = g.sentence {
         sentenceView(s)
         buttonsRow(g.keys.filter { if case .acceptRequests = $0.action { return false } else { return true } }, focus: nil)
       }
-      ForEach(Array(l.people.enumerated()), id: \.element.peerId) { _, e in rule; entryRow(e, g) }
-      if l.people.isEmpty {
+      ForEach(Array(l.people.enumerated()), id: \.element.peerId) { i, e in
+        if i > 0 { rule }
+        entryRow(e, g)
+      }
+      if !l.macs.isEmpty {
+        subheading(MultiplayerSettingsClassic.Copy.yourMacs)
+        ForEach(Array(l.macs.enumerated()), id: \.element.peerId) { i, e in
+          if i > 0 { rule }
+          entryRow(e, g)
+        }
+      }
+      if model.focus == .ownControl, let s = g.sentence { sentenceView(s) }
+      if l.people.isEmpty && l.macs.isEmpty && l.pending.isEmpty {
         Text(verbatim: MultiplayerSettingsClassic.Copy.noOne).font(UI.help()).foregroundStyle(UI.muted).padding(.top, 4)
       }
     }
   }
 
   /// Wiersz Maca, osoby albo pary z linku: klik rozwija szczegóły i przyciski (te same pozycje co linia klawiszy
-  /// wiersza z fokusem). Para z linku ma swoje zdanie i „Cancel invite” od razu.
+  /// wiersza z fokusem). Para z linku ma swoje zdanie i „Cancel invite” od razu. Własny Mac ma pod nazwą przełącznik
+  /// promptów; pozycji roli (`allow prompts`, `turn off`) w rozwinięciu wtedy nie ma, bo robi to przełącznik.
   private func entryRow(_ e: MPClassicEntry, _ g: MPClassicGroup) -> some View {
     let open = e.focused || e.kind == .pending
+    let keys = (e.focused ? g.keys : e.keys).filter { e.prompts == nil || !MultiplayerSettingsClassic.isRoleKey($0) }
     return VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
         mark(e)
         Text(verbatim: e.name).font(UI.body(.semibold)).foregroundStyle(e.dimmed ? UI.muted : UI.text).lineLimit(1)
           .layoutPriority(1)
-        Text(verbatim: e.detail).font(UI.help()).foregroundStyle(UI.muted).lineLimit(1).truncationMode(.tail)
-          .layoutPriority(-1)
+        if !e.detail.isEmpty {
+          Text(verbatim: e.detail).font(UI.help()).foregroundStyle(UI.muted).lineLimit(1).truncationMode(.tail)
+            .layoutPriority(-1)
+        }
         Spacer(minLength: 6)
         if e.dot { Circle().fill(MPSurface.copper).frame(width: 6, height: 6) }
         Text(verbatim: e.state).font(UI.help()).foregroundStyle(color(e.tone)).lineLimit(1).layoutPriority(2)
+        // Naprawa pary jednym kliknięciem bez rozwijania (w rozwinięciu stoi w rzędzie przycisków).
+        if let f = e.fix, !open { buttonViews([f], focus: e.focus) }
         if e.kind != .pending {
           Image(systemName: e.focused ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
             .foregroundStyle(UI.muted).frame(width: 10)
@@ -464,11 +625,23 @@ struct MultiplayerClassicView: View {
       .padding(.vertical, WindowTokens.Classic.rowPad)
       .contentShape(Rectangle())
       .onTapGesture { if !e.focused && e.kind != .pending { actions.focus(e.focus) } }
+      if let on = e.prompts {
+        HStack(spacing: 8) {
+          Text(verbatim: MultiplayerSettingsClassic.Copy.macPrompts).font(UI.help()).foregroundStyle(UI.muted).lineLimit(1)
+          Spacer(minLength: 6)
+          toggle(MultiplayerSettingsClassic.Copy.macPrompts, .macPromptsSwitch, on: on) { v in
+            if model.focus != e.focus { actions.focus(e.focus) }
+            actions.macPrompts(e.peerId, v)
+          }
+        }
+        .padding(.leading, 30).padding(.top, -6).padding(.bottom, open ? 0 : 6)
+      }
       if open {
         VStack(alignment: .leading, spacing: 4) {
           ForEach(Array(e.notes.enumerated()), id: \.offset) { _, n in note(n) }
           if e.focused, let s = g.sentence { sentenceView(s) }
-          buttonsRow(e.focused ? g.keys : e.keys, focus: e).padding(.top, 2)
+          if let ag = e.agent { MultiplayerAgentPersonRows(person: ag) }
+          buttonsRow(keys, focus: e).padding(.top, 2)
         }
         .padding(.leading, 30).padding(.bottom, 10)
       }
@@ -480,6 +653,7 @@ struct MultiplayerClassicView: View {
   @ViewBuilder private func mark(_ e: MPClassicEntry) -> some View {
     switch e.kind {
     case .mac:
+      // Znak maszyny z nazwy Maca (pod podpisem „Your Macs” nazwą wiersza jest nazwa Maca).
       MachineMark(label: String(e.name.prefix(1)).uppercased(), dimmed: e.dimmed).frame(width: 22, height: 18)
     case .person:
       PersonHead(head: e.head ?? MPHead(metal: "patina", outline: true)).frame(width: 22, height: 18)
@@ -516,13 +690,125 @@ struct MultiplayerClassicView: View {
 
   // MARK: Invite
 
-  /// Link (zapraszający i zaproszony), Mac po adresie, parowanie kodem zwinięte, wiersz Tailscale.
-  @ViewBuilder private func invitePart(_ g: MPClassicGroup) -> some View {
+  /// „+ Invite”: Maki tej samej sieci Tailscale bez pary tutaj (sprawdzone przez usługę) z jednym przyciskiem każdy,
+  /// najpierw osoby, potem pod podpisem „Your Macs” własne Maki; pod nimi jedna linia z linkiem dla osoby z innej
+  /// sieci. Link otwarty z `modularos://` stoi tu jako karta „Connect with”.
+  @ViewBuilder private func invitePart(_ g: MPClassicGroup, _ p: MPClassicPage) -> some View {
     let _ = box.rev
+    let paired = Set((p.lists?.all ?? []).map(\.address))
+    linkCard
+    HStack(spacing: 8) {
+      Button { nearby.openOrClose(paired: paired) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.inviteButton) }
+        .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
+        .mpControl(.disclosure)
+      if nearby.looking {
+        Text(verbatim: MultiplayerSettingsClassic.Copy.nearbyLooking).font(help).foregroundStyle(UI.muted).lineLimit(1)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.top, 4)
+    if nearby.open {
+      let rows = MultiplayerNearby.grouped(nearby.rows.filter { !paired.contains($0.mac.address) })
+      VStack(alignment: .leading, spacing: 0) {
+        if !nearby.looking && rows.people.isEmpty && rows.macs.isEmpty {
+          Text(verbatim: MultiplayerSettingsClassic.Copy.nearbyEmpty).font(help).foregroundStyle(UI.muted)
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+        }
+        ForEach(Array(rows.people.enumerated()), id: \.element.mac.address) { i, r in
+          if i > 0 { rule }
+          nearbyRow(r)
+        }
+        if !rows.macs.isEmpty {
+          subheading(MultiplayerSettingsClassic.Copy.yourMacs)
+          ForEach(Array(rows.macs.enumerated()), id: \.element.mac.address) { i, r in
+            if i > 0 { rule }
+            nearbyRow(r)
+          }
+        }
+        linkMaker.padding(.top, 12)
+      }
+      .padding(.top, 6)
+    }
+  }
+
+  /// Mac sieci: imię pierwsze, nazwa Maca drobno (własny Mac: sama nazwa Maca pod „Your Macs”), jeden przycisk.
+  /// „Invite” = zaproszenie z kluczem dowiedzionym przez usługę (przy fladze tożsamości razem z kontem z `tailscale
+  /// status`); starsza wersja dostaje link dla tego konta, skopiowany od razu.
+  private func nearbyRow(_ r: MultiplayerNearby.Row) -> some View {
+    HStack(spacing: 8) {
+      if r.mac.own {
+        MachineMark(label: String(r.mac.macName.prefix(1)).uppercased(), dimmed: false).frame(width: 22, height: 18)
+      } else {
+        PersonHead(head: MPHead(metal: "patina", outline: true)).frame(width: 22, height: 18)
+      }
+      Text(verbatim: r.mac.own ? r.mac.macName : r.mac.ownerName).font(UI.body(.semibold))
+        .foregroundStyle(UI.text).lineLimit(1).layoutPriority(1)
+      if !r.mac.own {
+        Text(verbatim: r.mac.macName).font(help).foregroundStyle(UI.muted).lineLimit(1).truncationMode(.tail).layoutPriority(-1)
+      }
+      Spacer(minLength: 6)
+      switch r.state {
+      case .ready:
+        Button { Self.inviteNearby(r.mac, model, actions) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.nearbyInvite) }
+          .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
+          .mpControl(.inviteNearby)
+      case .older:
+        Text(verbatim: MultiplayerSettingsClassic.Copy.nearbyOlder).font(help).foregroundStyle(UI.muted).lineLimit(1)
+        Button { Self.linkFor(r.mac, box, model, actions) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.nearbyLink) }
+          .moButton(.quiet, size: .small, arrow: false).fixedSize()
+          .mpControl(.createLink)
+      }
+    }
+    .padding(.vertical, WindowTokens.Classic.rowPad)
+  }
+
+  // MARK: Connection details
+
+  @ViewBuilder private func connectionPart(_ g: MPClassicGroup, _ p: MPClassicPage) -> some View {
+    let inv = p.group(.invite)
+    let open = detailsOpen || inv.map(codeOpen) == true || model.focus == .field
+    Button { detailsOpen = !open; if !detailsOpen { invite.codeOpen = false } } label: {
+      HStack(spacing: 6) {
+        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold))
+          .foregroundStyle(UI.muted).frame(width: 12)
+        Text(verbatim: g.title).font(UI.body(.semibold)).foregroundStyle(UI.muted)
+        Spacer(minLength: 0)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .mpControl(.disclosure)
+    .padding(.top, 22).padding(.bottom, 2)
+    .accessibilityLabel(g.title)
+    if open {
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(Array(g.lines.enumerated()), id: \.offset) { _, l in
+          if case .command = l { EmptyView() } else { line(l) }
+        }
+        if p.lists?.newKey == true {
+          Text(verbatim: "This Mac has a new key. Paired Macs will ask you to compare the code again.").font(UI.help())
+            .foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+        }
+        buttonsRow(g.keys, focus: nil).padding(.top, 8)
+        HStack(spacing: 0) {
+          Text(verbatim: MultiplayerSettingsClassic.Copy.identity).font(help).foregroundStyle(UI.muted)
+            .frame(width: 180, alignment: .leading)
+          Text(verbatim: MultiplayerSettingsClassic.tailscaleIdentity ? "on" : "off").font(help).foregroundStyle(MPSurface.tx2)
+          Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        // Drogi zapasowe, poza główną ścieżką: Mac po adresie, parowanie kodem i wklejenie linku.
+        if let inv { codePath(inv).padding(.top, 14) }
+        pasteField.padding(.top, 18)
+      }
+      .padding(.leading, 18)
+    }
+  }
+
+  /// Mac po adresie i parowanie kodem (dawne „Pair with a code instead”).
+  @ViewBuilder private func codePath(_ g: MPClassicGroup) -> some View {
     let field = g.lines.first { if case .field = $0 { return true } else { return false } }
     let codeLines = g.lines.filter { if case .field = $0 { return false } else { return true } }
-    linkMaker.padding(.top, 2)
-    linkTaker.padding(.top, 18)
     if let field, case let .field(text, _) = field {
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: MultiplayerSettingsClassic.Copy.addMac).font(UI.body(.semibold)).foregroundStyle(UI.text)
@@ -537,68 +823,19 @@ struct MultiplayerClassicView: View {
         }
         if model.focus == .field, let s = g.sentence { sentenceView(s) }
       }
-      .padding(.top, 18)
     }
-    let open = codeOpen(g)
-    Button { invite.codeOpen.toggle() } label: {
-      HStack(spacing: 6) {
-        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(UI.muted).frame(width: 12)
-        Text(verbatim: IC.codeToggle).font(UI.body()).foregroundStyle(MPSurface.tx2)
-        Spacer(minLength: 0)
+    Text(verbatim: IC.codeToggle).font(UI.body(.semibold)).foregroundStyle(UI.text).padding(.top, 14).padding(.bottom, 2)
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(Array(g.intro.enumerated()), id: \.offset) { _, t in
+        Text(verbatim: t).font(UI.help()).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
+          .padding(.bottom, 2)
       }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .mpControl(.disclosure)
-    .padding(.top, 18).padding(.vertical, 4)
-    .accessibilityLabel(IC.codeToggle)
-    if open {
       VStack(alignment: .leading, spacing: 0) {
-        ForEach(Array(g.intro.enumerated()), id: \.offset) { _, t in
-          Text(verbatim: t).font(UI.help()).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 2)
-        }
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(Array(codeLines.enumerated()), id: \.offset) { _, l in line(l) }
-        }
-        .padding(.top, 6)
-        if model.focus != .field, let s = g.sentence { sentenceView(s) }
-        if model.focus != .field, !g.keys.isEmpty { buttonsRow(g.keys, focus: nil).padding(.top, 4) }
+        ForEach(Array(codeLines.enumerated()), id: \.offset) { _, l in line(l) }
       }
-      .padding(.leading, 18)
-    }
-    if let c = Self.serveCommand(model) { serveRow(c) }
-  }
-
-  // MARK: Connection details
-
-  @ViewBuilder private func connectionPart(_ g: MPClassicGroup, _ p: MPClassicPage) -> some View {
-    Button { detailsOpen.toggle() } label: {
-      HStack(spacing: 6) {
-        Image(systemName: detailsOpen ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(UI.muted).frame(width: 12)
-        Text(verbatim: g.title).font(UI.body(.semibold)).foregroundStyle(UI.muted)
-        Spacer(minLength: 0)
-      }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .mpControl(.disclosure)
-    .padding(.top, 22).padding(.bottom, 2)
-    .accessibilityLabel(g.title)
-    if detailsOpen {
-      VStack(alignment: .leading, spacing: 0) {
-        ForEach(Array(g.lines.enumerated()), id: \.offset) { _, l in
-          if case .command = l { EmptyView() } else { line(l) }
-        }
-        if p.lists?.newKey == true {
-          Text(verbatim: "This Mac has a new key. Paired Macs will ask you to compare the code again.").font(UI.help())
-            .foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-        }
-        buttonsRow(g.keys, focus: nil).padding(.top, 8)
-      }
-      .padding(.leading, 18)
+      .padding(.top, 6)
+      if model.focus != .field, let s = g.sentence { sentenceView(s) }
+      if model.focus != .field, !g.keys.isEmpty { buttonsRow(g.keys, focus: nil).padding(.top, 4) }
     }
   }
 
@@ -658,64 +895,57 @@ struct MultiplayerClassicView: View {
   // MARK: Invite someone (link z zaproszeniem)
 
   private typealias IC = MultiplayerInviteModel.Copy
+  private typealias SM = MultiplayerServeModel
   private var invite: MultiplayerInviteModel { box.invite }
 
-  /// Zapraszający: przycisk, potem zdanie, link w polu, „Copy link” i „New link”.
+  /// Zapraszający, jedna linia: „Someone on another network? Copy invite link” — klik robi link i od razu kopiuje go do
+  /// schowka (`createLink`). Pod spodem tylko wynik („Copied…” z cichym „New link”, „Creating…” albo odmowa). Zdanie
+  /// o udostępnieniu Maca w Tailscale osobie z innego konta schowane pod małym „?”.
   @ViewBuilder private var linkMaker: some View {
     let _ = box.rev
-    VStack(alignment: .leading, spacing: 0) {
-      Text(verbatim: IC.intro).font(help).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
-        .padding(.bottom, 8)
-      switch invite.stage {
-      case .none, .failed:
-        Button { Self.createLink(box, model, actions) } label: { Text(verbatim: IC.create) }
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        Text(verbatim: MultiplayerSettingsClassic.Copy.linkAsk).font(help).foregroundStyle(UI.muted).lineLimit(1)
+        Button { Self.createLink(box, model, actions) } label: { Text(verbatim: MultiplayerSettingsClassic.Copy.copyInvite) }
           .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
           .mpControl(.createLink)
-        if let line = Self.reachLine(box, name: nil) {
-          Text(verbatim: line).font(help).foregroundStyle(UI.muted).lineLimit(1).padding(.top, 6)
-        }
-        if case let .failed(t) = invite.stage {
-          Text(verbatim: t).font(help).foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 8)
-        }
+        Button { sharingOpen.toggle() } label: { Text(verbatim: "?") }
+          .moButton(.quiet, size: .small, arrow: false).fixedSize()
+          .mpControl(.disclosure)
+          .help(SM.sharing)
+          .accessibilityLabel(SM.sharingLink)
+        Spacer(minLength: 0)
+      }
+      switch invite.stage {
+      case .none: EmptyView()
+      case let .failed(t):
+        Text(verbatim: t).font(help).foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true)
       case .making:
-        Text(verbatim: IC.making).font(help).foregroundStyle(MPSurface.tx2).padding(.vertical, 4)
-      case let .made(l):
-        Text(verbatim: IC.made).font(UI.body()).foregroundStyle(UI.text).fixedSize(horizontal: false, vertical: true)
-        Text(verbatim: l.text).font(code()).foregroundStyle(MPSurface.tx2).textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, 8).padding(.vertical, 6)
-          .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WindowTokens.Classic.control.color))
-          .padding(.vertical, 6)
+        Text(verbatim: IC.making).font(help).foregroundStyle(MPSurface.tx2)
+      case .made:
         HStack(spacing: 8) {
-          Button { invite.copyLink() } label: { Text(verbatim: invite.copied ? IC.copied : IC.copyLink) }
-            .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline().accessibilityLabel(IC.copyLink)
-            .mpControl(.copy)
-          Button { invite.newLink() } label: { Text(verbatim: IC.newLink) }
+          Text(verbatim: invite.copied ? MultiplayerSettingsClassic.Copy.linkCopied : IC.made).font(help).foregroundStyle(MPSurface.tx2)
+            .fixedSize(horizontal: false, vertical: true)
+          Button { invite.newLinkAndCopy() } label: { Text(verbatim: IC.newLink) }
             .moButton(.quiet, size: .small, arrow: false).fixedSize()
             .mpControl(.newLink)
-            .help("The link above stops working and a new one is made")
+            .help("The old link stops working and a new one is copied")
           Spacer(minLength: 0)
         }
       }
-      if box.reachFrom == .create { reachFailure }
+      if sharingOpen {
+        Text(verbatim: SM.sharing).font(help).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
+        Button { NSWorkspace.shared.open(SM.sharingURL) } label: {
+          Text(verbatim: SM.sharingLink).font(help).foregroundStyle(MPSurface.tx2).underline()
+        }
+        .buttonStyle(.plain)
+        .mpControl(.tailscaleSharing)
+      }
     }
   }
 
-  /// Włączenie wejścia z przycisku linku się nie udało: dzisiejsze zdanie i polecenie do skopiowania przy tym przycisku
-  /// (przełącznik w wierszu zostaje wyłączony).
-  @ViewBuilder private var reachFailure: some View {
-    if case let .failed(t) = box.serve.state {
-      Text(verbatim: t).font(help).foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 8)
-      commandBox(Self.serveCommand(model) ?? MultiplayerPane.command("tailscale"))
-    }
-  }
-
-  /// Zaproszony: pole, „Paste”, karta „Connect with” (nazwa i Mac w osobnych wierszach) i zdanie wyniku; po wysłaniu,
-  /// gdy wejście tego Maca nie jest włączone stąd, jedno zdanie i przycisk do wiersza „Let people reach this Mac”.
-  @ViewBuilder private var linkTaker: some View {
+  /// Zaproszony, droga zapasowa (Details): pole i „Paste”. Link otwarty z `modularos://` od razu staje się kartą.
+  @ViewBuilder private var pasteField: some View {
     let _ = box.rev
     VStack(alignment: .leading, spacing: 0) {
       Text(verbatim: IC.pasteTitle).font(UI.body(.semibold)).foregroundStyle(UI.text).padding(.bottom, 4)
@@ -733,8 +963,14 @@ struct MultiplayerClassicView: View {
           .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline().disabled(invite.joining)
           .mpControl(.paste)
       }
-      // W czasie „Connecting…” pole i „Paste” stoją: karta z kliknięciem się nie podmienia (model i tak zdejmuje
-      // czekanie przy zmianie pola).
+    }
+  }
+
+  /// Karta „Connect with” linku (z `modularos://` albo z pola w Details) i zdanie wyniku. Bez karty i zdania nic.
+  @ViewBuilder private var linkCard: some View {
+    let _ = box.rev
+    VStack(alignment: .leading, spacing: 0) {
+      // W czasie „Connecting…” karta z kliknięciem się nie podmienia.
       if let name = invite.cardName, let host = invite.cardHost {
         VStack(alignment: .leading, spacing: 4) {
           Text(verbatim: IC.cardHead).font(UI.body(.semibold)).foregroundStyle(UI.text)
@@ -752,28 +988,12 @@ struct MultiplayerClassicView: View {
             Spacer(minLength: 0)
           }
           .padding(.top, 4)
-          if let line = Self.reachLine(box, name: name) {
-            Text(verbatim: line).font(help).foregroundStyle(UI.muted).lineLimit(1).padding(.top, 2)
-          }
         }
-        .padding(.top, 10)
+        .padding(.bottom, 10)
       }
-      if box.reachFrom == .connect { reachFailure }
       if let s = invite.sentence {
         Text(verbatim: s.text).font(help).foregroundStyle(color(s.tone)).fixedSize(horizontal: false, vertical: true)
-          .padding(.top, 8)
-      }
-      if let who = invite.asked, box.serve.state != .on {
-        Text(verbatim: IC.reach(who)).font(help).foregroundStyle(UI.text).fixedSize(horizontal: false, vertical: true)
-          .padding(.top, 6)
-        if Self.serveCommand(model) != nil {
-          Button { Self.toServe.send() } label: { Text(verbatim: IC.reachButton) }
-            .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline().padding(.top, 6)
-            .mpControl(.jump)
-        } else {
-          // Strona z osobą na liście nie ma już wiersza Tailscale: stoi tutaj, z tym samym przełącznikiem.
-          serveRow(MultiplayerPane.command("tailscale"))
-        }
+          .padding(.bottom, 8)
       }
     }
   }
@@ -792,57 +1012,15 @@ struct MultiplayerClassicView: View {
     invite.codeOpen || (g.sentence != nil && model.focus != .field) || model.focus == .personField || model.focus == .personName
   }
 
-  // MARK: Let people reach this Mac (tailscale serve jednym kliknięciem)
+  // MARK: polecenie wejścia (droga awaryjna pod „Show details”)
 
-  private typealias SM = MultiplayerServeModel
-
-  /// Wiersz z przełącznikiem: włączenie uruchamia `tailscale serve` (tylko to kliknięcie), wyłączenie je zdejmuje.
-  @ViewBuilder private func serveRow(_ command: String) -> some View {
-    let _ = box.rev
-    let st = box.serve.state
-    VStack(alignment: .leading, spacing: 4) {
-      rule.padding(.top, 18)
-      row(SM.title, help: [SM.explain, SM.sharing]) {
-        if st == .working {
-          Text(verbatim: "Working…").font(help).foregroundStyle(MPSurface.tx2)
-        } else {
-          toggle(SM.title, .reachSwitch, on: st == .on) { v in
-            if v { Self.turnOnServe(box) } else { box.serve.turnOff() }
-          }
-        }
-      }
-      // Wynik włączenia z przycisku linku stoi przy tym przycisku; tutaj tylko wynik kliknięcia przełącznika.
-      if case let .failed(t) = st, box.reachFrom == nil || t == SM.offRefused {
-        Text(verbatim: t).font(help).foregroundStyle(MPSurface.amber).fixedSize(horizontal: false, vertical: true)
-        commandBox(t == SM.offRefused ? Self.offCommand(command) : command, copyOff: t == SM.offRefused)
-      }
-      Button { NSWorkspace.shared.open(SM.sharingURL) } label: {
-        Text(verbatim: SM.sharingLink).font(help).foregroundStyle(MPSurface.tx2).underline()
-      }
-      .buttonStyle(.plain)
-      .mpControl(.tailscaleSharing)
-    }
-    .padding(.bottom, 6)
-    .id(Self.serveAnchor)
-  }
-
-  /// Polecenie wyłączenia z tą samą nazwą programu co polecenie włączenia.
-  static func offCommand(_ command: String) -> String {
-    let on = " " + MultiplayerServe.onArguments.joined(separator: " ")
-    let name = command.hasSuffix(on) ? String(command.dropLast(on.count)) : "tailscale"
-    return MultiplayerServeModel.offCommand(name)
-  }
-
-  private func commandBox(_ c: String, copyOff: Bool = false) -> some View {
+  private func commandBox(_ c: String) -> some View {
     HStack(alignment: .top, spacing: 10) {
       Text(verbatim: c).font(code()).foregroundStyle(MPSurface.tx2).textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(WindowTokens.Classic.control.color))
-      Button {
-        if copyOff { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(c, forType: .string) }
-        else { actions.perform(.copyCommand) }
-      } label: { Text(verbatim: "Copy") }
+      Button { actions.perform(.copyCommand) } label: { Text(verbatim: "Copy") }
         .moButton(.secondary, size: .small, arrow: false).fixedSize().fullOutline()
         .mpControl(.copy)
         .accessibilityLabel("Copy command")
@@ -877,28 +1055,6 @@ struct MultiplayerClassicView: View {
   }
 
   private func buttons(_ keys: [MPKey]) -> some View { buttonsRow(keys, focus: nil) }
-
-  private var weekRows: some View {
-    let w = week.week
-    return VStack(alignment: .leading, spacing: 0) {
-      weekRow("Questions you asked", w.map { "\($0.asked)" }, w.map { "\($0.answered) answered" })
-      Rectangle().fill(UI.rowLine).frame(height: 1)
-      weekRow("Questions you got", w.map { "\($0.received)" }, w.map { "\($0.allowed) allowed" })
-      Text(verbatim: "Counted on this Mac from the last 7 days. Nothing is sent anywhere.").font(UI.help())
-        .foregroundStyle(UI.muted).padding(.top, 6)
-    }
-  }
-
-  private func weekRow(_ title: String, _ n: String?, _ detail: String?) -> some View {
-    HStack(spacing: WindowTokens.Classic.rowGap) {
-      Text(verbatim: title).font(UI.body()).foregroundStyle(UI.text)
-      Spacer(minLength: 10)
-      if let detail { Text(verbatim: detail).font(UI.help()).foregroundStyle(UI.muted) }
-      Text(verbatim: n ?? "—").font(UI.body(.semibold)).foregroundStyle(UI.text).monospacedDigit()
-        .frame(minWidth: 28, alignment: .trailing)
-    }
-    .padding(.vertical, WindowTokens.Classic.rowPad)
-  }
 
   // MARK: wiersze
 
@@ -939,8 +1095,10 @@ struct MultiplayerClassicView: View {
     case let .text(t, tone):
       Text(verbatim: t).font(help).foregroundStyle(color(tone)).fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 2)
-    case let .command(c):
-      serveRow(c)
+    case .command:
+      // Polecenie wejścia nie stoi na drodze głównej: pilnuje go strażnik, a przy nieudanej naprawie stoi pod
+      // „Show details” linii zdrowia.
+      EmptyView()
     case .gap:
       Spacer().frame(height: 6)
     case let .title(t, right, tone, focus):
@@ -1101,11 +1259,13 @@ struct MultiplayerClassicView: View {
       .contentShape(Rectangle())
       // Pierwszy klik stawia fokus, drugi robi pierwszą pozycję linii klawiszy, nigdy zgodę ani zapis (`rowTapAction`).
       .onTapGesture { if r.focused { if let a = model.rowTapAction { actions.perform(a) } } else { actions.focus(focus) } }
-    case let .valueRow(t, value):
+    case let .valueRow(t, value, detail):
       HStack(spacing: 6) {
         Text(verbatim: t).font(help).foregroundStyle(MPSurface.tx2).lineLimit(1)
         Spacer(minLength: 6)
-        Text(verbatim: value).font(help).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+        Text(verbatim: value).font(help).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+        // Projekt sesji: osobna przygaszona etykieta przy tytule (ustępuje miejsca tytułowi).
+        if let detail { Text(verbatim: detail).font(help).foregroundStyle(UI.muted).lineLimit(1).truncationMode(.tail) }
       }
       .padding(.vertical, 2)
     case let .address(key, value):
@@ -1227,5 +1387,71 @@ extension View {
   /// Każda kontrolka strony: fokus klawiatury z jedynej decyzji `MultiplayerSettingsClassic.takesKeyboardFocus`.
   func mpControl(_ c: MPControl) -> some View {
     modifier(MPKeysModifier(takes: MultiplayerSettingsClassic.takesKeyboardFocus(c)))
+  }
+}
+
+/// Menu „…” karty strony Multiplayera: zwykłe menu macOS pod kursorem (bez fokusu na stronie). Pozycja robi to samo co
+/// przycisk tej pozycji; samo otwarcie niczego nie zmienia.
+final class MPMoreMenu: NSObject {
+  private var runs: [() -> Void] = []
+  /// Testy podmieniają pokazanie (menu nigdy nie wychodzi na ekran w przebiegu testów).
+  static var present: (NSMenu) -> Void = { m in
+    if TestRun.isActive { return }
+    m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+  }
+
+  static func show(_ items: [(String, () -> Void)]) {
+    let target = MPMoreMenu()
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for (i, (title, run)) in items.enumerated() {
+      target.runs.append(run)
+      let item = NSMenuItem(title: title, action: #selector(pick(_:)), keyEquivalent: "")
+      item.target = target
+      item.tag = i
+      menu.addItem(item)
+    }
+    // Menu trzyma cel tak długo, jak samo żyje.
+    objc_setAssociatedObject(menu, &MPMoreMenu.key, target, .OBJC_ASSOCIATION_RETAIN)
+    present(menu)
+  }
+
+  /// Menu z liniami informacyjnymi (pozycja bez akcji = nieklikalna, np. „Always allow · answered 3 times today”).
+  static func show(lines items: [(String, (() -> Void)?)]) {
+    let target = MPMoreMenu()
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    for (title, run) in items {
+      let item = NSMenuItem(title: title, action: run == nil ? nil : #selector(pick(_:)), keyEquivalent: "")
+      if let run {
+        item.target = target
+        item.tag = target.runs.count
+        target.runs.append(run)
+      } else {
+        item.isEnabled = false
+      }
+      menu.addItem(item)
+    }
+    objc_setAssociatedObject(menu, &MPMoreMenu.key, target, .OBJC_ASSOCIATION_RETAIN)
+    present(menu)
+  }
+
+  private static var key = 0
+  @objc private func pick(_ sender: NSMenuItem) { if runs.indices.contains(sender.tag) { runs[sender.tag]() } }
+}
+
+/// Etap 5: link z `modularos://` na stronie Multiplayera (karta „Connect with”). Testy podmieniają `open`.
+enum MultiplayerURLOpening {
+  /// Etap 3: karta „Connect with” pod wcięciem (People), gdy prawa powierzchnia może stać; inaczej strona Ustawień.
+  static var open: () -> Void = {
+    if RightSurfaceController.shared.showConnect() { return }
+    _ = SettingsWindow.show(section: .multiplayer)
+  }
+
+  /// Karta linku na stronie i strona na wierzchu. Jak „Paste”: link idzie do pola modelu, `peers/join` dopiero po
+  /// kliknięciu „Connect”.
+  static func show(_ link: String, box: MultiplayerInviteBox = .shared) {
+    box.invite.paste { link }
+    open()
   }
 }

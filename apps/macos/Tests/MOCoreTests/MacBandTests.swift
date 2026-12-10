@@ -244,6 +244,39 @@ struct MacBandTests {
     #expect(t.calls.isEmpty && d.cells(desk: nil, openPeer: nil).isEmpty && d.band == OwnBand())
   }
 
+  /// Ponowny odczyt pęku po geście przy włączonym Multiplayerze (`holding`, np. Enter w polu wątku People): znaki
+  /// Maków zostają w pasie, takt nic nie czyta i niczego nie czyści; po odczycie wszystko jak przedtem. Bez `holding`
+  /// ta sama chwila (bramka akcji fałszywa) czyściła pas, więc znaki mrugały przy każdym geście.
+  @Test func odczytPekuPoGescieNieGasiZnakow() {
+    let t = Transport()
+    var now: Double = 0
+    var on = true, holding = false
+    let d = OwnBandDriver(client: MultiplayerClient(transport: t), isOn: { on }, holding: { holding }, macsOn: { true },
+                          clock: { now })
+    t.replies["GET own"] = ownBody(t, [(pMini, "mini")])
+    t.replies["GET own/\(pMini)/agents"] = agents(t)
+    t.replies["GET outbox"] = outbox(t, [])
+    d.tick(open: false)
+    let before = d.cells(desk: nil, openPeer: nil)
+    #expect(before.map(\.peerId) == [pMini])
+    // Odczyt pęku w toku: bramka akcji gaśnie, bramka widoczności nie.
+    on = false
+    holding = true
+    t.calls = []
+    for s in stride(from: 1_000.0, through: 60_000, by: 1_000) { now = s; d.tick(open: true) }
+    #expect(t.calls.isEmpty, "w czasie odczytu pęku nic nie jest czytane")
+    #expect(d.cells(desk: nil, openPeer: nil) == before, "znaki Maków zostają w pasie")
+    // Wynik: nadal włączony. Następny takt czyta jak zwykle.
+    on = true
+    holding = false
+    d.tick(open: true)
+    #expect(!t.calls.isEmpty && d.cells(desk: nil, openPeer: nil).map(\.peerId) == [pMini])
+    // Wynik „wyłączony” (holding zdjęte, bramka fałszywa): pas czyści się od razu.
+    on = false
+    d.tick(open: true)
+    #expect(d.cells(desk: nil, openPeer: nil).isEmpty && d.band == OwnBand())
+  }
+
   /// Znak dostaje tylko para w stanie `active`: zaproszenie, kod do porównania, pauza i zmieniony klucz są bez znaku
   /// i bez odczytu listy agentów.
   @Test func paraNieaktywnaBezZnaku() {

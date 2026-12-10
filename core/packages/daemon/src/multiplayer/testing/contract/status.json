@@ -12,10 +12,17 @@
     "reviewAnswers": false,
     "ownControl": false,
     "selfLogin": "owner@example.test",
+    "protocol": 2,
+    "protocolMin": 1,
     "counts": {
       "peers": 1,
       "inbox": 0,
       "outbox": 0
+    },
+    "agent": {
+      "alwaysAllow": 1,
+      "projects": 2,
+      "answersDay": 3
     }
   },
   "nullable": [

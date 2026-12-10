@@ -55,6 +55,13 @@ import Foundation
 public final class MultiplayerPanel {
   public private(set) var input: MultiplayerPaneInput
   public var onChange: (() -> Void)?
+  /// Etap 5, strona Multiplayera w oknie ustawień: Remove i Cancel invite bez okna potwierdzenia (to obniżenie
+  /// zaufania, w każdej chwili do odwrócenia nowym zaproszeniem), a prompty z własnych Maków i rola Maca jednym
+  /// kliknięciem (skutek stoi w zdaniu obok przełącznika). Kolumna przy wcięciu zostaje przy dwóch krokach.
+  public var oneClick = false
+  /// Etap 5 (flaga `multiplayer.tailscaleIdentity`): login Tailscale adresu pary z `tailscale whois` aplikacji; nil =
+  /// brak (wtedy „Trust new key” i „Pair” idą jak dotąd, po porównaniu kodu). Usługa i tak sprawdza login i klucz.
+  public var tailscaleLogin: ((MultiplayerPeer) -> String?)?
 
   private let controller: MultiplayerController
   private let client: MultiplayerClient
@@ -336,16 +343,31 @@ public final class MultiplayerPanel {
     return MultiplayerPersonPane.make(input, a, zone: zone)
   }
 
-  /// Pole wiadomości w wątku rozmowy pod wcięciem (powierzchnia People): ekran pytania do osoby, czyli na drucie zwykła
-  /// wiadomość (`ask-person`). Sposób odpowiedzi wybiera odbierający (sam albo szkic swojego agenta); wybór „do osoby
-  /// czy do agenta” w People nie istnieje, prośba do agenta zostaje w Ustawieniach. Te same strażniki co `openPerson`
-  /// (para aktywna, odczytany status z przyjmowaniem); nic nie wysyła. false = pole nie stanęło (status jeszcze
-  /// nieodczytany).
+  /// Pole wiadomości w wątku rozmowy pod wcięciem (powierzchnia People), etap 3: zawsze do agenta drugiej osoby
+  /// (`ask-agent`, MULTIPLAYER-OD-NOWA §6 interpretacja 2), bez sesji powrotu (odpowiedź wraca do rozmowy). Starsze
+  /// wydanie po drugiej stronie pokazuje to jako prośbę do agenta z wyborem sesji (stary mechanizm). Pytanie do samej
+  /// osoby (`ask-person`) zostaje w protokole dla starszych wydań i próśb systemowych, ale nie ma go w polu. Te same
+  /// strażniki co `openPerson` (para aktywna, odczytany status z przyjmowaniem); nic nie wysyła. false = pole nie
+  /// stanęło (status jeszcze nieodczytany).
   @discardableResult
   public func openAsk(_ peerId: String) -> Bool {
-    openPerson(peerId, kind: .person)
-    return input.person?.peerId == peerId && input.person?.kind == .person
+    openPerson(peerId, kind: .agent, rememberReturn: false)
+    return input.person?.peerId == peerId && input.person?.kind == .agent
   }
+
+  /// Etap 3: wiadomość z pola People, w której usługa zakryła fragment (hasło, klucz o słabym kształcie), wychodzi od
+  /// razu z drugą zgodą (`confirm` z podglądu): gest człowieka (Enter albo strzałka) już padł, a wątek pokazuje
+  /// „1 item hidden · Show”. Mocny sekret dalej blokuje (podgląd bez tokenu). Bez przerwy `reconfirmPauseMs`: tylko
+  /// przy podglądzie, który uzbroił przepływ People (`RightPeopleAskFlow`).
+  public func sendMaskedNow() {
+    guard let a = input.person, a.focus == .field, canEdit(a), let p = a.preview, !p.blocked, p.hits > 0, let token = p.token,
+          let c = p.confirm, MultiplayerPersonPane.askable(peer(a.peerId), input) else { return }
+    postQuestion(a.peerId, kind: a.kind, token: token, confirm: c)
+  }
+
+  /// Etap 3: wiadomość zapisana w kolejce (200 z `outbox/send`): zadanie i osoba. People trzyma po nim oryginał tekstu
+  /// z zakrytym fragmentem w pamięci aplikacji.
+  public var onSent: ((_ taskId: String, _ peerId: String) -> Void)?
 
   /// Karta pytania pod wcięciem ma co pokazać: pytanie albo prośba do agenta stoi, albo czeka na pierwszy odczyt
   /// statusu.
@@ -382,6 +404,12 @@ public final class MultiplayerPanel {
     switch a {
     case .later: return true
     case .allowAgent: return c.canAllow
+    // Etap 2: agent, który odpowiada innym (przyciski karty; ta sama droga co klawisze).
+    case .allowSuperagent, .alwaysAllowSuperagent: return c.canAllowAgent
+    case .startAgent: return c.canStart
+    case .armOwnerReply: return c.phase == .ownerAsk && r.step == .card
+    case .sendOwnerReply: return r.step == .ownerReply
+    case .sendHeldAnswer: return c.phase == .held
     case .armDecline: return c.canDecline && r.step == .card
     case .sendDecline: return r.step == .reason
     // Z kroku poza kartą zawsze da się wrócić (wyjście z każdego stanu).
@@ -692,7 +720,7 @@ public final class MultiplayerPanel {
 
   /// Fokus w polu tekstu: ekran pytania (pole odpowiedzi albo powodu) albo pole w sekcji.
   public var textFieldFocused: Bool {
-    if let r = input.agent { return r.step == .reason }
+    if let r = input.agent { return r.step == .reason || r.step == .ownerReply }
     if let a = input.person { return a.focus == .field }
     return input.question != nil || [.field, .personField, .personName].contains(input.focus)
   }
@@ -783,7 +811,7 @@ public final class MultiplayerPanel {
 
   public func backspace() {
     if let r = input.agent {
-      guard r.step == .reason, !r.saving, !r.reason.isEmpty else { return }
+      guard r.step == .reason || r.step == .ownerReply, !r.saving, !r.reason.isEmpty else { return }
       dropRetry()
       setR { $0.reason.removeLast(); $0.sentence = nil; $0.retry = false }
       return
@@ -971,6 +999,7 @@ public final class MultiplayerPanel {
     case .invite:
       invite()
     case let .cancelInvite(id):
+      if oneClick { lower(peer: id) { c, done in c.remove(peerId: id, done) }; return }
       let detail = isPersonRow(id) ? "\(name(id)) is no longer asked to pair." : "It stops asking that Mac to pair."
       ask("Cancel the invite to \(name(id))?", detail, "Cancel Invite") { [weak self] in
         self?.lower(peer: id) { c, done in c.remove(peerId: id, done) }
@@ -987,6 +1016,11 @@ public final class MultiplayerPanel {
       }
     case let .armRole(id):
       guard let p = peer(id), p.state == "active", let k = p.keyId else { return }
+      if oneClick {
+        // Jedno kliknięcie na stronie: rola idzie od razu, dokładnie z kluczem tej pary.
+        client.grantOwn(peerId: id, keyId: k) { [weak self] r in self?.after(r, peer: id) }
+        return
+      }
       armedKeyId = k
       set { $0.roleArmed = id; $0.refusal = nil }
     case let .grantRole(id):
@@ -1003,6 +1037,10 @@ public final class MultiplayerPanel {
       lower(peer: id) { c, done in c.revokeOwn(peerId: id, done) }
     case .armOwnControl:
       guard input.status?.ownControl == false else { return }
+      if oneClick {
+        client.setOwnControl(true) { [weak self] r in self?.after(r, peer: nil) }
+        return
+      }
       set { $0.ownControlArmed = true; $0.refusal = nil }
     case let .ownControl(on):
       // Włączenie tylko po pokazaniu skutku (`armOwnControl`); samo zdarzenie bez uzbrojenia nic nie robi.
@@ -1025,11 +1063,14 @@ public final class MultiplayerPanel {
         return
       }
       candidateQuietUntil[id] = nil
-      lower(peer: id) { c, done in c.confirmKey(peerId: id, keyId: k, done) }
+      let ts = tailscaleLogin?(p)
+      lower(peer: id) { c, done in c.confirmKey(peerId: id, keyId: k, tsLogin: ts, done) }
     case let .confirmPair(id):
       guard let p = peer(id), p.state == "unconfirmed", let k = p.keyId else { return }
-      lower(peer: id) { c, done in c.confirmPair(peerId: id, keyId: k, done) }
+      let ts = tailscaleLogin?(p)
+      lower(peer: id) { c, done in c.confirmPair(peerId: id, keyId: k, tsLogin: ts, done) }
     case let .remove(id):
+      if oneClick { lower(peer: id) { c, done in c.remove(peerId: id, done) }; return }
       let n = name(id)
       let (title, detail) = isPersonRow(id)
         ? ("Remove \(n)?", "\(n)’s questions stop reaching this Mac and yours stop reaching \(n). To talk again you pair and compare the codes again.")
@@ -1081,10 +1122,34 @@ public final class MultiplayerPanel {
       openPerson(id, kind: .agent)
     case .cycleReturn:
       cycleReturn()
-    case .allowAgent, .openProject, .openAccess, .chooseProject, .keepReadOnly, .allowChanges, .stopWork:
+    case .allowAgent, .openProject, .openAccess, .chooseProject, .keepReadOnly, .allowChanges, .stopWork,
+         .allowSuperagent, .alwaysAllowSuperagent, .startAgent, .armOwnerReply, .sendOwnerReply, .sendHeldAnswer:
       break
+    case let .reconnect(id):
+      // Jedno kliknięcie, bez kodów i bez okna: para nadpisana w miejscu, potem świeży odczyt osób (`after` → `poll`).
+      guard let p = peer(id), p.reconnectable, !fixing.contains(id) else { return }
+      fixing.insert(id)
+      let n = name(id)
+      lower(peer: id) { c, done in c.reconnect(peerId: id, done) } then: { [weak self] r in
+        self?.fixing.remove(id)
+        if let t = MPPairFixCopy.reconnected(r, name: n) { self?.flash(t) }
+      }
+    case let .askUpdate(id):
+      // Zwykłe pytanie ze stałym zdaniem (podgląd i wysyłka tymi samymi trasami); usługa zdejmuje znacznik dla starszych.
+      guard let p = peer(id), p.state == "active", !fixing.contains(id) else { return }
+      fixing.insert(id)
+      let n = name(id)
+      client.askUpdate(peerId: id) { [weak self] r in
+        guard let self else { return }
+        self.fixing.remove(id)
+        self.after(r, peer: id)
+        if case .ok = r { self.flash(MPPairFixCopy.askedUpdate(n)) }
+      }
     }
   }
+
+  /// Reconnect albo prośba o aktualizację w drodze (pary): drugi klik nic nie robi.
+  private var fixing: Set<String> = []
 
   /// Gesty, które kończą cichy start: włączenie, zaproszenie i przyjęcie albo potwierdzenie pary.
   static func isGesture(_ a: MPAction) -> Bool {
@@ -1139,6 +1204,48 @@ public final class MultiplayerPanel {
     later(4) { [weak self] in
       guard let self, self.flashSeq == seq, self.input.refusal == text else { return }
       self.set { $0.refusal = nil }
+    }
+  }
+
+  /// Etap 5: „Invite” przy Macu z listy tej samej sieci (klik człowieka na stronie). `tsLogin` = konto z `tailscale
+  /// status` (tylko przy fladze tożsamości): usługa dowodzi klucza pod adresem i odpowiedź „Connect” tamtej strony robi
+  /// parę aktywną bez kodu. Gdy usługa tożsamości nie potwierdzi (409 `identity-unconfirmed`: starsza wersja, brak
+  /// dowodu), to samo kliknięcie idzie raz jako zwykłe zaproszenie (porównanie kodu, jak dotąd).
+  public func inviteNearby(_ m: MPNearbyMac, tsLogin: String?) {
+    guard MultiplayerPane.isOn(input) else { return }
+    gesture()
+    let name = m.own ? m.macName : m.ownerName
+    let plain: () -> Void = { [weak self] in
+      self?.lower(peer: nil) { c, done in c.invite(address: m.address, displayName: name, done) } then: { [weak self] r in
+        if case let .ok(d) = r { self?.remember(intent: m.own ? "mac" : "person", d) }
+      }
+    }
+    guard let tsLogin else { plain(); return }
+    client.invite(address: m.address, displayName: name, tsLogin: tsLogin) { [weak self] r in
+      guard let self else { return }
+      if case .refused(409, "identity-unconfirmed") = r { plain(); return }
+      if case let .ok(d) = r { self.remember(intent: m.own ? "mac" : "person", d) }
+      self.after(r, peer: nil)
+    }
+  }
+
+  /// Etap 5: przełącznik „Let this Mac send prompts here” przy własnym Macu na stronie — jeden gest, bez uzbrajania.
+  /// Włączenie nadaje rolę temu Macowi (z kluczem tej pary) i, gdy prompty z własnych Maków są wyłączone, w tym samym
+  /// geście włącza `ownControl`; role zachowane wtedy na innych Makach (na stronie stoją jako wyłączone) zdejmuje, żeby
+  /// włączył się dokładnie ten jeden Mac. Wyłączenie zdejmuje rolę tylko temu Macowi.
+  public func macPrompts(_ id: String, on: Bool) {
+    guard MultiplayerPane.isOn(input), let p = peer(id), p.state == "active", p.sameLogin else { return }
+    gesture()
+    guard on else {
+      if p.role == "own" { perform(.dropRole(id)) }
+      return
+    }
+    if input.status?.ownControl != true {
+      for o in input.peers where o.peerId != id && o.role == "own" { perform(.dropRole(o.peerId)) }
+      client.setOwnControl(true) { [weak self] r in self?.after(r, peer: nil) }
+    }
+    if p.role != "own", let k = p.keyId {
+      client.grantOwn(peerId: id, keyId: k) { [weak self] r in self?.after(r, peer: id) }
     }
   }
 
@@ -1477,7 +1584,7 @@ public final class MultiplayerPanel {
   /// o ile stoi na liście usługi; inaczej `this screen only`. Ten sam ekran (ta sama osoba, ten sam rodzaj), który już
   /// stoi, zostaje bez zmian: tekst, podgląd, sesja powrotu, wysyłka i jej ponowienie nie przepadają, a wołający
   /// z `onChange` (pole People czekające na status) dochodzi do punktu stałego zamiast pętli `openPerson` ↔ `onChange`.
-  public func openPerson(_ id: String, kind: MPAskKind = .person) {
+  public func openPerson(_ id: String, kind: MPAskKind = .person, rememberReturn: Bool = true) {
     guard input.question == nil, let s = input.status, Self.accepting(s), MultiplayerPersonPane.askable(peer(id), input) else { return }
     if let old = input.person, old.peerId == id, old.kind == kind { return }
     if let old = input.person {
@@ -1488,7 +1595,7 @@ public final class MultiplayerPanel {
     held = nil
     var a = MPAskState(peerId: id, kind: kind)
     a.text = askDrafts[Self.draftKey(a)] ?? ""
-    if kind == .agent { a.returnTo = returnMemory[id] }
+    if kind == .agent, rememberReturn { a.returnTo = returnMemory[id] }
     set { $0.person = a; $0.refusal = nil; $0.now = nowMs }
     readOutbox()
     readSessions()
@@ -1655,12 +1762,16 @@ public final class MultiplayerPanel {
       // Zapisane pytanie nie zostaje szkicem, także gdy ekran osoby zniknął w czasie wysyłki.
       if case .ok = r { self.askDrafts[draft] = nil }
       guard self.input.person?.peerId == id, self.input.person?.kind == kind else { return }
-      self.setA { $0.sending = false }
+      // Zapisane: koniec wysyłki i puste pole w jednej zmianie, więc obserwator (wątek People) widzi wysłaną
+      // wiadomość od razu, a nie stan pośredni „nie wysyła, tekst nadal w polu”, nieodróżnialny od odmowy.
+      if case .ok = r {} else { self.setA { $0.sending = false } }
       switch r {
       case let .ok(d):
         self.askDrafts[draft] = nil
         let row = MultiplayerDecode.sent(d)
+        if let row { self.onSent?(row.id, id) }
         self.setA {
+          $0.sending = false
           $0.text = ""; $0.preview = nil; $0.focus = .field
           if let row, row.kind == kind.wire, row.to.peerId == id {
             $0.rows = (($0.rows ?? []).filter { $0.id != row.id } + [row]).sorted { $0.createdAt < $1.createdAt }
@@ -1788,7 +1899,9 @@ public final class MultiplayerPanel {
           $0.card = c; $0.cardAt = t
           // Po końcu karta mówi sama; zatrzymanie z tego ekranu trwa, dopóki karta go nie pokaże.
           if ended, !$0.saving, !$0.retry { $0.sentence = nil }
-          if !c.isOpen { $0.step = .card }
+          // Pole odpowiedzi na pytanie agenta zostaje, dopóki agent nadal czeka na Ciebie.
+          let replying = $0.step == .ownerReply && c.superagent?.stage == "asks-owner"
+          if !c.isOpen && !replying { $0.step = .card }
           if c.state != "allowed" && c.state != "working" { $0.stopping = false }
         }
         self.set { $0.now = t }
@@ -1870,10 +1983,12 @@ public final class MultiplayerPanel {
   }
 
   private func typeAgent(_ text: String) {
-    guard let r = input.agent, r.step == .reason, !r.saving, agentOpen(r) else { return }
+    guard let r = input.agent, !r.saving, (r.step == .reason && agentOpen(r)) || r.step == .ownerReply else { return }
     dropRetry()
     let clean = MultiplayerPane.clean(text.filter { !$0.isNewline })
-    setR { $0.reason = String(($0.reason + clean).prefix(MultiplayerQuestionPane.reasonMax)); $0.sentence = nil; $0.retry = false }
+    // Odpowiedź agentowi może być dłuższa niż powód odmowy (do 2000 znaków, jak pole usługi).
+    let cap = r.step == .ownerReply ? 2000 : MultiplayerQuestionPane.reasonMax
+    setR { $0.reason = String(($0.reason + clean).prefix(cap)); $0.sentence = nil; $0.retry = false }
   }
 
   /// `↑↓`: na karcie po wierszach „who answers”, w krokach po wierszach wyboru.
@@ -1892,7 +2007,7 @@ public final class MultiplayerPanel {
       setR { $0.pickFocus = ids[max(0, min(ids.count - 1, i + d))] }
     case .access:
       setR { $0.accessWrite = d > 0 }
-    case .reason:
+    case .reason, .ownerReply:
       break
     }
   }
@@ -1968,6 +2083,23 @@ public final class MultiplayerPanel {
     case .stopWork:
       guard let c = r.card, c.state == "allowed" || c.state == "working", !r.stopping else { return }
       stopAgent(r.id)
+    case .allowSuperagent, .alwaysAllowSuperagent:
+      guard open, !r.saving, r.step == .card, let sa = r.card?.superagent, sa.available, let h = sa.contentHash,
+            MultiplayerAgentRequestPane.agentArmed(r, now: nowMs) else { return }
+      allowSuperagent(r.id, hash: h, always: a == .alwaysAllowSuperagent)
+    case .startAgent:
+      guard let c = r.card, c.state == "allowed", !r.saving, let h = c.startHash else { return }
+      startAgent(r.id, hash: h)
+    case .sendHeldAnswer:
+      guard r.card?.state == "answer-ready", !r.saving else { return }
+      sendHeld(r.id)
+    case .armOwnerReply:
+      guard r.card?.superagent?.stage == "asks-owner", !r.saving else { return }
+      setR { $0.step = .ownerReply; $0.reason = ""; $0.sentence = nil; $0.retry = false }
+    case .sendOwnerReply:
+      let t = r.reason.trimmingCharacters(in: .whitespaces)
+      guard r.step == .ownerReply, !r.saving, !t.isEmpty else { return }
+      ownerReply(r.id, t)
     case .copyAnswer:
       if let t = r.card?.answer?.text { copy(MultiplayerQuestionPane.cleanMultiline(t)) }
     case .retry:
@@ -2020,6 +2152,93 @@ public final class MultiplayerPanel {
         // Wynik nieznany: karta od nowa powie, czy zgoda zapisała się (druga zgoda dostałaby `state-changed`).
         let t = MultiplayerAgentRequestPane.refusalText(status: nil, code: nil, name: self.agentName)
         self.setR { $0.sentence = t?.0; $0.sentenceTone = t?.1 ?? .amber; $0.retry = false }
+        self.refreshAgentCard(id)
+      }
+    }
+  }
+
+  /// Etap 2: zgoda na agenta, który odpowiada (z „Always allow” albo bez). Wynik dopiero po 200; odmowa jedną linią.
+  private func allowSuperagent(_ id: String, hash: String, always: Bool) {
+    setR { $0.saving = true; $0.sentence = nil; $0.retry = false }
+    client.allowSuperagent(id: id, contentHash: hash, always: always) { [weak self] r in
+      guard let self, self.input.agent?.id == id else { return }
+      self.setR { $0.saving = false }
+      switch r {
+      case .ok:
+        self.setR {
+          $0.card?.state = "allowed"
+          $0.card?.executor = MultiplayerInboxCard.Executor(kind: "superagent")
+          $0.card?.superagent?.stage = "queued"
+          $0.card?.superagent?.auto = false
+          $0.step = .card
+        }
+        self.agentDecided(id)
+      case let .refused(status, code):
+        self.log("mp.superagent allow refused status=\(status) code=\(code ?? "-")")
+        if code == "expired" || code == "state-changed" || code == "content-changed" { self.refreshAgentCard(id); return }
+        let t: (String, MPTone)? = ["no-claude", "no-projects", "not-for-agent"].contains(code ?? "")
+          ? (MPSuperagentText.unavailable(code).lowercased(), .amber)
+          : MultiplayerAgentRequestPane.refusalText(status: status, code: code, name: self.agentName)
+        let canRetry = status == 503 && code == "not-saved"
+        if canRetry { self.retryCall = { [weak self] in self?.allowSuperagent(id, hash: hash, always: always) } }
+        self.setR { $0.sentence = t?.0; $0.sentenceTone = t?.1 ?? .amber; $0.retry = canRetry }
+        if code == "not-accepting" { self.poll() }
+      case .failed:
+        let t = MultiplayerAgentRequestPane.refusalText(status: nil, code: nil, name: self.agentName)
+        self.setR { $0.sentence = t?.0; $0.sentenceTone = t?.1 ?? .amber; $0.retry = false }
+        self.refreshAgentCard(id)
+      }
+    }
+  }
+
+  /// Etap 2: „Start an agent” — nowa sesja w projekcie dostaje prośbę; karta czyta stan od nowa.
+  private func startAgent(_ id: String, hash: String) {
+    setR { $0.saving = true; $0.sentence = nil; $0.retry = false }
+    client.startAgent(id: id, contentHash: hash) { [weak self] r in
+      guard let self, self.input.agent?.id == id else { return }
+      self.setR { $0.saving = false }
+      switch r {
+      case .ok: self.refreshAgentCard(id)
+      case let .refused(status, code):
+        self.log("mp.superagent start refused status=\(status) code=\(code ?? "-")")
+        let t: (String, MPTone) = code == "spawn-failed" || code == "no-spawn" ? ("couldn’t start an agent · try again", .amber)
+          : (MultiplayerAgentRequestPane.refusalText(status: status, code: code, name: self.agentName) ?? ("refused", .amber))
+        self.setR { $0.sentence = t.0; $0.sentenceTone = t.1 }
+        self.refreshAgentCard(id)
+      case .failed:
+        self.refreshAgentCard(id)
+      }
+    }
+  }
+
+  /// Etap 2: odpowiedź trzymana do przejrzenia wychodzi po kliknięciu.
+  private func sendHeld(_ id: String) {
+    setR { $0.saving = true; $0.sentence = nil; $0.retry = false }
+    client.sendHeld(id: id) { [weak self] r in
+      guard let self, self.input.agent?.id == id else { return }
+      self.setR { $0.saving = false }
+      if case let .refused(status, code) = r {
+        let t = MultiplayerAgentRequestPane.refusalText(status: status, code: code, name: self.agentName)
+        self.setR { $0.sentence = t?.0; $0.sentenceTone = t?.1 ?? .amber }
+      }
+      self.refreshAgentCard(id)
+    }
+  }
+
+  /// Etap 2: odpowiedź na pytanie agenta; agent czyta jeszcze raz.
+  private func ownerReply(_ id: String, _ text: String) {
+    setR { $0.saving = true; $0.sentence = nil; $0.retry = false }
+    client.ownerReply(id: id, text: text) { [weak self] r in
+      guard let self, self.input.agent?.id == id else { return }
+      self.setR { $0.saving = false }
+      switch r {
+      case .ok:
+        self.setR { $0.step = .card; $0.reason = ""; $0.card?.superagent?.stage = "queued"; $0.card?.superagent?.ownerAsk?.replied = true }
+        self.refreshAgentCard(id)
+      case let .refused(status, code):
+        let t = MultiplayerAgentRequestPane.refusalText(status: status, code: code, name: self.agentName)
+        self.setR { $0.sentence = t?.0; $0.sentenceTone = t?.1 ?? .amber }
+      case .failed:
         self.refreshAgentCard(id)
       }
     }
@@ -2106,6 +2325,8 @@ public final class MultiplayerPanel {
     f(&r)
     let key = MultiplayerAgentRequestPane.pick(r)?.key ?? ""
     if key != r.armKey { r.armKey = key; r.armedAt = nowMs }
+    let offer = r.card?.superagent?.available == true && r.card?.superagent?.contentHash != nil
+    if offer, r.agentArmedAt == nil { r.agentArmedAt = nowMs } else if !offer { r.agentArmedAt = nil }
     if r.step == .access && r.accessWrite && !wasWrite { r.writeArmedAt = nowMs }
     set { $0.agent = r }
   }

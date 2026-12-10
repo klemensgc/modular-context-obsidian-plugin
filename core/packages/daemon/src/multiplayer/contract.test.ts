@@ -20,6 +20,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer, request, type Server } from "node:http";
 import type { PeerInfo } from "../core/peer-guard";
+import { PREVIEW_TTL_MS } from "./constants";
 import { LocalRoutes } from "./local-routes";
 import { listenLocal } from "./testing/harness";
 import { HUMAN, delivered, pairNodes, pump, settle, startFlowRig, type FlowNode, type FlowRig } from "./testing/flow-rig";
@@ -285,7 +286,7 @@ test("contract states: real routes give the answers of states.json, and the clie
     assert.equal(sentCount(), before, "a blocked preview sends nothing");
 
     const late = await api.call("POST", "own/preview", { to: pd.peerId, sid: SID_D, text: "Run the linter." });
-    r.clock.advance(11 * 60_000);
+    r.clock.advance(PREVIEW_TTL_MS + 60_000);
     check("preview-expired", await api.call("POST", "own/send", { previewToken: late.json.preview.previewToken }));
     assert.equal(sentCount(), before, "an expired preview sends nothing");
 
@@ -422,8 +423,7 @@ test("in the beta nothing outside it starts locally, not even from the app; revi
       ["POST", "outbox/preview", { to: toS, kind: "ask-person", quote: "q", attachment: { diff: "+a\n" } }],
       ["POST", "outbox/preview", { to: toS, kind: "ask-person", quote: "q", returnTo: SID_D }],
       ["POST", "settings", { reviewAnswers: true }],
-      ["POST", "peers/always-open", { peerId: toS, on: true }],
-      ["POST", `inbox/${id}/send`, {}],
+      // Etap 2: "Always allow" (`peers/always-open`) and sending a held answer (`inbox/{id}/send`) are no longer beta-only.
       ["POST", "chain/propose", { parentTaskId: id, to: toS, kind: "ask-person", quote: "q" }],
       ["GET", "chain", undefined],
       ["POST", "chain/x_1/approve", {}],

@@ -209,10 +209,11 @@ export function isSessionKey(key: unknown): boolean {
 }
 
 /** Klucze dodane po pierwszej aplikacji z ramkami `app.*`: środowisko pracy (`mac.*`), pole „+” (`plus.*`), stan
- *  Tailscale i nasłuchu Multiplayera oraz liczby par Multiplayera (`multiplayer.macs.*`, `multiplayer.people.*`).
+ *  Tailscale i nasłuchu Multiplayera, liczby par Multiplayera (`multiplayer.macs.*`, `multiplayer.people.*`) oraz `/ask`
+ *  (`ask.*`, etap 4).
  *  Aplikacja sprzed nich odrzuca całą ramkę z takim kluczem, więc usługa czyta je osobną ramką, a resztę polecenia
  *  obsługuje jak dotąd. */
-export const LATE_KEY_PREFIXES = ["mac.", "plus.", "multiplayer.macs.", "multiplayer.people."] as const;
+export const LATE_KEY_PREFIXES = ["mac.", "plus.", "multiplayer.macs.", "multiplayer.people.", "ask."] as const;
 export const LATE_KEYS: ReadonlySet<string> = new Set(["multiplayer.tailscale", "multiplayer.listening"]);
 export function isLateKey(key: unknown): boolean {
   return typeof key === "string" && (LATE_KEYS.has(key) || LATE_KEY_PREFIXES.some((p) => key.startsWith(p)));

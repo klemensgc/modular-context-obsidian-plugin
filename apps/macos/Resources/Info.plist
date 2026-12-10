@@ -58,6 +58,13 @@
   <string>An agent started from modularOS works on a project in this folder.</string>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>modularOS invite link</string>
+      <key>CFBundleURLSchemes</key><array><string>modularos</string></array>
+    </dict>
+  </array>
 
   <key>SUBundleName</key><string>modularOS</string>
   <key>SUFeedURL</key><string>https://github.com/klemensgc/modular-os/releases/latest/download/appcast.xml</string>
