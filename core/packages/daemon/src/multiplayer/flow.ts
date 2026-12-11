@@ -522,7 +522,8 @@ export class MultiplayerFlow {
       return this.agentAsks.on ? null : "asks-off";
     };
     const refused = (e: unknown): AskReply => e instanceof OutboundError
-      ? { result: "refused", code: e.code, ...(typeof e.extra.retryAfter === "number" ? { retryAfter: e.extra.retryAfter } : {}) }
+      ? { result: "refused", code: e.code, ...(typeof e.extra.retryAfter === "number" ? { retryAfter: e.extra.retryAfter } : {}),
+        ...(Array.isArray(e.extra.names) ? { names: e.extra.names.filter((n): n is string => typeof n === "string") } : {}) }
       : { result: "refused", code: e instanceof PersistError ? "not-saved" : "failed" };
     const nameOf = (a: { draft: { to: string } }) => safeAskName(this.core.trust.byId(a.draft.to)?.displayName ?? "");
     return {
@@ -543,8 +544,10 @@ export class MultiplayerFlow {
         const no = await ready();
         if (no) return { result: "refused", code: no };
         // The name must be the whole PERSON argument: the question is never taken from argv.
-        const who = this.agentAsks.resolvePerson(`${person}\n${text}`);
-        if (typeof who !== "string" && who.question !== text.replace(/\r\n?/g, "\n").trim().replace(/^[\s,:;]+/, "").trim()) return { result: "refused", code: "unknown-person" };
+        const who = this.agentAsks.resolve(`${person}\n${text}`);
+        if (!("refusal" in who) && who.question !== text.replace(/\r\n?/g, "\n").trim().replace(/^[\s,:;]+/, "").trim()) {
+          return { result: "refused", code: "unknown-person", names: this.agentAsks.askableNames() };
+        }
         try {
           const a = await this.agentAsks.proposeFromCommand(sid, `${person}\n${text}`, "agent");
           return { result: "waiting", name: nameOf(a) };

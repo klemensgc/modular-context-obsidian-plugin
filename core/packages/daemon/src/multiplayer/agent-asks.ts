@@ -15,9 +15,10 @@
  *  entry in the trail the app lists (`agent/asks` → `sent`). Requests themselves live in memory (lost on restart).
  *
  *  Etap 4, `/ask` from the terminal (`modularos ask`): the session is the one the `modularos` verdict found, the person
- *  is named by the first words of the question (a confirmed pair of another person, `resolvePerson`). A question the
- *  person typed and the service vouched for (`ask-typed.ts`) is sent at once (`sendTyped`, mode `typed`); any other is
- *  a request that waits for "Send" here with the limits above (mode `agent`). Such questions carry no `returnTo`:
+ *  is named by the first words of the question (a confirmed pair of another person, `resolvePerson`, `ask-match.ts`).
+ *  A question the person typed and the service vouched for (`ask-typed.ts`) is sent at once (`sendTyped`, mode
+ *  `typed`); any other is a request that waits for "Send" here with the limits above (mode `agent`). Such questions
+ *  carry no `returnTo`:
  *  nothing is pasted, the answer is handed once to the command that waits in the asking session (`returnAnswer`,
  *  recorded on disk before the text leaves), and only to a session that asks permission questions. The trail keeps
  *  the session of every sent question, so a restart does not lose who waits for it. */
@@ -32,6 +33,7 @@ import { isObj, needsUpdate, SchemaError } from "./schema";
 import { outboundLabel, type OutboundTask, type PeerRecord } from "./types";
 import { sessionTitle } from "../core/dock-model";
 import { ASK_FINAL, askStage, safeAskName, type AskPosition } from "./ask-line";
+import { matchAskPerson } from "./ask-match";
 
 export const AGENT_ASKS_FILE = "agent-asks.json";
 /** Waiting requests one session may have. */
@@ -141,12 +143,23 @@ export class AgentAsks {
   /** Etap 4: people `modularos people` lists and `/ask` may name: pairs of other people (not this login), each with a
    *  safe name (`safeAskName`) and a state from the last contact (no network probe). */
   peopleView(): { name: string; state: PersonState }[] {
-    const self = this.core.selfLogin;
     const outs = this.core.store.listOutbound();
-    return this.core.trust.list()
-      .filter((p) => !!p.key && !(self && p.login === self) && p.state !== "invited-out" && p.state !== "invited-in")
+    return this.askablePairs()
       .map((p) => ({ name: safeAskName(p.displayName) || "Unnamed", state: this.personState(p, outs) }))
       .slice(0, 50);
+  }
+
+  /** Pairs `/ask` may name and `modularos people` lists: other people only. This login's own Macs (same login, or the
+   *  "own" role) are not people to ask; an own Mac on another login is paired as a person and stays one. */
+  private askablePairs(): PeerRecord[] {
+    const self = this.core.selfLogin;
+    return this.core.trust.list()
+      .filter((p) => !!p.key && !(self && p.login === self) && !this.core.ownRoleValid(p) && p.state !== "invited-out" && p.state !== "invited-in");
+  }
+
+  /** Names a refusal may list: the people `modularos people` shows (at most 8). */
+  askableNames(): string[] {
+    return [...new Set(this.askablePairs().map((p) => safeAskName(p.displayName)).filter(Boolean))].slice(0, 8);
   }
 
   private personState(p: PeerRecord, outs: OutboundTask[]): PersonState {
@@ -162,54 +175,46 @@ export class AgentAsks {
     return why === "offline" ? "asleep or offline" : why === "closed" ? "app closed" : why === "repair" ? "needs reconnect" : why === "update" ? "update needed" : "connected";
   }
 
-  /** Etap 4: the person named at the start of a `/ask` text and the question after the name. The longest name that
-   *  matches wins (a whole display name, or its first word when only one person has it); case does not matter. */
+  /** Etap 4: the person named at the start of a `/ask` text and the question after the name (`matchAskPerson`: the
+   *  whole name or whole words of it, without case or diacritics, generic Mac words never alone; the longest wins). */
   resolvePerson(args: string): { peerId: string; name: string; question: string } | PersonRefusal {
+    const r = this.resolve(args);
+    return "refusal" in r ? r.refusal : r;
+  }
+
+  /** `resolvePerson` with the names a refusal may list (the candidates when ambiguous, everyone askable when unknown). */
+  resolve(args: string): { peerId: string; name: string; question: string } | { refusal: PersonRefusal; names: string[] } {
     const text = args.replace(/\r\n?/g, "\n").trim();
-    if (!text) return "no-person";
-    const self = this.core.selfLogin;
-    const pairs = this.core.trust.list().filter((p) => !!p.key && !(self && p.login === self) && p.state !== "invited-out" && p.state !== "invited-in");
-    const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("en");
-    const lower = fold(text);
-    const hits: { peerId: string; name: string; len: number; full: boolean }[] = [];
-    for (const p of pairs) {
-      const full = safeAskName(p.displayName);
-      if (!full) continue;
-      const first = full.split(" ")[0];
-      for (const [cand, isFull] of [[full, true], [first, false]] as const) {
-        const c = fold(cand);
-        if (lower.startsWith(c) && (lower.length === c.length || /[\s,:;!?]/.test(lower[c.length]))) hits.push({ peerId: p.peerId, name: full, len: c.length, full: isFull });
-      }
-    }
-    if (!hits.length) return "unknown-person";
-    const best = Math.max(...hits.map((h) => h.len));
-    const top = hits.filter((h) => h.len === best);
-    const ids = new Set(top.map((h) => h.peerId));
-    if (ids.size > 1) return "ambiguous-person";
-    const h = top[0];
-    const question = text.slice(h.len).replace(/^[\s,:;]+/, "").trim();
-    if (!question) return "no-question";
-    if ([...question].length > ASK_COMMAND_TEXT_MAX) return "too-long";
-    const p = this.core.trust.byId(h.peerId)!;
-    if (needsUpdate(p)) return "update-needed";
-    if (p.state === "paused") return "paused";
-    if (p.untrusted || p.state !== "active") return "not-connected";
-    return { peerId: h.peerId, name: h.name, question };
+    if (!text) return { refusal: "no-person", names: this.askableNames() };
+    const m = matchAskPerson(text, this.askablePairs().map((p) => ({ peerId: p.peerId, name: safeAskName(p.displayName) })));
+    if ("refusal" in m) return { refusal: m.refusal, names: m.refusal === "unknown-person" ? this.askableNames() : m.names.slice(0, 8) };
+    if (!m.question) return { refusal: "no-question", names: [] };
+    if ([...m.question].length > ASK_COMMAND_TEXT_MAX) return { refusal: "too-long", names: [] };
+    const p = this.core.trust.byId(m.peerId)!;
+    if (needsUpdate(p)) return { refusal: "update-needed", names: [] };
+    if (p.state === "paused") return { refusal: "paused", names: [] };
+    if (p.untrusted || p.state !== "active") return { refusal: "not-connected", names: [] };
+    return m;
+  }
+
+  /** A refusal of `resolve` as the error the routes turn into a code (with the names, when there are any). */
+  private refuse(r: { refusal: PersonRefusal; names: string[] }): OutboundError {
+    return new OutboundError(409, r.refusal, r.names.length ? { names: r.names } : {});
   }
 
   /** Etap 4, `modularos ask PERSON` (question on stdin) or a typed `/ask` without the service's consent: a request that
    *  waits for "Send" here, under the same limits as every agent's request. Nothing is pasted back. */
   async proposeFromCommand(sid: string, args: string, mode: AskMode = "agent"): Promise<AgentAsk> {
-    const who = this.resolvePerson(args);
-    if (typeof who === "string") throw new OutboundError(409, who);
+    const who = this.resolve(args);
+    if ("refusal" in who) throw this.refuse(who);
     return this.proposeFor(sid, { to: who.peerId, kind: "ask-person", quote: who.question, attachment: null, returnTo: null }, { command: true, mode });
   }
 
   /** Etap 4: a `/ask` the person typed, with the service's consent for this one send: previewed (a strong secret blocks,
    *  a masked part leaves masked) and sent at once, on disk before it is queued. */
   async sendTyped(sid: string, args: string): Promise<{ ask: AgentAsk; task: OutboundTask; masked: number }> {
-    const who = this.resolvePerson(args);
-    if (typeof who === "string") throw new OutboundError(409, who);
+    const who = this.resolve(args);
+    if ("refusal" in who) throw this.refuse(who);
     const draft: OutboundDraft = { to: who.peerId, kind: "ask-person", quote: who.question, attachment: null, returnTo: null };
     const preview = await this.outbound.preview(draft, null, { fromAgentAsk: true });
     if (preview.blocked || !preview.previewToken) throw new OutboundError(422, "strong-secret");

@@ -2,6 +2,21 @@
 
 One entry per public release. Fixes that came from a pull request link to it.
 
+## 2.7.3
+
+### `/ask` finds the person by a word of their name
+
+- **A first name is enough.** `/ask nora …` now reaches a pair shown as `MacBook Pro Nora`. `/ask` matches the
+  whole name of a pair or any run of whole words in it, without regard to case or diacritics (`lucja` finds `Łucja`).
+  A name like `Sam's MacBook` is found by `sam`.
+- **Mac words do not count.** Words such as `MacBook`, `Pro`, `Air`, `mini` or `Studio` on their own never point at a
+  person; the whole name still does.
+- **Clear answers when the name does not fit.** The longest match wins. When nobody matches, `/ask` stops with
+  `nobody paired with this Mac has that name. you can ask: <names>.`; when two people match equally, it lists them
+  and asks for more of the name. Your own Macs are not offered as people to ask.
+- **Only the asking Mac needs 2.7.3.** The match is made on the Mac that asks; the other person does not have to
+  update. The skill added by **Install /ask** (or `modularos do ask.install`) stays as it is.
+
 ## 2.7.2
 
 ### Multiplayer, rebuilt

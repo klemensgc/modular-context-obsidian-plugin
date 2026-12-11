@@ -13,7 +13,7 @@
  *  text}` (an agent's own question, the name from argv and the text from stdin): always waits for "Send". */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { TakenAsk } from "../multiplayer/ask-typed";
-import { ASK_FINAL, ASK_STAGES, type AskStage } from "../multiplayer/ask-line";
+import { ASK_FINAL, ASK_STAGES, safeAskName, type AskStage } from "../multiplayer/ask-line";
 
 export const AGENT_ASK_ROUTES = {
   people: "/api/agent/people",
@@ -42,7 +42,7 @@ export interface AgentAskBridge {
 export type AskReply =
   | { result: "sent"; name: string; masked: number }
   | { result: "waiting"; name: string }
-  | { result: "refused"; code: string; retryAfter?: number };
+  | { result: "refused"; code: string; retryAfter?: number; names?: string[] };
 
 export interface AgentAskRouteDeps {
   bridge: AgentAskBridge | null;
@@ -57,6 +57,8 @@ const REFUSAL_CODE_RE = /^[a-z][a-z-]{1,40}$/;
 const SID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{7,127}$/;
 const PERSON_MAX = 64;
 const TEXT_MAX = 4000;
+/** Names a refusal may carry (the people to ask, or the candidates of an ambiguous name), each a safe name. */
+const NAMES_MAX = 8;
 
 function send(res: ServerResponse, status: number, data: unknown): void {
   if (res.headersSent || res.writableEnded) return;
@@ -65,11 +67,13 @@ function send(res: ServerResponse, status: number, data: unknown): void {
   res.end(body);
 }
 
-/** Only codes leave: a stage from the list, a whole number, a safe name. */
+/** Only codes leave: a stage from the list, a whole number, safe names. */
 function cleanReply(r: AskReply): AskReply {
   if (r.result === "sent") return { result: "sent", name: r.name, masked: Number.isInteger(r.masked) && r.masked >= 0 ? r.masked : 0 };
   if (r.result === "waiting") return { result: "waiting", name: r.name };
-  return { result: "refused", code: REFUSAL_CODE_RE.test(r.code) ? r.code : "failed", ...(typeof r.retryAfter === "number" ? { retryAfter: Math.ceil(r.retryAfter) } : {}) };
+  const names = Array.isArray(r.names) ? [...new Set(r.names.map(safeAskName).filter(Boolean))].slice(0, NAMES_MAX) : [];
+  return { result: "refused", code: REFUSAL_CODE_RE.test(r.code) ? r.code : "failed", ...(typeof r.retryAfter === "number" ? { retryAfter: Math.ceil(r.retryAfter) } : {}),
+    ...(names.length ? { names } : {}) };
 }
 
 /** One of the four routes (the verdict has passed). `sid` = the verdict's session of an agent caller (null = a person in

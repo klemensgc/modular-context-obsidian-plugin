@@ -185,3 +185,37 @@ test("a session that skips permission questions gets no text; a peer on protocol
     assert.equal(c.n.core.store.getOutbound(out.id)!.delivery, "card-only", "stays a card");
   } finally { await close(c); }
 });
+
+test("2.7.3: /ask names a pair by a word of its Mac's name, in any case; a generic word alone stops with the people to ask", async () => {
+  const c = await rig();
+  try {
+    // The other side gave no person's name: the pair shows its Mac's name.
+    c.n.core.trust.byId(c.to)!.displayName = "MacBook Pro Sam";
+    const p = askIo(c);
+    assert.equal(await cmdPeople(p.io, []), 0);
+    assert.equal(p.out.join(""), "MacBook Pro Sam · connected\n");
+
+    // A generic word alone: nobody, and the line says who can be asked (the hook path and the command alike).
+    assert.equal(typeAsk(c, "macbook whats his vibe today"), null);
+    const g = askIo(c);
+    assert.equal(await cmdAsk(g.io, ["--typed"]), 0);
+    assert.equal(g.out.join(""), "stopped: nobody paired with this Mac has that name. you can ask: MacBook Pro Sam.\n");
+    const ua = askIo(c, { stdin: async () => "whats his vibe today", stop: (code, say) => { throw Object.assign(new Error("stop"), { code, say }); } });
+    await assert.rejects(cmdAsk(ua.io, ["Pat"]), (e: { code?: number; say?: { next: string } }) => e.code === 2 && e.say?.next === "you can ask: MacBook Pro Sam.");
+    assert.equal(c.n.core.store.listOutbound().length, 0, "nothing sent");
+
+    // The person's word, as the owner typed it on 2.7.2.
+    assert.equal(typeAsk(c, "SAM whats his vibe today"), null, "consent");
+    const t = askIo(c);
+    assert.equal(await cmdAsk(t.io, ["--typed"]), 0);
+    assert.equal(t.out.join(""), "sent: Sent to MacBook Pro Sam\n");
+    const out = c.n.core.store.listOutbound();
+    assert.deepEqual([out.length, out[0].quote], [1, "whats his vibe today"]);
+
+    // `modularos ask sam` (the agent's own question) finds the same pair and waits for Send.
+    c.sid.v = SID_BYPASS;
+    const a = askIo(c, { stdin: async () => "And tomorrow?" });
+    assert.equal(await cmdAsk(a.io, ["sam"]), 0);
+    assert.equal(a.out.join(""), "waiting: Waiting for you · click Send in modularOS (to MacBook Pro Sam)\n");
+  } finally { await close(c); }
+});

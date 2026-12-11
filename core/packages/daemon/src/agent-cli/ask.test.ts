@@ -36,7 +36,10 @@ test("ask --typed: one line for the skill and always exit 0", async () => {
     [{ result: "sent", name: "Sam", masked: 2 }, /^sent: Sent to Sam · 2 parts masked\n$/],
     [{ result: "waiting", name: "Sam" }, /^waiting: Waiting for you · click Send in modularOS \(to Sam\)\n$/],
     [{ result: "none" }, /^none: /],
-    [{ result: "refused", code: "unknown-person" }, /^stopped: nobody paired/],
+    [{ result: "refused", code: "unknown-person" }, /^stopped: nobody paired with this Mac has that name\. run modularos people/],
+    // 2.7.3: the people to ask, and the candidates of an ambiguous name, as safe names only.
+    [{ result: "refused", code: "unknown-person", names: ["MacBook Pro Nora", "Pat\u001b[2J", 7] }, /^stopped: nobody paired with this Mac has that name\. you can ask: MacBook Pro Nora, Pat2J\.\n$/],
+    [{ result: "refused", code: "ambiguous-person", names: ["MacBook Pro Nora", "Nora Kowal"] }, /^stopped: more than one person matches: MacBook Pro Nora, Nora Kowal\. use more of the name/],
     [{ result: "refused", code: "<script>" }, /^stopped: the question was not sent/],
   ];
   for (const [reply, want] of cases) {

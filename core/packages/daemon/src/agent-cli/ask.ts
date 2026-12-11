@@ -48,9 +48,18 @@ export interface AskIo {
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const PERSON_STATES = new Set(["connected", "asleep or offline", "app closed", "needs reconnect", "update needed", "paused", "waiting to connect"]);
 
-/** Sentences of refusal codes (service `PersonRefusal`, `AgentAsks` codes, `off`). Code not on the list = generic. */
-export function askRefusal(code: string, retryAfter?: number): Say {
+/** Names a refusal carries (`names`): safe names only, at most 8; anything else is dropped. */
+export function refusalNames(raw: unknown): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.map(safeAskName).filter(Boolean))].slice(0, 8) : [];
+}
+
+/** Sentences of refusal codes (service `PersonRefusal`, `AgentAsks` codes, `off`). Code not on the list = generic.
+ *  `names`: for `unknown-person` the people this Mac may ask, for `ambiguous-person` the names that matched. */
+export function askRefusal(code: string, retryAfter?: number, names: string[] = []): Say {
   const mins = retryAfter && retryAfter > 0 ? Math.max(1, Math.ceil(retryAfter / 60)) : 0;
+  const list = refusalNames(names).join(", ");
+  if (list && code === "unknown-person") return { sentence: "nobody paired with this Mac has that name.", next: `you can ask: ${list}.` };
+  if (list && code === "ambiguous-person") return { sentence: `more than one person matches: ${list}.`, next: "use more of the name, as modularos people shows it." };
   switch (code) {
     case "off": return { sentence: "Multiplayer is off on this Mac.", next: "the person turns it on in modularOS People." };
     case "asks-off": return { sentence: "/ask is not on in modularOS.", next: "the person clicks Install /ask in modularOS People." };
@@ -122,7 +131,7 @@ async function askTyped(io: AskIo): Promise<number> {
     io.out("none: no typed /ask here\n");
   } else {
     const code = typeof b.code === "string" ? b.code : "failed";
-    const say = askRefusal(code, typeof b.retryAfter === "number" ? b.retryAfter : undefined);
+    const say = askRefusal(code, typeof b.retryAfter === "number" ? b.retryAfter : undefined, refusalNames(b.names));
     io.out(`stopped: ${say.sentence} ${say.next}\n`);
   }
   return AGENT_EXIT.done;
@@ -142,7 +151,7 @@ async function askAgent(io: AskIo, person: string): Promise<number> {
   }
   const code = typeof b.code === "string" ? b.code : "failed";
   return io.stop(code === "no-person" || code === "unknown-person" || code === "ambiguous-person" || code === "no-question" || code === "too-long" ? AGENT_EXIT.usage : AGENT_EXIT.refused,
-    askRefusal(code, typeof b.retryAfter === "number" ? b.retryAfter : undefined));
+    askRefusal(code, typeof b.retryAfter === "number" ? b.retryAfter : undefined, refusalNames(b.names)));
 }
 
 /** `ask --wait`: one line per change of stage; the answer between markers. */

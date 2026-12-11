@@ -1,7 +1,7 @@
 {
 	"id": "modular-context",
 	"name": "Modular Context",
-	"version": "2.7.2",
+	"version": "2.7.3",
 	"minAppVersion": "0.15.0",
 	"description": "modularOS: all your Claude Code and Codex agents in one place. Terminal tabs for your agents next to your notes, the modular context vault method, and the modularOS Mac app installed for you.",
 	"author": "klemensgc / receptionOS",
